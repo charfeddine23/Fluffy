@@ -44,7 +44,8 @@ data class FluffySettingsSnapshot(
     val useGoogleAccountName: Boolean = false,
     val profileFirstName: String = "",
     val profileLastName: String = "",
-    val profileAvatarChoice: String = ""
+    val profileAvatarChoice: String = "",
+    val liquidGlassButtonsEnabled: Boolean = false
 )
 
 data class FluffyBackupBundle(
@@ -1116,6 +1117,7 @@ object LocalDeviceStorageManager {
         put("profileFirstName", s.profileFirstName)
         put("profileLastName", s.profileLastName)
         put("profileAvatarChoice", s.profileAvatarChoice)
+        put("liquidGlassButtonsEnabled", s.liquidGlassButtonsEnabled)
     }
 
     private fun jsonToSettings(obj: JSONObject): FluffySettingsSnapshot {
@@ -1159,7 +1161,8 @@ object LocalDeviceStorageManager {
             useGoogleAccountName = obj.optBoolean("useGoogleAccountName", false),
             profileFirstName = obj.optString("profileFirstName", ""),
             profileLastName = obj.optString("profileLastName", ""),
-            profileAvatarChoice = obj.optString("profileAvatarChoice", "")
+            profileAvatarChoice = obj.optString("profileAvatarChoice", ""),
+            liquidGlassButtonsEnabled = obj.optBoolean("liquidGlassButtonsEnabled", false)
         )
     }
 

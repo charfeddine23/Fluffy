@@ -107,6 +107,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.MultiParagraph
 import androidx.compose.ui.text.SpanStyle
@@ -1288,7 +1290,7 @@ fun TableEditorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (initialTable != null && onDeleteTable != null) {
-                            OutlinedButton(
+                            FluffyOutlinedButton(
                                 onClick = onDeleteTable,
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.45f)),
@@ -1315,7 +1317,7 @@ fun TableEditorDialog(
 
                         Spacer(modifier = Modifier.weight(1f))
 
-                        OutlinedButton(
+                        FluffyOutlinedButton(
                             onClick = onDismiss,
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -1331,7 +1333,7 @@ fun TableEditorDialog(
                             )
                         }
 
-                        Button(
+                        FluffyButton(
                             onClick = { onConfirmTable(gridRows.map { it.toList() }) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
@@ -1339,6 +1341,7 @@ fun TableEditorDialog(
                             ),
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                            accentTint = accentColor,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 44.dp)
                                 .testTag("table_confirm_button")
@@ -1531,7 +1534,7 @@ fun StarRatingPickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        FluffyOutlinedButton(
                             onClick = onDismiss,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -1544,13 +1547,14 @@ fun StarRatingPickerDialog(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Button(
+                        FluffyButton(
                             onClick = { onConfirmStars(selectedStars) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(14.dp),
+                            accentTint = accentColor,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 46.dp)
@@ -1740,7 +1744,7 @@ fun ProgressBarPickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        FluffyOutlinedButton(
                             onClick = onDismiss,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -1753,13 +1757,14 @@ fun ProgressBarPickerDialog(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Button(
+                        FluffyButton(
                             onClick = { onConfirmProgress(selectedPercent, customLabel) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(14.dp),
+                            accentTint = accentColor,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 46.dp)
@@ -1937,7 +1942,7 @@ fun StatusBadgePickerDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        FluffyOutlinedButton(
                             onClick = onDismiss,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
@@ -1950,13 +1955,14 @@ fun StatusBadgePickerDialog(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Button(
+                        FluffyButton(
                             onClick = { onConfirmBadge(selectedPreset.emoji, activeLabel) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accentColor,
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(14.dp),
+                            accentTint = accentColor,
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 46.dp)

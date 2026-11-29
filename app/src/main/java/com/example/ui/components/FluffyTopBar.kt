@@ -73,6 +73,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.glass.liquidGlassButtonSurface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -97,11 +99,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.NotesViewMode
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
+import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.update.UpdateUiState
@@ -204,18 +213,41 @@ fun FluffyTopBar(
                     .padding(end = 8.dp)
             ) {
                 // Menu / Settings Hamburger Button
+                val menuInteraction = remember { MutableInteractionSource() }
+                val menuPressed by menuInteraction.collectIsPressedAsState()
+                val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
+                val menuScale by animateFloatAsState(
+                    targetValue = if (liquidGlassBtns && menuPressed) 0.92f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+                    label = "menu_btn_scale"
+                )
                 Box(
                     modifier = Modifier
                         .size(40.dp)
+                        .graphicsLayer {
+                            scaleX = menuScale
+                            scaleY = menuScale
+                        }
                         .testTag("menu_drawer_button")
-                        .liquidGlass(
-                            isDark = isDark,
-                            tint = GlassTint.FROST,
-                            shape = RoundedCornerShape(13.dp),
-                            borderWidth = 1.2.dp
+                        .then(
+                            if (liquidGlassBtns) {
+                                Modifier.liquidGlassButtonSurface(
+                                    shape = RoundedCornerShape(13.dp),
+                                    isDark = isDark,
+                                    isPressed = menuPressed,
+                                    elevation = 10.dp
+                                )
+                            } else {
+                                Modifier.liquidGlass(
+                                    isDark = isDark,
+                                    tint = GlassTint.FROST,
+                                    shape = RoundedCornerShape(13.dp),
+                                    borderWidth = 1.2.dp
+                                )
+                            }
                         )
                         .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
+                            interactionSource = menuInteraction,
                             indication = ripple(bounded = true),
                             onClick = onOpenSettings
                         ),
@@ -463,16 +495,24 @@ fun FluffyTopBar(
                 }
 
                 if (searchQuery.isEmpty()) {
+                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                    val cloudPillColor = if (isCloudSignedIn) Color(0xFF10B981) else Color(0xFF38BDF8)
                     Row(
                         modifier = Modifier
                             .height(32.dp)
                             .testTag("topbar_cloud_auth_button")
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                when {
-                                    isCloudSignedIn -> Color(0xFF10B981).copy(alpha = 0.16f)
-                                    isGuestMode -> Color(0xFF38BDF8).copy(alpha = 0.14f)
-                                    else -> Color(0xFF38BDF8).copy(alpha = 0.14f)
+                            .then(
+                                if (useLiquidGlassButtons) {
+                                    Modifier.liquidGlassButtonSurface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        isDark = isDark,
+                                        accentTint = cloudPillColor,
+                                        elevation = 8.dp
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(cloudPillColor.copy(alpha = if (isCloudSignedIn) 0.16f else 0.14f))
                                 }
                             )
                             .clickable(onClick = onOpenCloudAuth)
@@ -573,15 +613,27 @@ private fun ContextualTopActionBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
+                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .testTag("note_contextual_close")
-                        .liquidGlass(
-                            isDark = isDark,
-                            tint = GlassTint.FROST,
-                            shape = RoundedCornerShape(13.dp),
-                            borderWidth = 1.2.dp
+                        .then(
+                            if (useLiquidGlassButtons) {
+                                Modifier.liquidGlassButtonSurface(
+                                    shape = RoundedCornerShape(13.dp),
+                                    isDark = isDark,
+                                    accentTint = null,
+                                    elevation = 10.dp
+                                )
+                            } else {
+                                Modifier.liquidGlass(
+                                    isDark = isDark,
+                                    tint = GlassTint.FROST,
+                                    shape = RoundedCornerShape(13.dp),
+                                    borderWidth = 1.2.dp
+                                )
+                            }
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -791,18 +843,41 @@ private fun GlassIconAction(
     onClick: () -> Unit
 ) {
     val iconColor = LocalAppThemePreset.current.onBackground
+    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (liquidGlassBtns && pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+        label = "topbar_icon_scale"
+    )
     Box(
         modifier = Modifier
             .size(38.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .testTag(testTag)
-            .liquidGlass(
-                isDark = isDark,
-                tint = GlassTint.FROST,
-                shape = CircleShape,
-                borderWidth = 1.2.dp
+            .then(
+                if (liquidGlassBtns) {
+                    Modifier.liquidGlassButtonSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        isPressed = pressed,
+                        elevation = 10.dp
+                    )
+                } else {
+                    Modifier.liquidGlass(
+                        isDark = isDark,
+                        tint = GlassTint.FROST,
+                        shape = CircleShape,
+                        borderWidth = 1.2.dp
+                    )
+                }
             )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = ripple(bounded = true),
                 onClick = onClick
             ),

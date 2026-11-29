@@ -76,7 +76,9 @@ import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
+import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.update.ReleaseUpdateInfo
@@ -448,37 +450,55 @@ fun UpdateAvailableDialog(
                             else -> listOf(primaryAccent, secondaryAccent, tertiaryAccent)
                         }
                         val avgLuminance = buttonColors.map { it.luminance() }.average()
-                        val ctaForeground = if (avgLuminance > 0.52) Color(0xFF0F172A) else Color.White
+                        val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                        val ctaForeground = if (useLiquidGlassButtons) {
+                            if (effectiveDark) Color.White else Color(0xFF0F172A)
+                        } else {
+                            if (avgLuminance > 0.52) Color(0xFF0F172A) else Color.White
+                        }
 
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
-                                .shadow(
-                                    elevation = if (isDownloading) 0.dp else 10.dp,
-                                    shape = RoundedCornerShape(26.dp),
-                                    ambientColor = buttonColors.first().copy(alpha = 0.42f),
-                                    spotColor = buttonColors.last().copy(alpha = 0.42f)
-                                )
-                                .clip(RoundedCornerShape(26.dp))
-                                .background(
-                                    brush = Brush.horizontalGradient(
-                                        colors = if (isDownloading) {
-                                            buttonColors.map { it.copy(alpha = 0.55f) }
-                                        } else {
-                                            buttonColors
-                                        }
-                                    )
-                                )
-                                .border(
-                                    width = 1.2.dp,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.48f),
-                                            Color.White.copy(alpha = 0.12f)
+                                .then(
+                                    if (useLiquidGlassButtons) {
+                                        Modifier.liquidGlassButtonSurface(
+                                            shape = RoundedCornerShape(26.dp),
+                                            isDark = effectiveDark,
+                                            isPressed = false,
+                                            accentTint = buttonColors.first(),
+                                            elevation = if (isDownloading) 4.dp else 14.dp
                                         )
-                                    ),
-                                    shape = RoundedCornerShape(26.dp)
+                                    } else {
+                                        Modifier
+                                            .shadow(
+                                                elevation = if (isDownloading) 0.dp else 10.dp,
+                                                shape = RoundedCornerShape(26.dp),
+                                                ambientColor = buttonColors.first().copy(alpha = 0.42f),
+                                                spotColor = buttonColors.last().copy(alpha = 0.42f)
+                                            )
+                                            .clip(RoundedCornerShape(26.dp))
+                                            .background(
+                                                brush = Brush.horizontalGradient(
+                                                    colors = if (isDownloading) {
+                                                        buttonColors.map { it.copy(alpha = 0.55f) }
+                                                    } else {
+                                                        buttonColors
+                                                    }
+                                                )
+                                            )
+                                            .border(
+                                                width = 1.2.dp,
+                                                brush = Brush.verticalGradient(
+                                                    colors = listOf(
+                                                        Color.White.copy(alpha = 0.48f),
+                                                        Color.White.copy(alpha = 0.12f)
+                                                    )
+                                                ),
+                                                shape = RoundedCornerShape(26.dp)
+                                            )
+                                    }
                                 )
                                 .clickable(
                                     enabled = !isDownloading,

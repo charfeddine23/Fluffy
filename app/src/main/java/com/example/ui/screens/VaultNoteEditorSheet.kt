@@ -83,6 +83,8 @@ import com.example.data.model.MarkdownTableData
 import com.example.data.model.NoteBackgroundCanvas
 import com.example.data.model.NoteBackgroundCatalog
 import com.example.data.model.NoteEntity
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.RichFormatAction
 import com.example.data.model.RichTextCodec
@@ -503,7 +505,7 @@ fun VaultNoteEditorSheet(
                                 )
                             }
 
-                            Button(
+                            FluffyButton(
                                 onClick = {
                                     playbackController.stop()
                                     val draftPages = pages.mapIndexed { idx, body ->
@@ -533,6 +535,7 @@ fun VaultNoteEditorSheet(
                                     contentColor = Color.White
                                 ),
                                 shape = CircleShape,
+                                accentTint = accentColor,
                                 modifier = Modifier
                                     .height(40.dp)
                                     .testTag("vault_editor_save_button")
@@ -612,7 +615,7 @@ fun VaultNoteEditorSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedButton(
+                                    FluffyOutlinedButton(
                                         onClick = {
                                             playbackController.stop()
                                             showVoiceRecorder = true
@@ -644,7 +647,7 @@ fun VaultNoteEditorSheet(
                                         )
                                     }
 
-                                    OutlinedButton(
+                                    FluffyOutlinedButton(
                                         onClick = { audioPickLauncher.launch(arrayOf("audio/*")) },
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.minimumInteractiveComponentSize()

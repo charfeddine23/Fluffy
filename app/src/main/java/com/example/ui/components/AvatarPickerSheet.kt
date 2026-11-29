@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.glass.FluffyButton
 import com.example.ui.theme.LocalAppThemePreset
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -372,13 +373,14 @@ fun AvatarPickerSheet(
                             )
                         }
 
-                        Button(
+                        FluffyButton(
                             onClick = { onUpdateProfileName(draftFirst, draftLast) },
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = activePreset.primary,
                                 contentColor = Color.White
                             ),
+                            accentTint = activePreset.primary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(40.dp)

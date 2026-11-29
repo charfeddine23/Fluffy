@@ -72,6 +72,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -428,7 +430,7 @@ fun VaultScreen(
                                 textAlign = TextAlign.Center
                             )
 
-                            OutlinedButton(
+                            FluffyOutlinedButton(
                                 onClick = onTriggerBiometricUnlock,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
@@ -507,7 +509,7 @@ fun VaultScreen(
                                     )
                                 }
 
-                                Button(
+                                FluffyButton(
                                     onClick = {
                                         if (!onVerifyPasskey(passkeyAttempt)) {
                                             passkeyError = true
@@ -519,6 +521,7 @@ fun VaultScreen(
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(16.dp),
+                                    accentTint = primaryAccent,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
@@ -1309,7 +1312,7 @@ fun VaultScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
+                        FluffyButton(
                             onClick = {
                                 previewBinaryItem = null
                                 onMoveToNotes(item)
@@ -1319,6 +1322,7 @@ fun VaultScreen(
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(14.dp),
+                            accentTint = Color(0xFF10B981),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(imageVector = Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1330,7 +1334,7 @@ fun VaultScreen(
                             )
                         }
 
-                        OutlinedButton(
+                        FluffyOutlinedButton(
                             onClick = {
                                 previewBinaryItem = null
                                 pendingExportItem = item
@@ -1347,7 +1351,7 @@ fun VaultScreen(
                             Text(text = tr("تصدير", "Exporter", "Export", "Sifeḍ"), color = textColor, fontSize = 12.sp)
                         }
 
-                        OutlinedButton(
+                        FluffyOutlinedButton(
                             onClick = {
                                 previewBinaryItem = null
                                 pendingDeleteItem = item
@@ -1450,7 +1454,7 @@ fun VaultScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(
+                        FluffyButton(
                             onClick = {
                                 playbackController.stop()
                                 if (activeEditorState?.itemId == itemToDelete.id) {
@@ -1464,6 +1468,7 @@ fun VaultScreen(
                                 contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(14.dp),
+                            accentTint = Color(0xFFE11D48),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("vault_delete_confirm_button")

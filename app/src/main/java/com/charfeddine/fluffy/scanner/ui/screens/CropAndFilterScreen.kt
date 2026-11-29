@@ -72,9 +72,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -965,18 +968,20 @@ fun CropAndFilterScreen(
                         )
                     }
 
-                    Button(
+                    FluffyButton(
                         onClick = { isCropPhase = false },
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
                         shape = RoundedCornerShape(16.dp),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         modifier = Modifier
                             .weight(1.3f)
                             .height(50.dp)
                             .testTag("crop_apply_next_btn")
                     ) {
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                         Text(
                             text = if (isArabic) "تصحيح المنظور →" else "Warp & Filter →",
-                            color = ScannerGlassPalette.OnAccent,
+                            color = fg,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
@@ -1552,7 +1557,7 @@ fun CropAndFilterScreen(
                             count
                         }
 
-                        Button(
+                        FluffyButton(
                             onClick = {
                                 val docId = editDocumentId
                                 if (isEditExistingMode && docId != null) {
@@ -1568,14 +1573,16 @@ fun CropAndFilterScreen(
                             enabled = !isBusy,
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                            accentTint = ScannerGlassPalette.CyanGlow,
                             modifier = Modifier
                                 .height(52.dp)
                                 .testTag("crop_save_document_btn")
                         ) {
+                            val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                             if (isBusy) {
-                                CircularProgressIndicator(color = ScannerGlassPalette.OnAccent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(color = fg, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(Icons.Default.Check, contentDescription = null, tint = ScannerGlassPalette.OnAccent)
+                                Icon(Icons.Default.Check, contentDescription = null, tint = fg)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (isEditExistingMode) {
@@ -1583,7 +1590,7 @@ fun CropAndFilterScreen(
                                     } else {
                                         if (isArabic) "حفظ ($outputPageCount)" else "Save ($outputPageCount)"
                                     },
-                                    color = ScannerGlassPalette.OnAccent,
+                                    color = fg,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }

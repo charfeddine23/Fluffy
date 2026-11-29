@@ -69,9 +69,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -740,23 +743,26 @@ fun PdfLibraryScreen(
                                     fontSize = 12.sp
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(
+                                    val useGlass = LocalLiquidGlassButtonsEnabled.current
+                                    FluffyButton(
                                         onClick = { folderTreeLauncher.launch(null) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.EmeraldGlow)
+                                        colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.EmeraldGlow),
+                                        accentTint = ScannerGlassPalette.EmeraldGlow
                                     ) {
                                         Text(
                                             text = if (isArabic) "فحص مجلد" else "Scan Folder",
-                                            color = ScannerGlassPalette.OnAccent,
+                                            color = if (useGlass) LocalContentColor.current else ScannerGlassPalette.OnAccent,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    Button(
+                                    FluffyButton(
                                         onClick = { pickPdfLauncher.launch(arrayOf("application/pdf")) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.VioletGlow)
+                                        colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.VioletGlow),
+                                        accentTint = ScannerGlassPalette.VioletGlow
                                     ) {
                                         Text(
                                             text = if (isArabic) "اختيار PDF" else "Pick PDF",
-                                            color = ScannerGlassPalette.OnAccent,
+                                            color = if (useGlass) LocalContentColor.current else ScannerGlassPalette.OnAccent,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -856,13 +862,14 @@ fun PdfLibraryScreen(
                     )
                 },
                 confirmButton = {
-                    Button(
+                    FluffyButton(
                         onClick = { executeBatchDelete() },
                         enabled = !isDeleting,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = ScannerGlassPalette.RoseGlow,
                             contentColor = Color.White
                         ),
+                        accentTint = ScannerGlassPalette.RoseGlow,
                         modifier = Modifier.testTag("pdf_library_confirm_delete_btn")
                     ) {
                         Text(

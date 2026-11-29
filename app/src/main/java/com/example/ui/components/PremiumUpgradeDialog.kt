@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.ui.glass.FluffyButton
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LiquidGlassCard
@@ -385,7 +386,7 @@ fun PremiumUpgradeDialog(
                                 color = if (effectiveDark) Color(0xFF6EE7B7) else Color(0xFF047857)
                             )
                         }
-                        Button(
+                        FluffyButton(
                             onClick = onDismiss,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -394,7 +395,8 @@ fun PremiumUpgradeDialog(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = goldAccent,
                                 contentColor = Color(0xFF1F1200)
-                            )
+                            ),
+                            accentTint = goldAccent
                         ) {
                             Text(
                                 text = if (isArabic) "متابعة" else "Continue",
@@ -564,7 +566,7 @@ fun PremiumUpgradeDialog(
                                 )
                             }
 
-                            Button(
+                            FluffyButton(
                                 onClick = { submitCode() },
                                 modifier = Modifier
                                     .weight(0.62f)
@@ -574,7 +576,8 @@ fun PremiumUpgradeDialog(
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = goldAccent,
                                     contentColor = Color(0xFF1F1200)
-                                )
+                                ),
+                                accentTint = goldAccent
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.CheckCircle,

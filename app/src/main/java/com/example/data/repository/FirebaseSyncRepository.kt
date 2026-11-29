@@ -393,6 +393,7 @@ object FirebaseSyncRepository {
             "profileFirstName" to settings.profileFirstName,
             "profileLastName" to settings.profileLastName,
             "profileAvatarChoice" to settings.profileAvatarChoice,
+            "liquidGlassButtonsEnabled" to settings.liquidGlassButtonsEnabled,
             "updatedAt" to updatedAt,
             "serverUpdatedAt" to FieldValue.serverTimestamp()
         )
@@ -660,7 +661,8 @@ object FirebaseSyncRepository {
             useGoogleAccountName = getBoolean("useGoogleAccountName") ?: false,
             profileFirstName = getString("profileFirstName") ?: "",
             profileLastName = getString("profileLastName") ?: "",
-            profileAvatarChoice = getString("profileAvatarChoice") ?: ""
+            profileAvatarChoice = getString("profileAvatarChoice") ?: "",
+            liquidGlassButtonsEnabled = getBoolean("liquidGlassButtonsEnabled") ?: false
         )
         return RemoteSettingsPayload(
             snapshot = snapshot,

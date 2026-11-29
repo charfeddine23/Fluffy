@@ -109,6 +109,7 @@ fun FluffyHomeScreen(
     val isGridView by viewModel.isGridView.collectAsState()
     val selectedThemeId by viewModel.selectedThemeId.collectAsState()
     val isColoredBordersEnabled by viewModel.isColoredBordersEnabled.collectAsState()
+    val isLiquidGlassButtonsEnabled by viewModel.isLiquidGlassButtonsEnabled.collectAsState()
     val fabMenuStyle by viewModel.fabMenuStyle.collectAsState()
     val selectedFontId by viewModel.selectedFontId.collectAsState()
     val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
@@ -1105,6 +1106,8 @@ fun FluffyHomeScreen(
                 selectedThemeId = selectedThemeId,
                 isColoredBordersEnabled = isColoredBordersEnabled,
                 onToggleColoredBorders = { viewModel.setColoredBordersEnabled(it) },
+                isLiquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
+                onToggleLiquidGlassButtons = { viewModel.setLiquidGlassButtonsEnabled(it) },
                 fabMenuStyle = fabMenuStyle,
                 onSelectFabMenuStyle = { viewModel.setFabMenuStyle(it) },
                 onToggleCustomFabMenu = { viewModel.setCustomFabMenuEnabled(it) },

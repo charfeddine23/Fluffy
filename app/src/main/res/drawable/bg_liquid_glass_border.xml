@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Top-left bright specular reflection fading toward bottom-right -->
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="24dp" />
+            <gradient
+                android:angle="315"
+                android:startColor="#D9FFFFFF"
+                android:centerColor="#38FFFFFF"
+                android:endColor="#24FFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+
+    <!-- Inner translucent vertical glass fill (20% -> 6% white refraction) -->
+    <item
+        android:bottom="1.25dp"
+        android:left="1.25dp"
+        android:right="1.25dp"
+        android:top="1.25dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="22.75dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#33FFFFFF"
+                android:centerColor="#1CFFFFFF"
+                android:endColor="#0FFFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

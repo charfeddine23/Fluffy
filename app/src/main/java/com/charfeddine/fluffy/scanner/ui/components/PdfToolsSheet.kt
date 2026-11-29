@@ -67,10 +67,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -652,7 +655,7 @@ fun PdfToolsSheet(
                         }
                     }
 
-                    Button(
+                    FluffyButton(
                         onClick = {
                             when (activeTool) {
                                 0 -> {
@@ -685,19 +688,23 @@ fun PdfToolsSheet(
                             contentColor = buttonTextColor,
                             disabledContentColor = ScannerGlassPalette.TextSecondary.copy(alpha = 0.65f)
                         ),
+                        accentTint = activeDescriptor.accent,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
                             .testTag(actionTestTag)
                     ) {
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else buttonTextColor
                         Icon(
                             imageVector = activeDescriptor.icon,
                             contentDescription = null,
+                            tint = fg,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = actionLabel,
+                            color = fg,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,

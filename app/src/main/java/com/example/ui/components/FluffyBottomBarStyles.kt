@@ -74,7 +74,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
+import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import kotlin.math.PI
 import kotlin.math.cos
@@ -375,6 +377,7 @@ private fun HorizontalCapsuleOrbButton(
         tintColor.copy(alpha = 0.55f).compositeOver(baseOpaqueSurface)
     }
 
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
     Box(
         modifier = modifier
             .size(48.dp)
@@ -384,9 +387,22 @@ private fun HorizontalCapsuleOrbButton(
                 scaleY = scale
             }
             .testTag(testTag)
-            .clip(CircleShape)
-            .background(orbFill)
-            .border(if (isDragHovered) 2.2.dp else 1.dp, orbBorder, CircleShape)
+            .then(
+                if (liquidGlassButtons) {
+                    Modifier.liquidGlassButtonSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        isPressed = pressed || isDragHovered,
+                        accentTint = tintColor,
+                        elevation = 12.dp
+                    )
+                } else {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(orbFill)
+                        .border(if (isDragHovered) 2.2.dp else 1.dp, orbBorder, CircleShape)
+                }
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(bounded = true, color = tintColor),
@@ -500,6 +516,7 @@ internal fun VerticalGlassStackMenu(
                             .compositeOver(cardFill)
                     }
 
+                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                     Row(
                         modifier = Modifier
                             .fabDragTarget(dragController, action.testTag)
@@ -512,20 +529,33 @@ internal fun VerticalGlassStackMenu(
                             }
                             .minimumInteractiveComponentSize()
                             .testTag(action.testTag)
-                            .background(cardFill, RoundedCornerShape(24.dp))
-                            .liquidGlass(
-                                isDark = isDark,
-                                tint = GlassTint.FROST,
-                                shape = RoundedCornerShape(24.dp),
-                                borderWidth = 1.2.dp,
-                                customFill = cardFill
+                            .then(
+                                if (useLiquidGlassButtons) {
+                                    Modifier.liquidGlassButtonSurface(
+                                        shape = RoundedCornerShape(24.dp),
+                                        isDark = isDark,
+                                        isPressed = pressed || isDragHovered,
+                                        accentTint = action.tintColor,
+                                        elevation = if (isDragHovered) 16.dp else 12.dp
+                                    )
+                                } else {
+                                    Modifier
+                                        .background(cardFill, RoundedCornerShape(24.dp))
+                                        .liquidGlass(
+                                            isDark = isDark,
+                                            tint = GlassTint.FROST,
+                                            shape = RoundedCornerShape(24.dp),
+                                            borderWidth = 1.2.dp,
+                                            customFill = cardFill
+                                        )
+                                        .border(
+                                            width = if (isDragHovered) 2.2.dp else 1.1.dp,
+                                            color = cardBorder,
+                                            shape = RoundedCornerShape(24.dp)
+                                        )
+                                        .clip(RoundedCornerShape(24.dp))
+                                }
                             )
-                            .border(
-                                width = if (isDragHovered) 2.2.dp else 1.1.dp,
-                                color = cardBorder,
-                                shape = RoundedCornerShape(24.dp)
-                            )
-                            .clip(RoundedCornerShape(24.dp))
                             .clickable(
                                 interactionSource = itemInteraction,
                                 indication = ripple(bounded = true, color = action.tintColor),
@@ -923,15 +953,29 @@ private fun DialSegmentButton(
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
         Box(
             modifier = Modifier
                 .size(orbSize)
                 .minimumInteractiveComponentSize()
                 .fabDragTarget(dragController, action.testTag)
                 .testTag(action.testTag)
-                .clip(CircleShape)
-                .background(orbSurface)
-                .border(if (isDragHovered) 2.4.dp else 1.4.dp, orbBorder, CircleShape)
+                .then(
+                    if (liquidGlassButtons) {
+                        Modifier.liquidGlassButtonSurface(
+                            shape = CircleShape,
+                            isDark = isDark,
+                            isPressed = pressed || isDragHovered,
+                            accentTint = action.tintColor,
+                            elevation = 14.dp
+                        )
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(orbSurface)
+                            .border(if (isDragHovered) 2.4.dp else 1.4.dp, orbBorder, CircleShape)
+                    }
+                )
                 .clickable(
                     interactionSource = interaction,
                     indication = ripple(bounded = true, color = action.tintColor),
@@ -1095,6 +1139,7 @@ private fun MosaicTileButton(
     val borderStart = if (isDragHovered) action.tintColor else action.tintColor.copy(alpha = 0.78f).compositeOver(tileFill)
     val borderEnd = if (isDragHovered) action.tintColor else action.tintColor.copy(alpha = 0.28f).compositeOver(tileFill)
 
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
     Column(
         modifier = Modifier
             .width(88.dp)
@@ -1109,18 +1154,31 @@ private fun MosaicTileButton(
                 alpha = (progress * 1.4f).coerceIn(0f, 1f)
             }
             .testTag(action.testTag)
-            .background(tileFill, RoundedCornerShape(22.dp))
-            .liquidGlass(
-                isDark = isDark,
-                tint = GlassTint.FROST,
-                shape = RoundedCornerShape(22.dp),
-                borderWidth = 1.2.dp,
-                customFill = tileFill
-            )
-            .border(
-                width = if (isDragHovered) 2.2.dp else 1.2.dp,
-                brush = Brush.linearGradient(listOf(borderStart, borderEnd)),
-                shape = RoundedCornerShape(22.dp)
+            .then(
+                if (liquidGlassButtons) {
+                    Modifier.liquidGlassButtonSurface(
+                        shape = RoundedCornerShape(22.dp),
+                        isDark = isDark,
+                        isPressed = pressed || isDragHovered,
+                        accentTint = action.tintColor,
+                        elevation = 14.dp
+                    )
+                } else {
+                    Modifier
+                        .background(tileFill, RoundedCornerShape(22.dp))
+                        .liquidGlass(
+                            isDark = isDark,
+                            tint = GlassTint.FROST,
+                            shape = RoundedCornerShape(22.dp),
+                            borderWidth = 1.2.dp,
+                            customFill = tileFill
+                        )
+                        .border(
+                            width = if (isDragHovered) 2.2.dp else 1.2.dp,
+                            brush = Brush.linearGradient(listOf(borderStart, borderEnd)),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                }
             )
             .clip(RoundedCornerShape(22.dp))
             .clickable(
@@ -1207,14 +1265,27 @@ private fun CornerMorphFabAnchor(
                 rotationZ = expandProgress * 45f
             }
             .then(
-                if (isExpanded) Modifier.background(expandedFill, CircleShape) else Modifier
-            )
-            .liquidGlass(
-                isDark = isDark,
-                tint = if (isExpanded) GlassTint.FROST else GlassTint.CYAN,
-                shape = CircleShape,
-                borderWidth = 1.5.dp,
-                customFill = fillColor
+                if (LocalLiquidGlassButtonsEnabled.current) {
+                    Modifier.liquidGlassButtonSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        isPressed = pressed,
+                        accentTint = if (isExpanded) null else accentColor,
+                        elevation = 16.dp
+                    )
+                } else {
+                    Modifier
+                        .then(
+                            if (isExpanded) Modifier.background(expandedFill, CircleShape) else Modifier
+                        )
+                        .liquidGlass(
+                            isDark = isDark,
+                            tint = if (isExpanded) GlassTint.FROST else GlassTint.CYAN,
+                            shape = CircleShape,
+                            borderWidth = 1.5.dp,
+                            customFill = fillColor
+                        )
+                }
             )
             .testTag(if (isExpanded) "action_collapse_dock_btn" else "floating_new_note_button")
             .clip(CircleShape)
@@ -1267,12 +1338,24 @@ internal fun FloatingPlusButtonCore(
                 rotationZ = expandProgress * 45f
                 alpha = collapsedAlpha
             }
-            .liquidGlass(
-                isDark = isDark,
-                tint = GlassTint.CYAN,
-                shape = CircleShape,
-                borderWidth = 1.5.dp,
-                customFill = accentColor.copy(alpha = if (isDark) 0.44f else 0.88f)
+            .then(
+                if (LocalLiquidGlassButtonsEnabled.current) {
+                    Modifier.liquidGlassButtonSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        isPressed = isPlusPressed,
+                        accentTint = accentColor,
+                        elevation = 16.dp
+                    )
+                } else {
+                    Modifier.liquidGlass(
+                        isDark = isDark,
+                        tint = GlassTint.CYAN,
+                        shape = CircleShape,
+                        borderWidth = 1.5.dp,
+                        customFill = accentColor.copy(alpha = if (isDark) 0.44f else 0.88f)
+                    )
+                }
             )
             .testTag("floating_new_note_button")
             .clip(CircleShape)

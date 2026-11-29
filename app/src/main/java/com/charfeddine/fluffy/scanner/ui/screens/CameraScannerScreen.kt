@@ -96,8 +96,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -516,16 +519,18 @@ fun CameraScannerScreen(
                         fontSize = 13.sp,
                         color = ScannerGlassPalette.TextSecondary
                     )
-                    Button(
+                    FluffyButton(
                         onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                         Text(
                             text = if (isArabic) "تفعيل الكاميرا" else "Grant Camera Access",
-                            color = ScannerGlassPalette.OnAccent,
+                            color = fg,
                             fontWeight = FontWeight.Bold
                         )
                     }

@@ -54,6 +54,7 @@ import com.example.auth.rememberGoogleSignInController
 import com.example.data.model.GlassTint
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseUserInfo
+import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
@@ -281,7 +282,7 @@ fun FirebaseAuthDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
+                            FluffyButton(
                                 onClick = onSyncNow,
                                 modifier = Modifier
                                     .weight(1f)
@@ -291,7 +292,8 @@ fun FirebaseAuthDialog(
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = primaryAccent,
                                     contentColor = ctaForeground
-                                )
+                                ),
+                                accentTint = primaryAccent
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Sync,
@@ -305,7 +307,7 @@ fun FirebaseAuthDialog(
                                 )
                             }
 
-                            Button(
+                            FluffyButton(
                                 onClick = onSignOut,
                                 modifier = Modifier
                                     .weight(1f)
@@ -315,7 +317,8 @@ fun FirebaseAuthDialog(
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color(0xFFF43F5E).copy(alpha = 0.85f),
                                     contentColor = Color.White
-                                )
+                                ),
+                                accentTint = Color(0xFFF43F5E)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Logout,

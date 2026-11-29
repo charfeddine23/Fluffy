@@ -91,8 +91,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -543,13 +547,15 @@ fun PdfReaderScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
-                    Button(
+                    FluffyButton(
                         onClick = onBackToLibrary,
-                        colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow)
+                        colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow
                     ) {
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                         Text(
                             text = if (isArabic) "العودة للمكتبة" else "Back to Library",
-                            color = ScannerGlassPalette.OnAccent,
+                            color = fg,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1297,22 +1303,24 @@ fun PdfReaderScreen(
                     )
                 }
 
-                Button(
+                FluffyButton(
                     onClick = {
                         showViewSettingsSheet = false
                         isFocusMode = true
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.VioletGlow),
                     shape = RoundedCornerShape(16.dp),
+                    accentTint = ScannerGlassPalette.VioletGlow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    Icon(Icons.Default.CenterFocusStrong, contentDescription = null, tint = ScannerGlassPalette.OnAccent)
+                    val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                    Icon(Icons.Default.CenterFocusStrong, contentDescription = null, tint = fg)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isArabic) "تفعيل وضع التركيز التام" else "Enter Focus Mode",
-                        color = ScannerGlassPalette.OnAccent,
+                        color = fg,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }
@@ -1462,7 +1470,7 @@ fun PdfReaderScreen(
                     }
 
                     if (sheetTab == 1 && targetIndices.isNotEmpty()) {
-                        Button(
+                        FluffyButton(
                             onClick = {
                                 showPagesSheet = false
                                 isWorkingAction = true
@@ -1488,13 +1496,15 @@ fun PdfReaderScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.AmberGlow),
                             shape = RoundedCornerShape(16.dp),
+                            accentTint = ScannerGlassPalette.AmberGlow,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
+                            val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                             Text(
                                 text = if (isArabic) "تصدير كل الصفحات المحفوظة كـ PDF" else "Export Saved Pages as PDF",
-                                color = ScannerGlassPalette.OnAccent,
+                                color = fg,
                                 fontWeight = FontWeight.ExtraBold
                             )
                         }
@@ -1740,8 +1750,9 @@ fun PdfReaderScreen(
                     TextButton(onClick = { showJumpPageDialog = false }) {
                         Text(if (isArabic) "إلغاء" else "Cancel", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.VioletGlow),
+                        accentTint = ScannerGlassPalette.VioletGlow,
                         onClick = {
                             val parsed = pageInput.toIntOrNull()
                             if (parsed != null && pageCount > 0) {
@@ -1750,7 +1761,8 @@ fun PdfReaderScreen(
                             showJumpPageDialog = false
                         }
                     ) {
-                        Text(if (isArabic) "انتقال" else "Jump", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Text(if (isArabic) "انتقال" else "Jump", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1795,13 +1807,13 @@ fun PdfReaderScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedButton(
+                    FluffyOutlinedButton(
                         onClick = { showOcrSheet = false },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(if (isArabic) "إغلاق" else "Close", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             cm?.setPrimaryClip(ClipData.newPlainText("PDF Page Text", extractedOcrText))
@@ -1809,11 +1821,13 @@ fun PdfReaderScreen(
                             showOcrSheet = false
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = ScannerGlassPalette.OnAccent, modifier = Modifier.size(16.dp))
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isArabic) "نسخ" else "Copy", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        Text(if (isArabic) "نسخ" else "Copy", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }

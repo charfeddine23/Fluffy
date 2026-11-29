@@ -35,6 +35,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -70,7 +71,10 @@ import com.example.audio.rememberAudioPlaybackController
 import com.example.data.model.GlassTint
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.AudioStorageManager
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import kotlinx.coroutines.launch
@@ -503,7 +507,7 @@ fun VoiceRecorderDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Import audio file from phone (zero-permission SAF)
-                OutlinedButton(
+                FluffyOutlinedButton(
                     onClick = { importAudioLauncher.launch(arrayOf("audio/*")) },
                     enabled = !isImporting && !isFinalizing,
                     shape = RoundedCornerShape(16.dp),
@@ -534,7 +538,8 @@ fun VoiceRecorderDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Save / Attach Button
-                Button(
+                val saveFg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else onAccentColor
+                FluffyButton(
                     onClick = {
                         playbackController.stop()
                         if (isRecording) {
@@ -561,13 +566,15 @@ fun VoiceRecorderDialog(
                     shape = RoundedCornerShape(24.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = primaryAccent
-                    )
+                    ),
+                    accentTint = primaryAccent
                 ) {
+                    val resolvedFg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else onAccentColor
                     if (isFinalizing) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = onAccentColor
+                            color = resolvedFg
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -575,7 +582,7 @@ fun VoiceRecorderDialog(
                         text = if (isArabic) "حفظ التسجيل في الملاحظة ✨" else "Save Recording to Note ✨",
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
-                        color = onAccentColor
+                        color = resolvedFg
                     )
                 }
             }

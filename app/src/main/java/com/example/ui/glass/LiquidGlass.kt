@@ -1,10 +1,14 @@
 package com.example.ui.glass
 
 import android.util.TypedValue
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -29,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -468,21 +474,46 @@ fun LiquidGlassPill(
     val activeTint = if (isSelected) tint else GlassTint.FROST
     val shape = CircleShape
     val activeBorderWidth = if (isSelected) 2.dp else 1.dp
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (liquidGlassButtons && pressed) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+        label = "pill_press_scale"
+    )
 
     Box(
         modifier = modifier
             .testTag(testTag)
-            .liquidGlass(
-                isDark = isDark,
-                tint = activeTint,
-                shape = shape,
-                borderWidth = activeBorderWidth,
-                customFill = if (isSelected) {
-                    if (isDark) tint.accentColor.copy(alpha = 0.35f) else tint.accentColor.copy(alpha = 0.22f)
-                } else null
+            .then(
+                if (liquidGlassButtons) {
+                    Modifier
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .liquidGlassButtonSurface(
+                            shape = shape,
+                            isDark = LocalAppThemePreset.current.isDark,
+                            isPressed = pressed,
+                            accentTint = if (isSelected) tint.accentColor else null,
+                            elevation = if (isSelected) 14.dp else 9.dp
+                        )
+                } else {
+                    Modifier.liquidGlass(
+                        isDark = isDark,
+                        tint = activeTint,
+                        shape = shape,
+                        borderWidth = activeBorderWidth,
+                        customFill = if (isSelected) {
+                            if (isDark) tint.accentColor.copy(alpha = 0.35f) else tint.accentColor.copy(alpha = 0.22f)
+                        } else null
+                    )
+                }
             )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = ripple(color = tint.accentColor),
                 onClick = onClick
             ),
@@ -507,6 +538,15 @@ fun Modifier.darkLiquidGlass(
     baseAlpha: Float = 0.50f,
     isPressed: Boolean = false
 ): Modifier {
+    if (LocalLiquidGlassButtonsEnabled.current) {
+        return this.liquidGlassButtonSurface(
+            shape = shape,
+            isDark = LocalAppThemePreset.current.isDark,
+            isPressed = isPressed,
+            accentTint = tintColor,
+            elevation = elevation
+        )
+    }
     val safeAlpha = baseAlpha.coerceIn(0.22f, 0.85f)
     return this
         .shadow(

@@ -32,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -40,6 +41,9 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -289,9 +293,10 @@ fun SignatureStudioDialog(
                     TextButton(onClick = onDismiss) {
                         Text(if (isArabic) "إغلاق" else "Close", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         enabled = strokes.isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = {
                             val bmp = Bitmap.createBitmap(
                                 canvasSize.width.coerceAtLeast(300),
@@ -318,9 +323,10 @@ fun SignatureStudioDialog(
                             onDismiss()
                         }
                     ) {
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                         Text(
                             if (isArabic) "حفظ وإدراج" else "Save & Stamp",
-                            color = ScannerGlassPalette.OnAccent,
+                            color = fg,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -428,8 +434,9 @@ fun WatermarkConfigDialog(
                     TextButton(onClick = onDismiss) {
                         Text(if (isArabic) "إلغاء" else "Cancel", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = {
                             onSave(
                                 if (text.isBlank()) null
@@ -438,7 +445,8 @@ fun WatermarkConfigDialog(
                             onDismiss()
                         }
                     ) {
-                        Text(if (isArabic) "تطبيق" else "Apply", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Text(if (isArabic) "تطبيق" else "Apply", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -490,7 +498,7 @@ fun ScannerBiometricPinDialog(
             )
 
             if (hasPinConfigured) {
-                OutlinedButton(
+                FluffyOutlinedButton(
                     onClick = onTriggerBiometric,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -543,9 +551,10 @@ fun ScannerBiometricPinDialog(
                 TextButton(onClick = onDismiss) {
                     Text(if (isArabic) "إلغاء" else "Cancel", color = ScannerGlassPalette.TextSecondary)
                 }
-                Button(
+                FluffyButton(
                     enabled = pinInput.length >= 4,
                     colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                    accentTint = ScannerGlassPalette.CyanGlow,
                     onClick = {
                         if (!hasPinConfigured) {
                             onSetNewPin(pinInput)
@@ -557,13 +566,14 @@ fun ScannerBiometricPinDialog(
                         }
                     }
                 ) {
+                    val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                     Text(
                         if (!hasPinConfigured) {
                             if (isArabic) "حفظ وفتح" else "Save & Unlock"
                         } else {
                             if (isArabic) "تأكيد" else "Unlock"
                         },
-                        color = ScannerGlassPalette.OnAccent,
+                        color = fg,
                         fontWeight = FontWeight.Bold
                     )
                 }

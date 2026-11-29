@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -142,7 +143,10 @@ import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
 import com.example.data.model.NotesViewMode
 import com.example.data.repository.CloudSyncStatus
+import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassDemoScreen
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.AppFontCatalog
 import com.example.ui.theme.AppFontOption
@@ -165,6 +169,7 @@ private enum class SettingsPage {
     APPEARANCE,
     FAB_MENU_DESIGN,
     FONT_SELECTION,
+    LIQUID_GLASS_DEMO,
     SECURITY
 }
 
@@ -186,6 +191,8 @@ fun SettingsDrawer(
     selectedThemeId: String = "ayu_dark",
     isColoredBordersEnabled: Boolean = true,
     onToggleColoredBorders: (Boolean) -> Unit = {},
+    isLiquidGlassButtonsEnabled: Boolean = false,
+    onToggleLiquidGlassButtons: (Boolean) -> Unit = {},
     fabMenuStyle: FabMenuStyle = FabMenuStyle.VERTICAL_STACK,
     onSelectFabMenuStyle: (FabMenuStyle) -> Unit = {},
     onToggleCustomFabMenu: (Boolean) -> Unit = {},
@@ -239,6 +246,7 @@ fun SettingsDrawer(
                 "APPEARANCE" -> SettingsPage.APPEARANCE
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
+                "LIQUID_GLASS_DEMO" -> SettingsPage.LIQUID_GLASS_DEMO
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
                 else -> SettingsPage.ROOT
@@ -256,6 +264,7 @@ fun SettingsDrawer(
                 "APPEARANCE" -> SettingsPage.APPEARANCE
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
+                "LIQUID_GLASS_DEMO" -> SettingsPage.LIQUID_GLASS_DEMO
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
                 else -> SettingsPage.ROOT
@@ -272,7 +281,7 @@ fun SettingsDrawer(
     if (isOpen) {
         BackHandler {
             when (currentPage) {
-                SettingsPage.FAB_MENU_DESIGN, SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
+                SettingsPage.FAB_MENU_DESIGN, SettingsPage.FONT_SELECTION, SettingsPage.LIQUID_GLASS_DEMO -> currentPage = SettingsPage.APPEARANCE
                 SettingsPage.ROOT -> onClose()
                 else -> currentPage = SettingsPage.ROOT
             }
@@ -565,6 +574,12 @@ fun SettingsDrawer(
                                             "App & Editor Fonts",
                                             "Tisefsa n usnas"
                                         )
+                                        SettingsPage.LIQUID_GLASS_DEMO -> tr(
+                                            "معاينة Liquid Glass",
+                                            "Aperçu Liquid Glass",
+                                            "Liquid Glass Buttons",
+                                            "Liquid Glass Buttons"
+                                        )
                                         SettingsPage.SECURITY -> "Security"
                                     },
                                     style = MaterialTheme.typography.titleLarge.copy(
@@ -577,7 +592,10 @@ fun SettingsDrawer(
                                 )
                                 if (currentPage != SettingsPage.ROOT) {
                                     Text(
-                                        text = if (currentPage == SettingsPage.FAB_MENU_DESIGN || currentPage == SettingsPage.FONT_SELECTION) {
+                                        text = if (currentPage == SettingsPage.FAB_MENU_DESIGN ||
+                                            currentPage == SettingsPage.FONT_SELECTION ||
+                                            currentPage == SettingsPage.LIQUID_GLASS_DEMO
+                                        ) {
                                             tr("المظهر", "Apparence", "Appearance", "Timeẓri")
                                         } else {
                                             tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
@@ -2011,12 +2029,91 @@ fun SettingsDrawer(
                                                     )
                                                 )
                                             }
+
+                                            HorizontalDivider(
+                                                color = dividerColor,
+                                                modifier = Modifier.padding(horizontal = 16.dp)
+                                            )
+
+                                            // 5. Global iOS Liquid Glass Buttons Toggle (applies across the entire app)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = 58.dp)
+                                                    .clickable(
+                                                        interactionSource = remember { MutableInteractionSource() },
+                                                        indication = ripple(bounded = true)
+                                                    ) {
+                                                        onToggleLiquidGlassButtons(!isLiquidGlassButtonsEnabled)
+                                                    }
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 10.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(36.dp)
+                                                            .clip(CircleShape)
+                                                            .background(primaryAccent.copy(alpha = 0.16f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.BlurOn,
+                                                            contentDescription = null,
+                                                            tint = primaryAccent,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Column {
+                                                        Text(
+                                                            text = tr(
+                                                                "أزرار Liquid Glass",
+                                                                "Boutons Liquid Glass",
+                                                                "Liquid Glass Buttons",
+                                                                "Tiqeffalin n Liquid Glass"
+                                                            ),
+                                                            fontSize = 14.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = textColor
+                                                        )
+                                                        Text(
+                                                            text = tr(
+                                                                "تفعيل أزرار الزجاج السائل بتمويه الخلفية واللمعان في كل التطبيق",
+                                                                "Activer les boutons Liquid Glass iOS dans toute l'app",
+                                                                "Enable blurred iOS Liquid Glass buttons across the entire app",
+                                                                "Rmed tiqeffalin n Liquid Glass deg usnas merra"
+                                                            ),
+                                                            fontSize = 11.5.sp,
+                                                            color = subTextColor
+                                                        )
+                                                    }
+                                                }
+
+                                                Switch(
+                                                    checked = isLiquidGlassButtonsEnabled,
+                                                    onCheckedChange = onToggleLiquidGlassButtons,
+                                                    modifier = Modifier.testTag("liquid_glass_buttons_switch"),
+                                                    colors = SwitchDefaults.colors(
+                                                        checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
+                                                        checkedTrackColor = primaryAccent,
+                                                        uncheckedThumbColor = subTextColor,
+                                                        uncheckedTrackColor = activePreset.surfaceVariant
+                                                    )
+                                                )
+                                            }
                                         }
                                     }
 
                                     Spacer(modifier = Modifier.height(12.dp))
 
-                                    // 5. Navigation Entry to Add (+) Menu Design Settings Page
+                                    // 6. Navigation Entry to Add (+) Menu Design Settings, Fonts & Liquid Glass Preview
                                     val activeFabStyleLabel = when (fabMenuStyle) {
                                         FabMenuStyle.ORIGINAL -> tr("الأصلي (معطّل)", "Original (Désactivé)", "Original (Disabled)", "Aneṣli (Yensa)")
                                         FabMenuStyle.VERTICAL_STACK -> tr("العمود العائم (افتراضي)", "Pile flottante (Défaut)", "Floating Stack (Default)", "Tigejdit (Amezwar)")
@@ -2075,6 +2172,34 @@ fun SettingsDrawer(
                                                 testTag = "settings_font_style_button",
                                                 onClick = {
                                                     currentPage = SettingsPage.FONT_SELECTION
+                                                }
+                                            )
+
+                                            HorizontalDivider(
+                                                color = dividerColor,
+                                                modifier = Modifier.padding(horizontal = 16.dp)
+                                            )
+
+                                            CalmNavigationRow(
+                                                icon = Icons.Rounded.AutoAwesome,
+                                                iconTint = tertiaryAccent,
+                                                title = tr(
+                                                    "معاينة أزرار Liquid Glass",
+                                                    "Aperçu Liquid Glass",
+                                                    "Preview Liquid Glass Buttons",
+                                                    "Asken n Liquid Glass"
+                                                ),
+                                                subtitle = if (isLiquidGlassButtonsEnabled) {
+                                                    tr("مفعّل في كل التطبيق", "Actif partout", "Active app-wide", "Yermed deg usnas")
+                                                } else {
+                                                    tr("تجربة التأثير الزجاجي السائل", "Tester les boutons en verre", "Interactive Dark & Light preview", "Armad n tqeffalin")
+                                                },
+                                                badgeCount = 0,
+                                                textColor = textColor,
+                                                subTextColor = subTextColor,
+                                                testTag = "settings_liquid_glass_demo_button",
+                                                onClick = {
+                                                    currentPage = SettingsPage.LIQUID_GLASS_DEMO
                                                 }
                                             )
                                         }
@@ -2467,6 +2592,17 @@ fun SettingsDrawer(
                                         subTextColor = subTextColor,
                                         checkTint = if (effectiveDark) activePreset.background else Color.White,
                                         onSelectFont = onSelectFont
+                                    )
+                                }
+
+                                SettingsPage.LIQUID_GLASS_DEMO -> {
+                                    LiquidGlassDemoScreen(
+                                        isArabic = isArabic,
+                                        isGloballyEnabled = isLiquidGlassButtonsEnabled,
+                                        onToggleGlobal = onToggleLiquidGlassButtons,
+                                        onBack = { currentPage = SettingsPage.APPEARANCE },
+                                        scrollable = false,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
 
@@ -3162,7 +3298,12 @@ private fun VaultPasskeySetupDialog(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    val saveBtnFg = if (LocalLiquidGlassButtonsEnabled.current && !LocalAppThemePreset.current.isDark) {
+                        Color(0xFF0F172A)
+                    } else {
+                        Color.White
+                    }
+                    FluffyButton(
                         onClick = {
                             val clean = passkey.trim()
                             when {
@@ -3173,11 +3314,12 @@ private fun VaultPasskeySetupDialog(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
                         shape = RoundedCornerShape(14.dp),
+                        accentTint = primaryAccent,
                         modifier = Modifier.testTag("vault_passkey_save_button")
                     ) {
                         Text(
                             text = tr("حفظ وتفعيل", "Enregistrer", "Save & Enable", "Sekles"),
-                            color = Color.White,
+                            color = saveBtnFg,
                             fontWeight = FontWeight.Bold
                         )
                     }

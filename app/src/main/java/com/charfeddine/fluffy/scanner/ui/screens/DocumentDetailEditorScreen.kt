@@ -98,6 +98,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -107,6 +108,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1015,14 +1019,16 @@ fun DocumentDetailEditorScreen(
                     TextButton(onClick = { showRenameDialog = false }) {
                         Text(if (isArabic) "إلغاء" else "Cancel", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = {
                             scannerViewModel.renameDocument(doc, newName)
                             showRenameDialog = false
                         }
                     ) {
-                        Text(if (isArabic) "حفظ" else "Save", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Text(if (isArabic) "حفظ" else "Save", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1074,11 +1080,13 @@ fun DocumentDetailEditorScreen(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    Button(
+                    FluffyButton(
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = { showTagsDialog = false }
                     ) {
-                        Text(if (isArabic) "تم" else "Done", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Text(if (isArabic) "تم" else "Done", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1196,17 +1204,19 @@ fun DocumentDetailEditorScreen(
                     TextButton(onClick = { showOcrDialog = false }) {
                         Text(if (isArabic) "إغلاق" else "Close", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("OCR Text", ocrResultText))
                             Toast.makeText(context, if (isArabic) "تم نسخ النص ✓" else "Text copied ✓", Toast.LENGTH_SHORT).show()
                         }
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = ScannerGlassPalette.OnAccent, modifier = Modifier.size(16.dp))
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isArabic) "نسخ الكل" else "Copy All", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        Text(if (isArabic) "نسخ الكل" else "Copy All", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1582,13 +1592,15 @@ private fun DocumentPagerStageSlot(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Button(
+                FluffyButton(
                     onClick = onRequestUnlock,
-                    colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow)
+                    colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                    accentTint = ScannerGlassPalette.CyanGlow
                 ) {
+                    val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
                     Text(
                         text = if (isArabic) "فتح قفل المستند" else "Unlock Document",
-                        color = ScannerGlassPalette.OnAccent,
+                        color = fg,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -2422,19 +2434,21 @@ private fun DocumentExportSheet(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
+                FluffyButton(
                     onClick = {
                         onExport(pageSize, asImages, searchableOcr, password.takeIf { usePassword && it.isNotBlank() }, false)
                     },
                     enabled = !usePassword || password.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                    accentTint = ScannerGlassPalette.CyanGlow,
                     modifier = Modifier.weight(1f).height(50.dp)
                 ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, tint = ScannerGlassPalette.OnAccent)
+                    val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                    Icon(Icons.Default.FileDownload, contentDescription = null, tint = fg)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isArabic) "حفظ في الهاتف" else "Save Downloads", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    Text(if (isArabic) "حفظ في الهاتف" else "Save Downloads", color = fg, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                 }
-                OutlinedButton(
+                FluffyOutlinedButton(
                     onClick = {
                         onExport(pageSize, asImages, searchableOcr, password.takeIf { usePassword && it.isNotBlank() }, true)
                     },

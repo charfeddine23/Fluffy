@@ -82,11 +82,14 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1395,15 +1398,17 @@ fun ScannerHubScreen(
                     TextButton(onClick = { showCreateFolderDialog = false }) {
                         Text(if (isArabic) "إلغاء" else "Cancel", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         enabled = folderName.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = {
                             scannerViewModel.createFolder(folderName, folderColor, isArabic)
                             showCreateFolderDialog = false
                         }
                     ) {
-                        Text(if (isArabic) "إنشاء" else "Create", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Text(if (isArabic) "إنشاء" else "Create", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1455,15 +1460,17 @@ fun ScannerHubScreen(
                     TextButton(onClick = { docToRename = null }) {
                         Text(if (isArabic) "إلغاء" else "Cancel", color = ScannerGlassPalette.TextSecondary)
                     }
-                    Button(
+                    FluffyButton(
                         enabled = draftTitle.trim().isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
+                        accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = {
                             scannerViewModel.renameDocument(targetDoc, draftTitle.trim())
                             docToRename = null
                         }
                     ) {
-                        Text(if (isArabic) "حفظ" else "Save", color = ScannerGlassPalette.OnAccent, fontWeight = FontWeight.Bold)
+                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        Text(if (isArabic) "حفظ" else "Save", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
             }

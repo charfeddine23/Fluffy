@@ -44,8 +44,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
+import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.tr
 
@@ -175,7 +177,9 @@ fun BiometricLockScreen(
                     Spacer(modifier = Modifier.height(32.dp))
 
                     // Primary Unlock Button
-                    Button(
+                    val useGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                    val btnFg = if (useGlassButtons && !isDark) Color(0xFF0F172A) else Color.White
+                    FluffyButton(
                         onClick = onTriggerAuth,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -184,7 +188,8 @@ fun BiometricLockScreen(
                         shape = RoundedCornerShape(26.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFF38BDF8)
-                        )
+                        ),
+                        accentTint = Color(0xFF38BDF8)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -193,14 +198,14 @@ fun BiometricLockScreen(
                             Icon(
                                 imageVector = Icons.Default.Fingerprint,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = btnFg,
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
                                 text = if (isArabic) "فتح القفل بالبصمة" else "Unlock with Biometrics",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = Color.White
+                                color = btnFg
                             )
                         }
                     }

@@ -66,6 +66,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.GlassTint
 import com.example.reminders.NoteReminderScheduler
+import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
@@ -447,7 +448,7 @@ fun NoteReminderDialog(
                                 )
                             }
 
-                            Button(
+                            FluffyButton(
                                 onClick = { confirmWithPermissionCheck() },
                                 enabled = !isSelectedPast,
                                 colors = ButtonDefaults.buttonColors(
@@ -455,6 +456,7 @@ fun NoteReminderDialog(
                                     contentColor = Color(0xFF0F172A)
                                 ),
                                 shape = RoundedCornerShape(14.dp),
+                                accentTint = amberAccent,
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .heightIn(min = 48.dp)
@@ -554,7 +556,7 @@ fun NoteReminderDialog(
                             Text(tr("إلغاء", "Annuler", "Cancel", "Sefsex"), color = subColor)
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(
+                        FluffyButton(
                             onClick = {
                                 val merged = Calendar.getInstance().apply {
                                     timeInMillis = selectedMillis
@@ -569,7 +571,8 @@ fun NoteReminderDialog(
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = amberAccent,
                                 contentColor = Color(0xFF0F172A)
-                            )
+                            ),
+                            accentTint = amberAccent
                         ) {
                             Text(tr("تأكيد", "OK", "OK", "Ih"), fontWeight = FontWeight.Bold)
                         }
