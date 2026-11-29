@@ -12,9 +12,14 @@ import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -36,6 +41,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +51,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -62,6 +69,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.RotateRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Brightness6
@@ -193,6 +201,8 @@ fun PdfReaderScreen(
     var loadError by remember(pdfEntry.key) { mutableStateOf(false) }
 
     var isFocusMode by remember(pdfEntry.key) { mutableStateOf(false) }
+    var fadeToLiquidGlass by remember(pdfEntry.key) { mutableStateOf(true) }
+    var autoFadeChromeOnScroll by remember(pdfEntry.key) { mutableStateOf(false) }
     var keepScreenOn by remember(pdfEntry.key) { mutableStateOf(true) }
     var showViewSettingsSheet by remember { mutableStateOf(false) }
     var showPagesSheet by remember { mutableStateOf(false) }
@@ -483,6 +493,20 @@ fun PdfReaderScreen(
             }
     }
 
+    // Optional Auto-Fade to iOS 27 Liquid Glass while actively scrolling
+    LaunchedEffect(
+        autoFadeChromeOnScroll,
+        verticalListState.isScrollInProgress,
+        horizontalPagerState.isScrollInProgress
+    ) {
+        if (autoFadeChromeOnScroll &&
+            (verticalListState.isScrollInProgress || horizontalPagerState.isScrollInProgress) &&
+            !showViewSettingsSheet && !showPagesSheet && !showSaveSheet && !showJumpPageDialog
+        ) {
+            isFocusMode = true
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -588,8 +612,8 @@ fun PdfReaderScreen(
                             translationY = panOffset.y
                         }
                 ) {
-                    val contentTopPad = if (isFocusMode) 12.dp else 82.dp
-                    val contentBottomPad = if (isFocusMode) 12.dp else 94.dp
+                    val contentTopPad = if (isFocusMode) 14.dp else 90.dp
+                    val contentBottomPad = if (isFocusMode) 14.dp else 138.dp
 
                     if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
                         LazyColumn(
@@ -661,41 +685,86 @@ fun PdfReaderScreen(
             )
         }
 
-        // Fluffy's signature 2mm frosted side edges when navigation bars are visible
+        // Fluffy's signature frosted edge accents + subtle iOS 27 Liquid Glass optical edge fade
         AnimatedVisibility(
-            visible = !isFocusMode,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(180)),
+            visible = !isFocusMode || fadeToLiquidGlass,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(220)),
             modifier = Modifier.fillMaxSize()
         ) {
-            BlurryScreenEdges(
-                isDark = systemDark || themeMode == PdfReaderThemeMode.DARK_SLATE || themeMode == PdfReaderThemeMode.AMOLED_BLACK
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (!isFocusMode) {
+                    BlurryScreenEdges(
+                        isDark = systemDark || themeMode == PdfReaderThemeMode.DARK_SLATE || themeMode == PdfReaderThemeMode.AMOLED_BLACK
+                    )
+                } else if (fadeToLiquidGlass) {
+                    FrostedNavigationBackdropScrim(
+                        isTop = true,
+                        pageAmbientColor = currentPageSampledColor,
+                        intensity = 0.42f,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(42.dp)
+                    )
+                    FrostedNavigationBackdropScrim(
+                        isTop = false,
+                        pageAmbientColor = currentPageSampledColor,
+                        intensity = 0.42f,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    )
+                }
+            }
         }
 
-        // 2. Top Floating Frosted & Blurred Liquid Glass Toolbar (Hidden completely in Focus Mode)
+        // 2. Top Floating iOS 27 Liquid Glass Toolbar (5% transparency / 95% opacity)
         AnimatedVisibility(
             visible = !isFocusMode,
-            enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { -it / 2 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { -it / 2 },
+            enter = if (fadeToLiquidGlass) {
+                fadeIn(tween(260)) +
+                    scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                    ) +
+                    slideInVertically(tween(260)) { -it / 2 }
+            } else {
+                fadeIn(tween(140))
+            },
+            exit = if (fadeToLiquidGlass) {
+                fadeOut(tween(220)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(220)) +
+                    slideOutVertically(tween(220)) { -it / 2 }
+            } else {
+                fadeOut(tween(120))
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                FrostedNavigationBackdropScrim(
-                    isTop = true,
-                    pageAmbientColor = currentPageSampledColor,
-                    modifier = Modifier.matchParentSize()
-                )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                if (fadeToLiquidGlass) {
+                    FrostedNavigationBackdropScrim(
+                        isTop = true,
+                        pageAmbientColor = currentPageSampledColor,
+                        intensity = 1f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
                 Row(
                     modifier = Modifier
+                        .widthIn(max = 600.dp)
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("pdf_reader_top_bar"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     IconButton(
                         onClick = {
@@ -722,18 +791,19 @@ fun PdfReaderScreen(
                             .height(48.dp)
                             .frostedReaderGlass(
                                 shape = CircleShape,
-                                accentTint = ScannerGlassPalette.CyanGlow.copy(alpha = 0.22f),
+                                accentTint = ScannerGlassPalette.CyanGlow.copy(alpha = 0.24f),
                                 elevation = 16.dp
                             )
                             .clickable { showJumpPageDialog = true }
-                            .padding(horizontal = 15.dp),
+                            .padding(horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
                             text = pdfEntry.title,
                             color = ScannerGlassPalette.TextPrimary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -748,115 +818,151 @@ fun PdfReaderScreen(
                                 color = ScannerGlassPalette.CyanGlow,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    // Bookmark / Save Page toggle
-                    IconButton(
-                        onClick = {
-                            if (pageCount > 0) {
-                                val updated = progressStore.toggleBookmark(pdfEntry, currentPage, pageCount)
-                                val added = currentPage in updated
-                                scannerViewModel.postMessage(
-                                    if (added) {
-                                        if (isArabic) "تم حفظ الصفحة ${currentPage + 1} في الإشارات ✓"
-                                        else "Saved page ${currentPage + 1} to bookmarks ✓"
-                                    } else {
-                                        if (isArabic) "تمت إزالة الصفحة من الإشارات"
-                                        else "Removed page bookmark"
-                                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Bookmark / Save Page toggle
+                        IconButton(
+                            onClick = {
+                                if (pageCount > 0) {
+                                    val updated = progressStore.toggleBookmark(pdfEntry, currentPage, pageCount)
+                                    val added = currentPage in updated
+                                    scannerViewModel.postMessage(
+                                        if (added) {
+                                            if (isArabic) "تم حفظ الصفحة ${currentPage + 1} في الإشارات ✓"
+                                            else "Saved page ${currentPage + 1} to bookmarks ✓"
+                                        } else {
+                                            if (isArabic) "تمت إزالة الصفحة من الإشارات"
+                                            else "Removed page bookmark"
+                                        }
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .frostedReaderGlass(
+                                    shape = CircleShape,
+                                    glowAccent = isCurrentBookmarked,
+                                    accentTint = if (isCurrentBookmarked) ScannerGlassPalette.AmberGlow else null,
+                                    elevation = 16.dp
                                 )
-                            }
-                        },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .frostedReaderGlass(
-                                shape = CircleShape,
-                                glowAccent = isCurrentBookmarked,
-                                accentTint = if (isCurrentBookmarked) ScannerGlassPalette.AmberGlow else null,
-                                elevation = 16.dp
+                                .testTag("pdf_reader_bookmark_btn")
+                        ) {
+                            Icon(
+                                imageVector = if (isCurrentBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = if (isArabic) "حفظ الصفحة" else "Bookmark page",
+                                tint = if (isCurrentBookmarked) ScannerGlassPalette.AmberGlow else ScannerGlassPalette.TextPrimary
                             )
-                            .testTag("pdf_reader_bookmark_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (isCurrentBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                            contentDescription = if (isArabic) "حفظ الصفحة" else "Bookmark page",
-                            tint = if (isCurrentBookmarked) ScannerGlassPalette.AmberGlow else ScannerGlassPalette.TextPrimary
-                        )
-                    }
+                        }
 
-                    // Focus Mode Toggle
-                    IconButton(
-                        onClick = { isFocusMode = true },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .frostedReaderGlass(
-                                shape = CircleShape,
-                                glowAccent = true,
-                                accentTint = ScannerGlassPalette.VioletGlow,
-                                elevation = 16.dp
+                        // Focus Mode Toggle
+                        IconButton(
+                            onClick = { isFocusMode = true },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .frostedReaderGlass(
+                                    shape = CircleShape,
+                                    glowAccent = true,
+                                    accentTint = ScannerGlassPalette.VioletGlow,
+                                    elevation = 16.dp
+                                )
+                                .testTag("pdf_reader_focus_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CenterFocusStrong,
+                                contentDescription = if (isArabic) "وضع التركيز" else "Focus Mode",
+                                tint = ScannerGlassPalette.VioletGlow
                             )
-                            .testTag("pdf_reader_focus_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CenterFocusStrong,
-                            contentDescription = if (isArabic) "وضع التركيز" else "Focus Mode",
-                            tint = ScannerGlassPalette.VioletGlow
-                        )
+                        }
                     }
                 }
             }
         }
 
-        // 3. Bottom Frosted & Blurred Scrubber + Navigation Dock (Hidden completely in Focus Mode)
+        // 3. Bottom Floating iOS 27 Liquid Glass Scrubber + Rearranged Navigation Dock (5% transparency / 95% opacity)
         AnimatedVisibility(
             visible = !isFocusMode && pageCount > 0,
-            enter = fadeIn(tween(200)) + slideInVertically(tween(220)) { it / 2 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 2 },
+            enter = if (fadeToLiquidGlass) {
+                fadeIn(tween(260)) +
+                    scaleIn(
+                        initialScale = 0.96f,
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                    ) +
+                    slideInVertically(tween(260)) { it / 2 }
+            } else {
+                fadeIn(tween(140))
+            },
+            exit = if (fadeToLiquidGlass) {
+                fadeOut(tween(220)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(220)) +
+                    slideOutVertically(tween(220)) { it / 2 }
+            } else {
+                fadeOut(tween(120))
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                FrostedNavigationBackdropScrim(
-                    isTop = false,
-                    pageAmbientColor = currentPageSampledColor,
-                    modifier = Modifier.matchParentSize()
-                )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                if (fadeToLiquidGlass) {
+                    FrostedNavigationBackdropScrim(
+                        isTop = false,
+                        pageAmbientColor = currentPageSampledColor,
+                        intensity = 1f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
                 Column(
                     modifier = Modifier
+                        .widthIn(max = 600.dp)
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("pdf_reader_bottom_bar"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (pageCount > 1) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(46.dp)
                                 .frostedReaderGlass(
                                     shape = CircleShape,
-                                    accentTint = ScannerGlassPalette.VioletGlow.copy(alpha = 0.18f),
+                                    accentTint = ScannerGlassPalette.VioletGlow.copy(alpha = 0.20f),
                                     elevation = 14.dp
                                 )
-                                .padding(horizontal = 14.dp, vertical = 2.dp),
+                                .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = "${currentPage + 1} / $pageCount",
-                                color = ScannerGlassPalette.CyanGlow,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                            Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
+                                    .background(ScannerGlassPalette.CyanGlow.copy(alpha = 0.14f))
                                     .clickable { showJumpPageDialog = true }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    .testTag("pdf_reader_page_pill")
-                            )
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${currentPage + 1} / $pageCount",
+                                    color = ScannerGlassPalette.CyanGlow,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.testTag("pdf_reader_page_pill")
+                                )
+                            }
                             Slider(
                                 value = currentPage.toFloat(),
                                 onValueChange = { valFloat ->
@@ -878,26 +984,35 @@ fun PdfReaderScreen(
                         }
                     }
 
-                    // Bottom Frosted Liquid Glass Action Dock Pill
+                    // Bottom iOS 27 Liquid Glass Action Dock (equal weight slots prevent overlap)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(62.dp)
+                            .height(68.dp)
                             .frostedReaderGlass(
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(28.dp),
                                 glowAccent = true,
-                                accentTint = ScannerGlassPalette.CyanGlow.copy(alpha = 0.24f),
+                                accentTint = ScannerGlassPalette.CyanGlow.copy(alpha = 0.22f),
                                 elevation = 20.dp
                             )
-                            .padding(horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        ReaderDockActionItem(
+                            icon = Icons.Default.GridView,
+                            label = if (isArabic) "الصفحات" else "Pages",
+                            tint = ScannerGlassPalette.AmberGlow,
+                            tag = "pdf_reader_pages_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = { showPagesSheet = true }
+                        )
                         ReaderDockActionItem(
                             icon = Icons.Default.Tune,
                             label = if (isArabic) "العرض" else "View",
                             tint = ScannerGlassPalette.CyanGlow,
                             tag = "pdf_reader_view_btn",
+                            modifier = Modifier.weight(1f),
                             onClick = { showViewSettingsSheet = true }
                         )
                         ReaderDockActionItem(
@@ -909,6 +1024,7 @@ fun PdfReaderScreen(
                             },
                             tint = ScannerGlassPalette.VioletGlow,
                             tag = "pdf_reader_scroll_toggle_btn",
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 val nextScroll = if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
                                     PdfScrollMode.HORIZONTAL_PAGER
@@ -919,30 +1035,25 @@ fun PdfReaderScreen(
                             }
                         )
                         ReaderDockActionItem(
-                            icon = Icons.Default.GridView,
-                            label = if (isArabic) "الصفحات" else "Pages",
-                            tint = ScannerGlassPalette.AmberGlow,
-                            tag = "pdf_reader_pages_btn",
-                            onClick = { showPagesSheet = true }
-                        )
-                        ReaderDockActionItem(
-                            icon = Icons.Default.FileDownload,
-                            label = if (isArabic) "حفظ" else "Save",
-                            tint = ScannerGlassPalette.EmeraldGlow,
-                            tag = "pdf_reader_save_btn",
-                            onClick = { showSaveSheet = true }
-                        )
-                        ReaderDockActionItem(
                             icon = Icons.AutoMirrored.Filled.RotateRight,
                             label = if (isArabic) "تدوير" else "Rotate",
                             tint = ScannerGlassPalette.TextPrimary,
                             tag = "pdf_reader_rotate_btn",
+                            modifier = Modifier.weight(1f),
                             onClick = {
                                 progressStore.updateReaderSettings(
                                     pdfEntry,
                                     rotationDeg = (rotationDeg + 90) % 360
                                 )
                             }
+                        )
+                        ReaderDockActionItem(
+                            icon = Icons.Default.FileDownload,
+                            label = if (isArabic) "حفظ" else "Save",
+                            tint = ScannerGlassPalette.EmeraldGlow,
+                            tag = "pdf_reader_save_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = { showSaveSheet = true }
                         )
                     }
                 }
@@ -971,6 +1082,7 @@ fun PdfReaderScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -1002,7 +1114,7 @@ fun PdfReaderScreen(
                                 .iosLiquidGlass(
                                     shape = RoundedCornerShape(14.dp),
                                     glowAccent = selected,
-                                    fillAlpha = if (selected) 0.88f else 0.56f
+                                    fillAlpha = if (selected) 0.95f else 0.90f
                                 )
                                 .clickable {
                                     progressStore.updateReaderSettings(pdfEntry, themeMode = mode)
@@ -1041,7 +1153,7 @@ fun PdfReaderScreen(
                                 .iosLiquidGlass(
                                     shape = RoundedCornerShape(16.dp),
                                     glowAccent = selected,
-                                    fillAlpha = if (selected) 0.88f else 0.58f
+                                    fillAlpha = if (selected) 0.95f else 0.90f
                                 )
                                 .clickable {
                                     progressStore.updateReaderSettings(pdfEntry, scrollMode = mode)
@@ -1090,6 +1202,70 @@ fun PdfReaderScreen(
                     )
                 }
 
+                // Fade to iOS 27 Liquid Glass Switch
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = ScannerGlassPalette.CyanGlow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isArabic) "تأثير التلاشي إلى iOS 27 Liquid Glass" else "Fade to iOS 27 Liquid Glass",
+                            color = ScannerGlassPalette.TextPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Switch(
+                        checked = fadeToLiquidGlass,
+                        onCheckedChange = { fadeToLiquidGlass = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = ScannerGlassPalette.CyanGlow),
+                        modifier = Modifier.testTag("pdf_fade_liquid_glass_switch")
+                    )
+                }
+
+                // Auto-Fade Chrome on Scroll Switch
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CenterFocusStrong,
+                            contentDescription = null,
+                            tint = ScannerGlassPalette.VioletGlow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (isArabic) "إخفاء الأشرطة تلقائياً عند التمرير" else "Auto-fade bars while scrolling",
+                            color = ScannerGlassPalette.TextPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Switch(
+                        checked = autoFadeChromeOnScroll,
+                        onCheckedChange = { autoFadeChromeOnScroll = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = ScannerGlassPalette.VioletGlow),
+                        modifier = Modifier.testTag("pdf_auto_fade_scroll_switch")
+                    )
+                }
+
                 // Keep Screen On Switch
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1097,6 +1273,7 @@ fun PdfReaderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1710,30 +1887,42 @@ private fun ReaderDockActionItem(
     label: String,
     tint: Color,
     tag: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
+            .fillMaxHeight()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable { onClick() }
             .testTag(tag)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(width = 36.dp, height = 24.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(tint.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
         Text(
             text = label,
             color = ScannerGlassPalette.TextPrimary,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1751,7 +1940,7 @@ private fun SavePageActionRow(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .testTag(tag)
-            .iosLiquidGlass(RoundedCornerShape(16.dp), glowAccent = false, fillAlpha = 0.72f)
+            .iosLiquidGlass(RoundedCornerShape(16.dp), glowAccent = false, fillAlpha = 0.95f)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1780,32 +1969,37 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * Diffused frosted ambient backdrop scrim sitting directly beneath the floating top & bottom
- * navigation bars. Combines GPU-blurred theme/page orbs (on Android 12+) with a soft
- * vertical atmospheric frost fade so PDF pages melt naturally behind the controls.
+ * Fade-to-iOS-27-Liquid-Glass optical backdrop sitting beneath floating navigation zones.
+ * Smoothly blurs and dissolves scrolling PDF pages through a multi-stop atmospheric glass veil.
  */
 @Composable
 private fun FrostedNavigationBackdropScrim(
     isTop: Boolean,
     pageAmbientColor: Color,
+    intensity: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val preset = LocalAppThemePreset.current
     val effectiveDark = preset.isDark
+    val animatedIntensity by animateFloatAsState(
+        targetValue = intensity.coerceIn(0f, 1f),
+        animationSpec = tween(260),
+        label = "liquid_glass_fade_intensity"
+    )
     val mistBase = if (effectiveDark) {
         lerp(preset.background, Color(0xFF060910), 0.35f)
     } else {
         lerp(preset.surface, Color.White, 0.35f)
     }
-    val mistMid = lerp(preset.surface, pageAmbientColor, 0.16f)
+    val mistMid = lerp(preset.surface, pageAmbientColor, 0.18f)
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(26.dp, BlurredEdgeTreatment.Unbounded)
+        Modifier.blur(30.dp, BlurredEdgeTreatment.Unbounded)
     } else {
         Modifier
     }
 
     Box(modifier = modifier.clipToBounds()) {
-        // 1. GPU-blurred diffused ambient orb refraction layer
+        // 1. GPU-blurred diffused iOS 27 Liquid Glass ambient orb refraction layer
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -1817,7 +2011,7 @@ private fun FrostedNavigationBackdropScrim(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        preset.orb1.copy(alpha = if (effectiveDark) 0.34f else 0.26f),
+                        preset.orb1.copy(alpha = (if (effectiveDark) 0.36f else 0.28f) * animatedIntensity),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.18f, yAnchor),
@@ -1829,7 +2023,7 @@ private fun FrostedNavigationBackdropScrim(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        preset.orb2.copy(alpha = if (effectiveDark) 0.32f else 0.24f),
+                        preset.orb2.copy(alpha = (if (effectiveDark) 0.34f else 0.26f) * animatedIntensity),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.82f, yAnchor),
@@ -1841,7 +2035,7 @@ private fun FrostedNavigationBackdropScrim(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        pageAmbientColor.copy(alpha = 0.22f),
+                        pageAmbientColor.copy(alpha = 0.24f * animatedIntensity),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.50f, yAnchor),
@@ -1852,7 +2046,7 @@ private fun FrostedNavigationBackdropScrim(
             )
         }
 
-        // 2. Vertical atmospheric frosted veil fading smoothly into the reading canvas
+        // 2. Smooth 5-stop optical fade into iOS 27 Liquid Glass
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1860,9 +2054,10 @@ private fun FrostedNavigationBackdropScrim(
                     brush = if (isTop) {
                         Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.00f to mistBase.copy(alpha = if (effectiveDark) 0.82f else 0.86f),
-                                0.55f to mistMid.copy(alpha = if (effectiveDark) 0.48f else 0.52f),
-                                0.86f to mistMid.copy(alpha = 0.16f),
+                                0.00f to mistBase.copy(alpha = (if (effectiveDark) 0.90f else 0.92f) * animatedIntensity),
+                                0.36f to mistMid.copy(alpha = (if (effectiveDark) 0.64f else 0.68f) * animatedIntensity),
+                                0.70f to mistMid.copy(alpha = 0.26f * animatedIntensity),
+                                0.90f to mistMid.copy(alpha = 0.06f * animatedIntensity),
                                 1.00f to Color.Transparent
                             )
                         )
@@ -1870,9 +2065,10 @@ private fun FrostedNavigationBackdropScrim(
                         Brush.verticalGradient(
                             colorStops = arrayOf(
                                 0.00f to Color.Transparent,
-                                0.14f to mistMid.copy(alpha = 0.18f),
-                                0.45f to mistMid.copy(alpha = if (effectiveDark) 0.52f else 0.56f),
-                                1.00f to mistBase.copy(alpha = if (effectiveDark) 0.86f else 0.90f)
+                                0.10f to mistMid.copy(alpha = 0.06f * animatedIntensity),
+                                0.32f to mistMid.copy(alpha = 0.28f * animatedIntensity),
+                                0.64f to mistMid.copy(alpha = (if (effectiveDark) 0.68f else 0.72f) * animatedIntensity),
+                                1.00f to mistBase.copy(alpha = (if (effectiveDark) 0.92f else 0.95f) * animatedIntensity)
                             )
                         )
                     }
@@ -1882,9 +2078,9 @@ private fun FrostedNavigationBackdropScrim(
 }
 
 /**
- * Prominent Fluffy Frosted Liquid Glass surface tailored for the floating PDF reader chrome:
- * combines translucent milky-frosted fill, convex dome highlight, internal caustic bounce,
- * subtle chromatic glass rim, and crisp outer specular contour for high contrast over any PDF page.
+ * Prominent Fluffy iOS 27 Liquid Glass surface for the PDF reader controls:
+ * uses exact 95% opacity (5% transparency) for crisp readability over bright or dark PDF pages,
+ * layered with convex dome highlight, chromatic prismatic edge refraction, and caustic bounce.
  */
 @Composable
 private fun Modifier.frostedReaderGlass(
@@ -1897,37 +2093,38 @@ private fun Modifier.frostedReaderGlass(
     val coloredBorders = LocalColoredContainerBorders.current
     val isDark = preset.isDark
 
-    val frostTopAlpha = if (isDark) 0.62f else 0.78f
-    val frostMidAlpha = if (isDark) 0.52f else 0.70f
-    val frostBotAlpha = if (isDark) 0.68f else 0.82f
+    // Exact 5% transparency (95% opacity) for maximum button & text clarity
+    val frostTopAlpha = 0.96f
+    val frostMidAlpha = 0.95f
+    val frostBotAlpha = 0.96f
 
-    val topFill = lerp(preset.surfaceVariant, Color.White, if (isDark) 0.10f else 0.48f)
+    val topFill = lerp(preset.surfaceVariant, Color.White, if (isDark) 0.11f else 0.42f)
         .copy(alpha = frostTopAlpha)
-    val midFill = lerp(preset.surface, preset.surfaceVariant, 0.35f)
+    val midFill = lerp(preset.surface, preset.surfaceVariant, 0.38f)
         .copy(alpha = frostMidAlpha)
-    val botFill = lerp(preset.surface, preset.background, 0.35f)
+    val botFill = lerp(preset.surface, preset.background, 0.30f)
         .copy(alpha = frostBotAlpha)
 
-    val milkyHazeAlpha = if (isDark) 0.10f else 0.30f
+    val milkyHazeAlpha = if (isDark) 0.08f else 0.22f
 
     val borderColors = when {
         glowAccent && coloredBorders -> listOf(
-            Color.White.copy(alpha = if (isDark) 0.84f else 0.95f),
-            preset.primary.copy(alpha = 0.72f),
-            preset.secondary.copy(alpha = 0.56f),
-            Color.White.copy(alpha = if (isDark) 0.38f else 0.58f)
+            Color.White.copy(alpha = if (isDark) 0.88f else 0.96f),
+            preset.primary.copy(alpha = 0.78f),
+            preset.secondary.copy(alpha = 0.62f),
+            Color.White.copy(alpha = if (isDark) 0.44f else 0.62f)
         )
         coloredBorders -> listOf(
-            Color.White.copy(alpha = if (isDark) 0.74f else 0.92f),
-            preset.primary.copy(alpha = 0.34f),
-            Color.White.copy(alpha = 0.14f),
-            preset.tertiary.copy(alpha = 0.30f)
+            Color.White.copy(alpha = if (isDark) 0.78f else 0.94f),
+            preset.primary.copy(alpha = 0.40f),
+            Color.White.copy(alpha = 0.20f),
+            preset.tertiary.copy(alpha = 0.34f)
         )
         else -> listOf(
-            Color.White.copy(alpha = if (isDark) 0.72f else 0.90f),
-            Color.White.copy(alpha = 0.22f),
-            Color.White.copy(alpha = 0.10f),
-            Color.White.copy(alpha = 0.40f)
+            Color.White.copy(alpha = if (isDark) 0.76f else 0.92f),
+            Color.White.copy(alpha = 0.26f),
+            Color.White.copy(alpha = 0.14f),
+            Color.White.copy(alpha = 0.44f)
         )
     }
 
@@ -1945,30 +2142,30 @@ private fun Modifier.frostedReaderGlass(
             val h = size.height.coerceAtLeast(1f)
             val maxDim = maxOf(w, h)
 
-            // 1. Translucent frosted glass base fill
+            // 1. 95%-opaque iOS 27 Liquid Glass body fill (5% transparency)
             drawRect(
                 brush = Brush.verticalGradient(colors = listOf(topFill, midFill, botFill))
             )
 
-            // 2. Milky frosted acrylic diffusion veil
+            // 2. Diagonal satin glass diffusion sheen
             drawRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
                         Color.White.copy(alpha = milkyHazeAlpha),
                         Color.White.copy(alpha = milkyHazeAlpha * 0.25f),
-                        Color.White.copy(alpha = milkyHazeAlpha * 0.60f)
+                        Color.White.copy(alpha = milkyHazeAlpha * 0.55f)
                     ),
                     start = Offset.Zero,
                     end = Offset(w, h)
                 )
             )
 
-            // 3. Optional subtle theme/action refraction inside the glass
+            // 3. Subtle chromatic accent tint inside the liquid glass lens
             if (accentTint != null) {
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            accentTint.copy(alpha = if (glowAccent) 0.28f else 0.16f),
+                            accentTint.copy(alpha = if (glowAccent) 0.22f else 0.14f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.5f, h * 0.5f),
@@ -1977,27 +2174,27 @@ private fun Modifier.frostedReaderGlass(
                 )
             }
 
-            // 4. Top-left 3D convex glass dome highlight
+            // 4. Top-left 3D convex Liquid Glass specular dome reflection
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (isDark) 0.24f else 0.44f),
+                        Color.White.copy(alpha = if (isDark) 0.22f else 0.40f),
                         Color.White.copy(alpha = 0.05f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.22f, h * 0.14f),
+                    center = Offset(w * 0.22f, h * 0.12f),
                     radius = maxDim * 0.65f
                 )
             )
 
-            // 5. Bottom-right internal caustic bounce
+            // 5. Bottom-right internal caustic light bounce
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (isDark) 0.12f else 0.24f),
+                        Color.White.copy(alpha = if (isDark) 0.12f else 0.22f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.80f, h * 0.86f),
+                    center = Offset(w * 0.80f, h * 0.88f),
                     radius = maxDim * 0.48f
                 )
             )
@@ -2009,14 +2206,14 @@ private fun Modifier.frostedReaderGlass(
             val outline = shape.createOutline(size, layoutDirection, this)
             val strokePx = if (glowAccent) 1.35.dp.toPx() else 1.1.dp.toPx()
 
-            // Crisp outer dark occlusion rim so glass separates cleanly from white PDF pages
+            // Crisp outer occlusion rim so controls separate cleanly from bright PDF pages
             drawOutline(
                 outline = outline,
-                color = Color.Black.copy(alpha = if (isDark) 0.34f else 0.14f),
+                color = Color.Black.copy(alpha = if (isDark) 0.36f else 0.16f),
                 style = Stroke(width = strokePx * 1.45f)
             )
 
-            // Specular & chromatic frosted glass rim
+            // Specular & prismatic iOS 27 Liquid Glass rim
             drawOutline(
                 outline = outline,
                 brush = Brush.linearGradient(

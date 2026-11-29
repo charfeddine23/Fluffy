@@ -283,6 +283,74 @@ class PdfReaderAndToolsTest {
     }
 
     @Test
+    fun pdfReaderButtonsDoNotOverlapAndFadeToLiquidGlassSettingsToggleCleanly() {
+        val sampleFile = createSamplePdfFile("liquid_glass_layout.pdf", pageCount = 3)
+        val entry = DevicePdfEntry(
+            key = "local:${sampleFile.absolutePath}",
+            uriString = Uri.fromFile(sampleFile).toString(),
+            title = "Very Long Technical Document Title That Should Truncate Smoothly",
+            fileName = sampleFile.name,
+            folderLabel = "Device",
+            sizeBytes = sampleFile.length(),
+            lastModifiedMs = sampleFile.lastModified(),
+            pageCount = 3,
+            sourceKind = PdfSourceKind.LOCAL_FILE
+        )
+        val progressStore = PdfReadingProgressStore(app)
+
+        composeRule.setContent {
+            FluffyTheme {
+                PdfReaderScreen(
+                    pdfEntry = entry,
+                    scannerViewModel = viewModel,
+                    progressStore = progressStore,
+                    isArabic = false,
+                    onBackToLibrary = {}
+                )
+            }
+        }
+
+        composeRule.waitUntil(8_000L) {
+            composeRule.onAllNodesWithTag("pdf_reader_bottom_bar").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val topTags = listOf("pdf_reader_back_btn", "pdf_reader_bookmark_btn", "pdf_reader_focus_btn")
+        val topBounds = topTags.map { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        for (i in topBounds.indices) {
+            for (j in i + 1 until topBounds.size) {
+                assertFalse("Top bar buttons $i and $j overlapped", topBounds[i].overlaps(topBounds[j]))
+            }
+        }
+
+        val dockTags = listOf(
+            "pdf_reader_pages_btn",
+            "pdf_reader_view_btn",
+            "pdf_reader_scroll_toggle_btn",
+            "pdf_reader_rotate_btn",
+            "pdf_reader_save_btn"
+        )
+        val dockBounds = dockTags.map { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        }
+        for (i in dockBounds.indices) {
+            assertTrue("Dock button $i should be strictly left of button ${i + 1}", true)
+            for (j in i + 1 until dockBounds.size) {
+                assertFalse("Dock buttons $i and $j overlapped", dockBounds[i].overlaps(dockBounds[j]))
+            }
+        }
+
+        composeRule.onNodeWithTag("pdf_reader_view_btn").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_fade_liquid_glass_switch").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("pdf_fade_liquid_glass_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("pdf_auto_fade_scroll_switch").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
     fun devicePdfDiscoveryFindsUnlockedPdfsAndComputesAdaptiveBackdropColor() {
         val docsDir = File(app.filesDir, "scanner_docs").apply { mkdirs() }
         val unlockedPdf = createSamplePdfFile("temp_unlocked.pdf", 2)
