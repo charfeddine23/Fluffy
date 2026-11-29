@@ -33,6 +33,7 @@ import com.charfeddine.fluffy.scanner.data.model.SortOption
 import com.charfeddine.fluffy.scanner.data.model.WatermarkConfig
 import com.charfeddine.fluffy.scanner.data.repository.ScannerRepository
 import com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper
+import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
 import com.charfeddine.fluffy.scanner.utils.DocumentImageProcessor
 import com.charfeddine.fluffy.scanner.utils.MlKitScanPayload
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
@@ -79,6 +80,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     // Navigation inside the Scanner Ecosystem
     val currentRoute = MutableStateFlow<ScannerSubRoute>(ScannerSubRoute.Hub)
     val detailTransitionDirection = MutableStateFlow(0)
+    val isOpeningExternalPdf = MutableStateFlow(false)
 
     private val scannerPrefs = application.getSharedPreferences("fluffy_scanner_prefs", android.content.Context.MODE_PRIVATE)
 
@@ -425,6 +427,30 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     fun openPdfReader(entry: DevicePdfEntry) {
         detailTransitionDirection.value = 0
         currentRoute.value = ScannerSubRoute.PdfReader(entry)
+    }
+
+    fun openExternalPdfUri(uri: Uri, isArabic: Boolean) {
+        viewModelScope.launch {
+            isOpeningExternalPdf.value = true
+            try {
+                val entry = DevicePdfDiscovery.resolveIncomingPdfUri(getApplication(), uri)
+                if (entry != null) {
+                    openPdfReader(entry)
+                } else {
+                    postMessage(
+                        if (isArabic) "تعذر فتح ملف PDF: الملف غير قابل للقراءة أو تالف"
+                        else "Unable to open PDF: file is unreadable or corrupted"
+                    )
+                }
+            } catch (_: Exception) {
+                postMessage(
+                    if (isArabic) "تعذر فتح ملف PDF: الملف غير قابل للقراءة أو تالف"
+                    else "Unable to open PDF: file is unreadable or corrupted"
+                )
+            } finally {
+                isOpeningExternalPdf.value = false
+            }
+        }
     }
 
     fun navigateBackToHub() {
@@ -1859,6 +1885,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     fun deletePermanently(docId: String) {
         modifiedDocIdsForAutoSave.value = modifiedDocIdsForAutoSave.value - docId
         viewModelScope.launch { repository.deleteDocumentPermanently(docId) }
+    }
+
+    suspend fun deleteDocumentPermanentlyNow(docId: String) {
+        modifiedDocIdsForAutoSave.value = modifiedDocIdsForAutoSave.value - docId
+        repository.deleteDocumentPermanently(docId)
     }
 
     fun emptyTrash(isArabic: Boolean) {

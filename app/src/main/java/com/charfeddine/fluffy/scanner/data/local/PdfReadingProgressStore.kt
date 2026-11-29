@@ -125,6 +125,33 @@ class PdfReadingProgressStore(context: Context) {
         persistEntry(updated)
     }
 
+    fun removeEntries(
+        pdfKeys: Collection<String>,
+        uriStrings: Collection<String> = emptyList()
+    ) {
+        if (pdfKeys.isEmpty() && uriStrings.isEmpty()) return
+        val keySet = pdfKeys.toSet()
+        val uriSet = uriStrings.filter { it.isNotBlank() }.toSet()
+
+        val currentMap = _progressMap.value
+        val nextMap = currentMap.filterNot { (k, v) ->
+            k in keySet || (uriSet.isNotEmpty() && v.uriString in uriSet)
+        }
+        if (nextMap.size != currentMap.size) {
+            _progressMap.value = nextMap
+            prefs.edit().putString(KEY_PROGRESS_MAP, encodeProgressMap(nextMap)).commit()
+        }
+
+        if (uriSet.isNotEmpty()) {
+            val currentManual = _manualDocUris.value
+            val nextManual = currentManual.filterNot { it in uriSet }.toSet()
+            if (nextManual.size != currentManual.size) {
+                _manualDocUris.value = nextManual
+                prefs.edit().putStringSet(KEY_MANUAL_URIS, nextManual).commit()
+            }
+        }
+    }
+
     private fun persistEntry(progress: PdfReadingProgress) {
         val nextMap = _progressMap.value + (progress.pdfKey to progress)
         _progressMap.value = nextMap

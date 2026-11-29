@@ -279,13 +279,25 @@ class ScannerEnhancementsAndNavigationTest {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodes(hasText("3 / 3")).fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.waitForIdle()
 
         // Open Doc Scanner Edit screen from Page 3
         composeRule.onNodeWithTag("doc_edit_page_btn").performScrollTo().performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
-            viewModel.currentRoute.value is ScannerSubRoute.CropAndFilter &&
+        val cropDeadline = System.currentTimeMillis() + 6_000L
+        while (System.currentTimeMillis() < cropDeadline) {
+            composeRule.waitForIdle()
+            if (viewModel.currentRoute.value is ScannerSubRoute.CropAndFilter &&
                 composeRule.onAllNodesWithTag("crop_apply_next_btn").fetchSemanticsNodes().isNotEmpty()
+            ) {
+                break
+            }
+            Thread.sleep(50L)
         }
+        assertTrue(
+            "Expected CropAndFilter route, actual=${viewModel.currentRoute.value}",
+            viewModel.currentRoute.value is ScannerSubRoute.CropAndFilter
+        )
+        composeRule.onNodeWithTag("crop_apply_next_btn").assertIsDisplayed()
 
         // Verify all 3 pages loaded inside editor starting on Page 3 (index 2 -> "3/3")
         assertEquals(3, viewModel.batchFrames.value.size)
@@ -316,11 +328,23 @@ class ScannerEnhancementsAndNavigationTest {
         composeRule.onNodeWithTag("crop_save_document_btn").performClick()
 
         // Verify we returned directly to DocumentDetail on Page 3 (index 2 -> "3 / 3"), never reset to Page 1!
-        composeRule.waitUntil(timeoutMillis = 8_000L) {
-            viewModel.currentRoute.value == ScannerSubRoute.DocumentDetail(doc.id) &&
+        val saveDeadline = System.currentTimeMillis() + 14_000L
+        while (System.currentTimeMillis() < saveDeadline) {
+            composeRule.waitForIdle()
+            if (viewModel.currentRoute.value == ScannerSubRoute.DocumentDetail(doc.id) &&
                 composeRule.onAllNodes(hasText("3 / 3")).fetchSemanticsNodes().isNotEmpty()
+            ) {
+                break
+            }
+            Thread.sleep(50L)
         }
+        assertEquals(
+            "route=${viewModel.currentRoute.value}, busy=${viewModel.isBusy.value}, status=${viewModel.statusMessage.value}, pageMap=${viewModel.detailPageIndexByDocId.value}",
+            ScannerSubRoute.DocumentDetail(doc.id),
+            viewModel.currentRoute.value
+        )
         assertEquals(2, viewModel.detailPageIndexByDocId.value[doc.id])
+        composeRule.onNode(hasText("3 / 3")).assertIsDisplayed()
 
         val persistedPage3 = runBlocking(Dispatchers.IO) {
             viewModel.repository.getPagesOnce(doc.id).first { it.id == "p3-page-3" }

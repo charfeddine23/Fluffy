@@ -1,16 +1,24 @@
 package com.charfeddine.fluffy.scanner.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,14 +48,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,6 +70,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -75,8 +89,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +114,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PdfLibraryScreen(
     scannerViewModel: ScannerViewModel,
@@ -106,9 +123,8 @@ fun PdfLibraryScreen(
     onOpenPdfReader: (DevicePdfEntry) -> Unit,
     onBackToHub: () -> Unit
 ) {
-    BackHandler { onBackToHub() }
-
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val allActiveDocs by scannerViewModel.allActiveDocs.collectAsState()
     val progressMap by progressStore.progressMap.collectAsState()
@@ -121,7 +137,43 @@ fun PdfLibraryScreen(
     var filterTab by remember { mutableIntStateOf(0) } // 0=All, 1=In Progress, 2=Bookmarked
     var showSortMenu by remember { mutableStateOf(false) }
 
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
+    var pendingMediaDeleteEntries by remember { mutableStateOf<List<DevicePdfEntry>>(emptyList()) }
+
+    BackHandler {
+        when {
+            showDeleteConfirmDialog -> showDeleteConfirmDialog = false
+            selectedKeys.isNotEmpty() -> selectedKeys = emptySet()
+            else -> onBackToHub()
+        }
+    }
+
     val thumbCache = remember { mutableStateMapOf<String, Pair<Int, Bitmap?>>() }
+
+    val mediaDeleteLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { res ->
+        val pending = pendingMediaDeleteEntries
+        pendingMediaDeleteEntries = emptyList()
+        if (res.resultCode == Activity.RESULT_OK && pending.isNotEmpty()) {
+            val keys = pending.map { it.key }.toSet()
+            val uris = pending.map { it.uriString }
+            progressStore.removeEntries(keys, uris)
+            keys.forEach { thumbCache.remove(it) }
+            pdfEntries = pdfEntries.filterNot { it.key in keys }
+            selectedKeys = selectedKeys - keys
+            refreshSignal++
+            scannerViewModel.postMessage(
+                if (isArabic) "تم حذف ${pending.size} ملف PDF 🗑️" else "Deleted ${pending.size} PDF(s) 🗑️"
+            )
+        } else if (pending.isNotEmpty()) {
+            scannerViewModel.postMessage(
+                if (isArabic) "تم إلغاء حذف ملفات النظام" else "Deletion cancelled"
+            )
+        }
+    }
 
     val folderTreeLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -218,6 +270,76 @@ fun PdfLibraryScreen(
         }
     }
 
+    LaunchedEffect(pdfEntries) {
+        if (selectedKeys.isNotEmpty()) {
+            val validKeys = pdfEntries.mapTo(HashSet()) { it.key }
+            selectedKeys = selectedKeys.intersect(validKeys)
+        }
+    }
+
+    fun toggleSelection(key: String) {
+        selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
+    }
+
+    fun executeBatchDelete() {
+        val targets = pdfEntries.filter { it.key in selectedKeys }
+        if (targets.isEmpty() || isDeleting) return
+        showDeleteConfirmDialog = false
+        isDeleting = true
+        scope.launch {
+            try {
+                val result = DevicePdfDiscovery.deleteDevicePdfs(
+                    context = context,
+                    entries = targets,
+                    scannerDocs = allActiveDocs,
+                    onDeleteScannerDoc = { doc -> scannerViewModel.deleteDocumentPermanentlyNow(doc.id) }
+                )
+
+                val deletedCount = result.deletedEntries.size
+                if (deletedCount > 0) {
+                    val removedKeys = result.deletedEntries.map { it.key }.toSet()
+                    val removedUris = result.deletedEntries.map { it.uriString }
+                    progressStore.removeEntries(removedKeys, removedUris)
+                    removedKeys.forEach { thumbCache.remove(it) }
+                    pdfEntries = pdfEntries.filterNot { it.key in removedKeys }
+                    selectedKeys = selectedKeys - removedKeys
+                    refreshSignal++
+                }
+
+                if (result.pendingIntentSender != null && result.pendingMediaEntries.isNotEmpty()) {
+                    pendingMediaDeleteEntries = result.pendingMediaEntries
+                    mediaDeleteLauncher.launch(
+                        IntentSenderRequest.Builder(result.pendingIntentSender).build()
+                    )
+                } else {
+                    selectedKeys = emptySet()
+                    when {
+                        deletedCount > 0 && result.failedEntries.isEmpty() -> {
+                            scannerViewModel.postMessage(
+                                if (isArabic) "تم حذف $deletedCount ملف PDF 🗑️"
+                                else "Deleted $deletedCount PDF(s) 🗑️"
+                            )
+                        }
+                        deletedCount > 0 && result.failedEntries.isNotEmpty() -> {
+                            scannerViewModel.postMessage(
+                                if (isArabic) "تم حذف $deletedCount وتعذر حذف ${result.failedEntries.size} بسبب قيود النظام"
+                                else "Deleted $deletedCount; ${result.failedEntries.size} protected by system"
+                            )
+                        }
+                        result.failedEntries.isNotEmpty() -> {
+                            scannerViewModel.postMessage(
+                                if (isArabic) "تعذر حذف الملف المحدد بسبب قيود النظام"
+                                else "Unable to delete selected file(s) due to system restrictions"
+                            )
+                        }
+                    }
+                }
+            } finally {
+                isDeleting = false
+            }
+        }
+    }
+
     val hasSafTreeGrant = remember(refreshSignal) {
         runCatching {
             context.contentResolver.persistedUriPermissions.any { it.isReadPermission }
@@ -232,76 +354,105 @@ fun PdfLibraryScreen(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 14.dp)
         ) {
-            // 1. Top Header Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                IconButton(
-                    onClick = onBackToHub,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
-                        .testTag("pdf_library_back_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = if (isArabic) "رجوع" else "Back",
-                        tint = ScannerGlassPalette.TextPrimary
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "قارئ ملفات PDF" else "Read PDF",
-                        color = ScannerGlassPalette.TextPrimary,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 20.sp,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = if (isArabic) {
-                            "${pdfEntries.size} ملف متاح للقراءة فقط"
-                        } else {
-                            "${pdfEntries.size} PDFs • Read-Only Library"
+            // 1. Top Header Bar / Contextual Selection Top Bar
+            val isSelectionMode = selectedKeys.isNotEmpty()
+            AnimatedContent(
+                targetState = isSelectionMode,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "pdf_library_header_transition"
+            ) { selecting ->
+                if (selecting) {
+                    val allVisibleKeys = filteredEntries.map { it.key }
+                    val allSelected = allVisibleKeys.isNotEmpty() && allVisibleKeys.all { it in selectedKeys }
+                    PdfLibrarySelectionTopBar(
+                        selectedCount = selectedKeys.size,
+                        allSelected = allSelected,
+                        isArabic = isArabic,
+                        onDismiss = { selectedKeys = emptySet() },
+                        onToggleSelectAll = {
+                            selectedKeys = if (allSelected) {
+                                emptySet()
+                            } else {
+                                (selectedKeys + allVisibleKeys)
+                            }
                         },
-                        color = ScannerGlassPalette.TextSecondary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium
+                        onDeleteSelected = { showDeleteConfirmDialog = true },
+                        modifier = Modifier.padding(top = 10.dp, bottom = 10.dp)
                     )
-                }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        IconButton(
+                            onClick = onBackToHub,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
+                                .testTag("pdf_library_back_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = if (isArabic) "رجوع" else "Back",
+                                tint = ScannerGlassPalette.TextPrimary
+                            )
+                        }
 
-                IconButton(
-                    onClick = { refreshSignal++ },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
-                        .testTag("pdf_library_refresh_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = if (isArabic) "تحديث" else "Refresh",
-                        tint = ScannerGlassPalette.CyanGlow,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "قارئ ملفات PDF" else "Read PDF",
+                                color = ScannerGlassPalette.TextPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (isArabic) {
+                                    "${pdfEntries.size} ملف • اضغط مطولاً للتحديد والحذف"
+                                } else {
+                                    "${pdfEntries.size} PDFs • Long-press to select"
+                                },
+                                color = ScannerGlassPalette.TextSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
-                IconButton(
-                    onClick = { pickPdfLauncher.launch(arrayOf("application/pdf")) },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.80f)
-                        .testTag("pdf_library_pick_pdf_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = if (isArabic) "فتح ملف PDF" else "Browse PDF",
-                        tint = ScannerGlassPalette.VioletGlow,
-                        modifier = Modifier.size(22.dp)
-                    )
+                        IconButton(
+                            onClick = { refreshSignal++ },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
+                                .testTag("pdf_library_refresh_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = if (isArabic) "تحديث" else "Refresh",
+                                tint = ScannerGlassPalette.CyanGlow,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        IconButton(
+                            onClick = { pickPdfLauncher.launch(arrayOf("application/pdf")) },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.80f)
+                                .testTag("pdf_library_pick_pdf_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = if (isArabic) "فتح ملف PDF" else "Browse PDF",
+                                tint = ScannerGlassPalette.VioletGlow,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -491,11 +642,23 @@ fun PdfLibraryScreen(
                     // Resume Hero Card
                     if (continueEntry != null && searchQuery.isBlank() && filterTab == 0) {
                         item(key = "resume_hero") {
+                            val heroEntry = continueEntry.first
                             ContinueReadingHeroCard(
-                                entry = continueEntry.first,
+                                entry = heroEntry,
                                 progress = continueEntry.second,
                                 isArabic = isArabic,
-                                onClick = { onOpenPdfReader(continueEntry.first) }
+                                isSelected = heroEntry.key in selectedKeys,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        toggleSelection(heroEntry.key)
+                                    } else {
+                                        onOpenPdfReader(heroEntry)
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    toggleSelection(heroEntry.key)
+                                }
                             )
                         }
                     }
@@ -627,12 +790,228 @@ fun PdfLibraryScreen(
                                 thumbnail = cached?.second,
                                 progress = progress,
                                 isArabic = isArabic,
-                                onClick = { onOpenPdfReader(entry.copy(pageCount = resolvedPages)) }
+                                isSelectionMode = isSelectionMode,
+                                isSelected = entry.key in selectedKeys,
+                                onClick = {
+                                    if (isSelectionMode) {
+                                        toggleSelection(entry.key)
+                                    } else {
+                                        onOpenPdfReader(entry.copy(pageCount = resolvedPages))
+                                    }
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    toggleSelection(entry.key)
+                                }
                             )
                         }
                     }
                 }
             }
+        }
+
+        if (showDeleteConfirmDialog) {
+            val targets = pdfEntries.filter { it.key in selectedKeys }
+            val deleteCount = targets.size
+            val singleTitle = targets.singleOrNull()?.title
+            AlertDialog(
+                onDismissRequest = { if (!isDeleting) showDeleteConfirmDialog = false },
+                containerColor = ScannerGlassPalette.FrostedElevated,
+                titleContentColor = ScannerGlassPalette.TextPrimary,
+                textContentColor = ScannerGlassPalette.TextSecondary,
+                modifier = Modifier.testTag("pdf_library_delete_confirm_dialog"),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Default.DeleteOutline,
+                        contentDescription = null,
+                        tint = ScannerGlassPalette.RoseGlow,
+                        modifier = Modifier.size(32.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        text = if (isArabic) {
+                            if (deleteCount == 1) "حذف ملف PDF؟" else "حذف $deleteCount ملفات PDF؟"
+                        } else {
+                            if (deleteCount == 1) "Delete PDF?" else "Delete $deleteCount PDFs?"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = if (isArabic) {
+                            if (singleTitle != null) {
+                                "هل تريد حذف «$singleTitle» نهائياً؟ لا يمكن التراجع عن هذا الإجراء."
+                            } else {
+                                "هل تريد حذف $deleteCount ملفات PDF المحددة نهائياً؟ لا يمكن التراجع عن هذا الإجراء."
+                            }
+                        } else {
+                            if (singleTitle != null) {
+                                "Permanently delete \"$singleTitle\"? This action cannot be undone."
+                            } else {
+                                "Permanently delete the $deleteCount selected PDF files? This action cannot be undone."
+                            }
+                        }
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { executeBatchDelete() },
+                        enabled = !isDeleting,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ScannerGlassPalette.RoseGlow,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("pdf_library_confirm_delete_btn")
+                    ) {
+                        Text(
+                            text = if (isArabic) "حذف" else "Delete",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showDeleteConfirmDialog = false },
+                        enabled = !isDeleting,
+                        modifier = Modifier.testTag("pdf_library_cancel_delete_btn")
+                    ) {
+                        Text(
+                            text = if (isArabic) "إلغاء" else "Cancel",
+                            color = ScannerGlassPalette.TextSecondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PdfLibrarySelectionTopBar(
+    selectedCount: Int,
+    allSelected: Boolean,
+    isArabic: Boolean,
+    onDismiss: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val deleteRed = ScannerGlassPalette.RoseGlow
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .testTag("pdf_library_selection_bar")
+            .scannerGlassSurface(RoundedCornerShape(22.dp), glowBorder = true)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true),
+                    onClickLabel = if (isArabic) "إلغاء التحديد" else "Cancel selection",
+                    onClick = onDismiss
+                )
+                .testTag("pdf_library_cancel_selection_btn"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = if (isArabic) "إلغاء التحديد" else "Cancel selection",
+                tint = ScannerGlassPalette.TextPrimary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Text(
+            text = if (isArabic) "$selectedCount محدد" else "$selectedCount selected",
+            color = ScannerGlassPalette.CyanGlow,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("pdf_library_selected_count")
+        )
+
+        Row(
+            modifier = Modifier
+                .height(40.dp)
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ScannerGlassPalette.CyanGlow.copy(alpha = 0.14f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true),
+                    onClick = onToggleSelectAll
+                )
+                .padding(horizontal = 10.dp)
+                .testTag("pdf_library_select_all_btn"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.DoneAll,
+                contentDescription = if (allSelected) {
+                    if (isArabic) "إلغاء تحديد الكل" else "Deselect all"
+                } else {
+                    if (isArabic) "تحديد الكل" else "Select all"
+                },
+                tint = ScannerGlassPalette.CyanGlow,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (allSelected) {
+                    if (isArabic) "إلغاء الكل" else "None"
+                } else {
+                    if (isArabic) "الكل" else "All"
+                },
+                color = ScannerGlassPalette.TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .height(40.dp)
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(16.dp))
+                .background(deleteRed.copy(alpha = 0.18f))
+                .border(0.8.dp, deleteRed.copy(alpha = 0.48f), RoundedCornerShape(16.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true),
+                    onClick = onDeleteSelected
+                )
+                .padding(horizontal = 12.dp)
+                .testTag("pdf_library_delete_selected_btn"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = if (isArabic) "حذف المحدد" else "Delete selected",
+                tint = deleteRed,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = if (isArabic) "حذف ($selectedCount)" else "Delete ($selectedCount)",
+                color = deleteRed,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -672,12 +1051,15 @@ private fun LibraryFilterChip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ContinueReadingHeroCard(
     entry: DevicePdfEntry,
     progress: PdfReadingProgress,
     isArabic: Boolean,
-    onClick: () -> Unit
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val total = maxOf(entry.pageCount, progress.totalPages, 1)
     val pageHuman = (progress.lastPageIndex + 1).coerceIn(1, total)
@@ -688,10 +1070,19 @@ private fun ContinueReadingHeroCard(
             .fillMaxWidth()
             .testTag("pdf_resume_hero_btn")
             .iosLiquidGlass(RoundedCornerShape(22.dp), glowAccent = true, fillAlpha = 0.84f)
-            .clickable(
+            .then(
+                if (isSelected) {
+                    Modifier.border(1.5.dp, ScannerGlassPalette.CyanGlow, RoundedCornerShape(22.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true)
-            ) { onClick() }
+                indication = ripple(bounded = true),
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -750,6 +1141,7 @@ private fun ContinueReadingHeroCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DevicePdfRowCard(
     entry: DevicePdfEntry,
@@ -757,22 +1149,55 @@ private fun DevicePdfRowCard(
     thumbnail: Bitmap?,
     progress: PdfReadingProgress?,
     isArabic: Boolean,
-    onClick: () -> Unit
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
 ) {
     val thumbImg = remember(thumbnail) { thumbnail?.asImageBitmap() }
+    val cardShape = RoundedCornerShape(20.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pdf_library_item_${entry.key}")
-            .iosLiquidGlass(RoundedCornerShape(20.dp), glowAccent = (progress?.lastReadAtMs ?: 0L) > 0L, fillAlpha = 0.72f)
-            .clickable(
+            .iosLiquidGlass(
+                shape = cardShape,
+                glowAccent = isSelected || (progress?.lastReadAtMs ?: 0L) > 0L,
+                fillAlpha = if (isSelected) 0.88f else 0.72f
+            )
+            .then(
+                if (isSelected) {
+                    Modifier
+                        .background(ScannerGlassPalette.CyanGlow.copy(alpha = 0.08f), cardShape)
+                        .border(1.5.dp, ScannerGlassPalette.CyanGlow, cardShape)
+                } else {
+                    Modifier
+                }
+            )
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true)
-            ) { onClick() }
+                indication = ripple(bounded = true),
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        AnimatedVisibility(visible = isSelectionMode) {
+            Icon(
+                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = if (isSelected) {
+                    if (isArabic) "محدد" else "Selected"
+                } else {
+                    if (isArabic) "غير محدد" else "Not selected"
+                },
+                tint = if (isSelected) ScannerGlassPalette.CyanGlow else ScannerGlassPalette.TextSecondary,
+                modifier = Modifier
+                    .size(24.dp)
+                    .testTag("pdf_select_badge_${entry.key}")
+            )
+        }
         Box(
             modifier = Modifier
                 .size(width = 50.dp, height = 66.dp)

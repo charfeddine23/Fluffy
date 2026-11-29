@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -23,6 +24,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +58,7 @@ import com.example.ui.theme.translateText
 import com.example.reminders.NoteReminderScheduler
 import com.example.update.AppUpdateManager
 import com.example.viewmodel.FluffyViewModel
+import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
 import com.charfeddine.fluffy.scanner.ui.components.ScannerRootHost
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -75,10 +78,27 @@ class MainActivity : FragmentActivity() {
 
     private lateinit var biometricAuthManager: BiometricAuthManager
     private val pendingNotificationNoteId = MutableStateFlow<Long?>(null)
+    private val pendingExternalPdfUri = MutableStateFlow<Uri?>(null)
 
     private fun extractReminderNoteId(intent: Intent?): Long? {
         val raw = intent?.getLongExtra(NoteReminderScheduler.EXTRA_NOTE_ID, -1L) ?: -1L
         return raw.takeIf { it > 0L }
+    }
+
+    private fun extractIncomingPdfUri(intent: Intent?): Uri? {
+        if (intent?.action != Intent.ACTION_VIEW) return null
+        val uri = intent.data
+            ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+            ?: return null
+        val scheme = uri.scheme?.lowercase()
+        if (scheme != "content" && scheme != "file") return null
+        val declaredMime = intent.type?.lowercase()
+        val resolvedMime = runCatching { contentResolver.getType(uri)?.lowercase() }.getOrNull()
+        val pathLower = uri.toString().lowercase()
+        val looksLikePdf = declaredMime == "application/pdf" ||
+            resolvedMime == "application/pdf" ||
+            pathLower.contains(".pdf")
+        return uri.takeIf { looksLikePdf }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -87,16 +107,23 @@ class MainActivity : FragmentActivity() {
         extractReminderNoteId(intent)?.let { noteId ->
             pendingNotificationNoteId.value = noteId
         }
+        extractIncomingPdfUri(intent)?.let { pdfUri ->
+            pendingExternalPdfUri.value = pdfUri
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         biometricAuthManager = BiometricAuthManager(this)
-        pendingNotificationNoteId.value = extractReminderNoteId(intent)
+        if (savedInstanceState == null) {
+            pendingNotificationNoteId.value = extractReminderNoteId(intent)
+            pendingExternalPdfUri.value = extractIncomingPdfUri(intent)
+        }
         enableEdgeToEdge()
 
         setContent {
             val viewModel: FluffyViewModel = viewModel()
+            val scannerViewModel: ScannerViewModel = viewModel()
             val isDark by viewModel.isDarkMode.collectAsState()
             val appLanguage by viewModel.appLanguage.collectAsState()
             val isArabic by viewModel.isArabic.collectAsState()
@@ -166,12 +193,24 @@ class MainActivity : FragmentActivity() {
             }
 
             val pendingNoteToOpen by pendingNotificationNoteId.collectAsState()
+            val pendingExternalPdf by pendingExternalPdfUri.collectAsState()
+            var isExternalPdfSessionActive by rememberSaveable { mutableStateOf(false) }
 
             LaunchedEffect(pendingNoteToOpen, isAppLocked, currentUser, isGuestMode) {
                 val targetId = pendingNoteToOpen ?: return@LaunchedEffect
                 if (!isAppLocked && (currentUser != null || isGuestMode)) {
                     pendingNotificationNoteId.value = null
                     viewModel.openNoteById(targetId)
+                }
+            }
+
+            LaunchedEffect(pendingExternalPdf, isAppLocked) {
+                val targetUri = pendingExternalPdf ?: return@LaunchedEffect
+                if (!isAppLocked) {
+                    pendingExternalPdfUri.value = null
+                    isExternalPdfSessionActive = true
+                    viewModel.openScannerHub()
+                    scannerViewModel.openExternalPdfUri(targetUri, isArabic = isArabic)
                 }
             }
 
@@ -232,6 +271,7 @@ class MainActivity : FragmentActivity() {
                         } else {
                             val currentEditingNote = editingNote
                             val activeScreen = when {
+                                isScannerHubOpen && (currentUser != null || isGuestMode || isExternalPdfSessionActive) -> FluffyScreenState.ScannerHub
                                 currentUser == null && !isGuestMode -> FluffyScreenState.Welcome
                                 isVaultOpen -> FluffyScreenState.Vault
                                 isScannerHubOpen -> FluffyScreenState.ScannerHub
@@ -420,7 +460,11 @@ class MainActivity : FragmentActivity() {
                                                 onSaveQrAsFluffyNote = { title, content ->
                                                     viewModel.saveQuickScannedNote(title, content)
                                                 },
-                                                onExitScanner = { viewModel.closeScannerHub() }
+                                                onExitScanner = {
+                                                    isExternalPdfSessionActive = false
+                                                    viewModel.closeScannerHub()
+                                                },
+                                                scannerViewModel = scannerViewModel
                                             )
                                         }
                                         FluffyScreenState.Vault -> {

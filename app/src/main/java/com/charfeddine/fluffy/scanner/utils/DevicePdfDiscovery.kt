@@ -1,7 +1,9 @@
 package com.charfeddine.fluffy.scanner.utils
 
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Context
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +14,7 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -23,6 +26,7 @@ import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -108,8 +112,8 @@ object DevicePdfDiscovery {
         val scannerDocByPdfPath = scannerDocs
             .filter { !it.isLocked && !it.isTrashed && it.pdfPath.isNotBlank() }
             .associateBy { runCatching { File(it.pdfPath).canonicalPath }.getOrDefault(it.pdfPath) }
-        val lockedPaths = scannerDocs
-            .filter { it.isLocked && it.pdfPath.isNotBlank() }
+        val lockedOrTrashedPaths = scannerDocs
+            .filter { (it.isLocked || it.isTrashed) && it.pdfPath.isNotBlank() }
             .mapTo(HashSet()) { runCatching { File(it.pdfPath).canonicalPath }.getOrDefault(it.pdfPath) }
 
         val docsDir = File(context.filesDir, "scanner_docs")
@@ -119,7 +123,7 @@ object DevicePdfDiscovery {
                     return@forEach
                 }
                 val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
-                if (canonical in lockedPaths) return@forEach
+                if (canonical in lockedOrTrashedPaths) return@forEach
                 val docMeta = scannerDocByPdfPath[canonical]
                 val uriStr = Uri.fromFile(file).toString()
                 val title = docMeta?.title?.takeIf { it.isNotBlank() }
@@ -386,6 +390,131 @@ object DevicePdfDiscovery {
         )
     }
 
+    /**
+     * Safely resolves an external [Intent.ACTION_VIEW] PDF [uri] on [Dispatchers.IO] by
+     * streaming it via [ContentResolver] into a local seekable cache file, verifying valid PDF
+     * structure via [PdfRenderer] (and `%PDF-` magic header), and returning a ready-to-read
+     * [DevicePdfEntry] without failing on expiring external URI grants or non-seekable streams.
+     */
+    suspend fun resolveIncomingPdfUri(
+        context: Context,
+        uri: Uri
+    ): DevicePdfEntry? = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+
+        var rawDisplayName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+            ?.takeIf { it.isNotBlank() } ?: "Document.pdf"
+        runCatching {
+            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { rawDisplayName = it }
+                    }
+                }
+            }
+        }
+        val cleanFileName = if (rawDisplayName.endsWith(".pdf", ignoreCase = true)) {
+            rawDisplayName
+        } else {
+            "$rawDisplayName.pdf"
+        }
+
+        val cacheFolder = File(context.cacheDir, "external_opened_pdfs").apply { mkdirs() }
+        val stagingFile = File(cacheFolder, "stage_${System.currentTimeMillis()}.pdf")
+
+        val copiedOk = runCatching {
+            val streamFromResolver = runCatching { resolver.openInputStream(uri) }.getOrNull()
+            if (streamFromResolver != null) {
+                streamFromResolver.use { input ->
+                    FileOutputStream(stagingFile).use { output ->
+                        input.copyTo(output, bufferSize = 32 * 1024)
+                    }
+                }
+            } else {
+                resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    FileInputStream(pfd.fileDescriptor).use { input ->
+                        FileOutputStream(stagingFile).use { output ->
+                            input.copyTo(output, bufferSize = 32 * 1024)
+                        }
+                    }
+                } ?: return@runCatching false
+            }
+            stagingFile.exists() && stagingFile.length() >= 8L
+        }.getOrDefault(false)
+
+        if (!copiedOk) {
+            stagingFile.delete()
+            return@withContext null
+        }
+
+        // Verify valid PDF signature & readable page count so corrupted/non-PDF URIs fail cleanly
+        val headerBytes = ByteArray(1024)
+        val headerLen = runCatching {
+            FileInputStream(stagingFile).use { it.read(headerBytes) }
+        }.getOrDefault(0)
+        val hasPdfMagic = headerLen >= 5 && String(headerBytes, 0, headerLen, Charsets.US_ASCII).contains("%PDF-")
+        val pageCount = runCatching {
+            ParcelFileDescriptor.open(stagingFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer -> renderer.pageCount }
+            }
+        }.getOrDefault(0)
+
+        if (!hasPdfMagic && pageCount <= 0) {
+            stagingFile.delete()
+            return@withContext null
+        }
+        if (pageCount <= 0) {
+            stagingFile.delete()
+            return@withContext null
+        }
+
+        val fileSize = stagingFile.length()
+        val safeBase = cleanFileName
+            .replace(Regex("[^a-zA-Z0-9._\\-\\u0600-\\u06FF ]"), "_")
+            .trim()
+            .ifBlank { "Document.pdf" }
+        val sigHash = Integer.toHexString("${cleanFileName.lowercase(Locale.ROOT)}:$fileSize".hashCode())
+        val finalFile = File(cacheFolder, "ext_${sigHash}_$safeBase")
+
+        if (finalFile.exists() && finalFile.length() == fileSize) {
+            stagingFile.delete()
+        } else {
+            if (finalFile.exists()) finalFile.delete()
+            if (!stagingFile.renameTo(finalFile)) {
+                stagingFile.copyTo(finalFile, overwrite = true)
+                stagingFile.delete()
+            }
+        }
+
+        // Prune older external PDF cache files beyond 12 most recent entries
+        runCatching {
+            val cached = cacheFolder.listFiles()?.filter { it.isFile }?.sortedByDescending { it.lastModified() }.orEmpty()
+            cached.drop(12).forEach { stale ->
+                if (stale.absolutePath != finalFile.absolutePath) stale.delete()
+            }
+        }
+
+        val cachedUriStr = Uri.fromFile(finalFile).toString()
+        val progressKey = if (uri.scheme.equals("file", ignoreCase = true)) {
+            PdfReadingProgressStore.buildStablePdfKey(uri.toString(), cleanFileName, fileSize)
+        } else {
+            "ext:${cleanFileName.lowercase(Locale.ROOT)}:$fileSize"
+        }
+
+        DevicePdfEntry(
+            key = progressKey,
+            uriString = cachedUriStr,
+            title = cleanFileName.removeSuffix(".pdf").removeSuffix(".PDF"),
+            fileName = cleanFileName,
+            sizeBytes = fileSize,
+            lastModifiedMs = System.currentTimeMillis(),
+            folderLabel = "External",
+            pageCount = pageCount,
+            sourceKind = PdfSourceKind.SAF_DOC
+        )
+    }
+
     suspend fun loadPdfMetadataAndThumb(
         context: Context,
         uri: Uri,
@@ -596,5 +725,247 @@ object DevicePdfDiscovery {
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
         }
+    }
+
+    data class PdfBatchDeleteResult(
+        val deletedEntries: List<DevicePdfEntry>,
+        val pendingIntentSender: IntentSender?,
+        val pendingMediaEntries: List<DevicePdfEntry>,
+        val failedEntries: List<DevicePdfEntry>
+    )
+
+    /**
+     * Deletes one or more [DevicePdfEntry] items across all supported Android storage sources
+     * without requiring legacy broad storage permissions:
+     *  - App-owned Fluffy Scanner PDFs (deletes file + matching Scanner DB record)
+     *  - Local readable storage PDFs (`file://`) + best-effort MediaStore index cleanup
+     *  - Persisted SAF PDFs (`DocumentsContract.deleteDocument`)
+     *  - Scoped MediaStore PDFs (`ContentResolver.delete`, falling back to `MediaStore.createDeleteRequest`
+     *    on Android 11+ or `RecoverableSecurityException` on Android 10 for user confirmation)
+     */
+    suspend fun deleteDevicePdfs(
+        context: Context,
+        entries: List<DevicePdfEntry>,
+        scannerDocs: List<ScannedDocumentEntity>,
+        onDeleteScannerDoc: suspend (ScannedDocumentEntity) -> Unit
+    ): PdfBatchDeleteResult = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val scannerDocByPath = scannerDocs
+            .filter { it.pdfPath.isNotBlank() }
+            .associateBy { runCatching { File(it.pdfPath).canonicalPath }.getOrDefault(it.pdfPath) }
+
+        val deletedEntries = mutableListOf<DevicePdfEntry>()
+        val failedEntries = mutableListOf<DevicePdfEntry>()
+        val mediaUrisNeedingConsent = mutableListOf<Uri>()
+        val pendingMediaEntries = mutableListOf<DevicePdfEntry>()
+        var singleRecoverableSender: IntentSender? = null
+
+        for (entry in entries) {
+            val uri = runCatching { Uri.parse(entry.uriString) }.getOrNull()
+            if (uri == null) {
+                failedEntries.add(entry)
+                continue
+            }
+
+            when (entry.sourceKind) {
+                PdfSourceKind.SCANNER_DOC -> {
+                    val path = uri.path
+                    val file = path?.let(::File)
+                    val canonical = file?.let { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+                    val matchedDoc = canonical?.let { scannerDocByPath[it] }
+                    if (matchedDoc != null) {
+                        runCatching { onDeleteScannerDoc(matchedDoc) }
+                    }
+                    val deletedFile = file == null || !file.exists() || runCatching { file.delete() }.getOrDefault(false)
+                    if (deletedFile || matchedDoc != null) {
+                        deletedEntries.add(entry)
+                    } else {
+                        failedEntries.add(entry)
+                    }
+                }
+
+                PdfSourceKind.LOCAL_FILE -> {
+                    val path = uri.path
+                    val file = path?.let(::File)
+                    val directDeleted = if (file != null) {
+                        !file.exists() || runCatching { file.delete() }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                    if (directDeleted) {
+                        if (file != null) {
+                            removeMediaStoreIndexByFile(context, file)
+                        }
+                        deletedEntries.add(entry)
+                    } else {
+                        val msUri = file?.let { findMediaStoreUriForFile(context, it) }
+                        if (msUri != null) {
+                            handleMediaStoreUriDelete(
+                                context = context,
+                                entry = entry,
+                                contentUri = msUri,
+                                deletedEntries = deletedEntries,
+                                failedEntries = failedEntries,
+                                mediaUrisNeedingConsent = mediaUrisNeedingConsent,
+                                pendingMediaEntries = pendingMediaEntries,
+                                onCaptureRecoverableSender = { sender ->
+                                    if (singleRecoverableSender == null) singleRecoverableSender = sender
+                                }
+                            )
+                        } else {
+                            failedEntries.add(entry)
+                        }
+                    }
+                }
+
+                PdfSourceKind.SAF_DOC, PdfSourceKind.SAF_TREE -> {
+                    if (uri.scheme.equals("file", ignoreCase = true)) {
+                        val file = uri.path?.let(::File)
+                        val removed = file == null || !file.exists() || runCatching { file.delete() }.getOrDefault(false)
+                        if (removed) deletedEntries.add(entry) else failedEntries.add(entry)
+                    } else {
+                        val deletedSaf = runCatching {
+                            DocumentsContract.deleteDocument(resolver, uri)
+                        }.getOrElse {
+                            runCatching { resolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+                        }
+                        if (deletedSaf) {
+                            deletedEntries.add(entry)
+                        } else {
+                            failedEntries.add(entry)
+                        }
+                    }
+                }
+
+                PdfSourceKind.MEDIA_STORE -> {
+                    if (uri.scheme.equals("file", ignoreCase = true)) {
+                        val file = uri.path?.let(::File)
+                        val directDeleted = file != null && (!file.exists() || runCatching { file.delete() }.getOrDefault(false))
+                        if (directDeleted) {
+                            if (file != null) removeMediaStoreIndexByFile(context, file)
+                            deletedEntries.add(entry)
+                        } else {
+                            val msUri = file?.let { findMediaStoreUriForFile(context, it) }
+                            if (msUri != null) {
+                                handleMediaStoreUriDelete(
+                                    context = context,
+                                    entry = entry,
+                                    contentUri = msUri,
+                                    deletedEntries = deletedEntries,
+                                    failedEntries = failedEntries,
+                                    mediaUrisNeedingConsent = mediaUrisNeedingConsent,
+                                    pendingMediaEntries = pendingMediaEntries,
+                                    onCaptureRecoverableSender = { sender ->
+                                        if (singleRecoverableSender == null) singleRecoverableSender = sender
+                                    }
+                                )
+                            } else {
+                                failedEntries.add(entry)
+                            }
+                        }
+                    } else {
+                        handleMediaStoreUriDelete(
+                            context = context,
+                            entry = entry,
+                            contentUri = uri,
+                            deletedEntries = deletedEntries,
+                            failedEntries = failedEntries,
+                            mediaUrisNeedingConsent = mediaUrisNeedingConsent,
+                            pendingMediaEntries = pendingMediaEntries,
+                            onCaptureRecoverableSender = { sender ->
+                                if (singleRecoverableSender == null) singleRecoverableSender = sender
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        val consentSender = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mediaUrisNeedingConsent.isNotEmpty()) {
+            runCatching {
+                MediaStore.createDeleteRequest(resolver, mediaUrisNeedingConsent).intentSender
+            }.getOrNull() ?: singleRecoverableSender
+        } else {
+            singleRecoverableSender
+        }
+
+        if (consentSender == null && pendingMediaEntries.isNotEmpty()) {
+            failedEntries.addAll(pendingMediaEntries)
+            pendingMediaEntries.clear()
+        }
+
+        PdfBatchDeleteResult(
+            deletedEntries = deletedEntries,
+            pendingIntentSender = consentSender,
+            pendingMediaEntries = pendingMediaEntries,
+            failedEntries = failedEntries
+        )
+    }
+
+    private fun handleMediaStoreUriDelete(
+        context: Context,
+        entry: DevicePdfEntry,
+        contentUri: Uri,
+        deletedEntries: MutableList<DevicePdfEntry>,
+        failedEntries: MutableList<DevicePdfEntry>,
+        mediaUrisNeedingConsent: MutableList<Uri>,
+        pendingMediaEntries: MutableList<DevicePdfEntry>,
+        onCaptureRecoverableSender: (IntentSender) -> Unit
+    ) {
+        val resolver = context.contentResolver
+        try {
+            val rows = resolver.delete(contentUri, null, null)
+            if (rows > 0) {
+                deletedEntries.add(entry)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                mediaUrisNeedingConsent.add(contentUri)
+                pendingMediaEntries.add(entry)
+            } else {
+                failedEntries.add(entry)
+            }
+        } catch (sec: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                mediaUrisNeedingConsent.add(contentUri)
+                pendingMediaEntries.add(entry)
+            } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
+                onCaptureRecoverableSender(sec.userAction.actionIntent.intentSender)
+                pendingMediaEntries.add(entry)
+            } else {
+                failedEntries.add(entry)
+            }
+        } catch (_: Throwable) {
+            failedEntries.add(entry)
+        }
+    }
+
+    private fun removeMediaStoreIndexByFile(context: Context, file: File) {
+        val msUri = findMediaStoreUriForFile(context, file) ?: return
+        runCatching { context.contentResolver.delete(msUri, null, null) }
+    }
+
+    private fun findMediaStoreUriForFile(context: Context, file: File): Uri? {
+        val resolver = context.contentResolver
+        val collections = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Downloads.EXTERNAL_CONTENT_URI)
+            }
+            add(MediaStore.Files.getContentUri("external"))
+        }
+        val projection = arrayOf(MediaStore.MediaColumns._ID)
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.SIZE} = ?"
+        val args = arrayOf(file.name, file.length().toString())
+        collections.forEach { collectionUri ->
+            runCatching {
+                resolver.query(collectionUri, projection, selection, args, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+                        if (idIdx >= 0) {
+                            return ContentUris.withAppendedId(collectionUri, cursor.getLong(idIdx))
+                        }
+                    }
+                }
+            }
+        }
+        return null
     }
 }

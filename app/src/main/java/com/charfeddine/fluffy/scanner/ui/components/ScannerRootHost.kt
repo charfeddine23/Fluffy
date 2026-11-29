@@ -9,17 +9,22 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -58,6 +63,7 @@ fun ScannerRootHost(
     val route by scannerViewModel.currentRoute.collectAsState()
     val statusMsg by scannerViewModel.statusMessage.collectAsState()
     val hasPin by scannerViewModel.hasPinConfigured.collectAsState()
+    val isOpeningExternalPdf by scannerViewModel.isOpeningExternalPdf.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
@@ -233,6 +239,31 @@ fun ScannerRootHost(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
                 )
+            }
+        }
+
+        if (isOpeningExternalPdf) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier
+                        .scannerGlassSurface(RoundedCornerShape(22.dp), glowBorder = true)
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(color = ScannerGlassPalette.CyanGlow)
+                    Text(
+                        text = if (isArabic) "جاري فتح ملف PDF..." else "Opening PDF...",
+                        color = ScannerGlassPalette.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp
+                    )
+                }
             }
         }
     }

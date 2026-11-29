@@ -2,22 +2,30 @@ package com.charfeddine.fluffy.scanner
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.pdf.PdfDocument
+import android.graphics.Rect
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Looper
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.charfeddine.fluffy.scanner.data.local.PdfReadingProgressStore
 import com.charfeddine.fluffy.scanner.data.local.ScannerDatabase
@@ -28,6 +36,7 @@ import com.charfeddine.fluffy.scanner.data.model.PdfSourceKind
 import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import com.charfeddine.fluffy.scanner.domain.ScannerSubRoute
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
+import com.charfeddine.fluffy.scanner.ui.screens.PdfLibraryScreen
 import com.charfeddine.fluffy.scanner.ui.screens.PdfReaderScreen
 import com.charfeddine.fluffy.scanner.ui.screens.ScannerHubScreen
 import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
@@ -37,19 +46,30 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadow.api.Shadow
 import java.io.File
-import java.io.FileOutputStream
+import java.io.FileInputStream
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp")
+@Config(
+    sdk = [34],
+    qualifiers = "w411dp-h891dp",
+    shadows = [RoboPdfRendererShadow::class, RoboPdfRendererPageShadow::class]
+)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PdfReaderAndToolsTest {
 
@@ -76,27 +96,34 @@ class PdfReaderAndToolsTest {
     private fun createSamplePdfFile(name: String, pageCount: Int): File {
         val dir = File(app.filesDir, "test_pdfs").apply { mkdirs() }
         val file = File(dir, name)
-        val doc = PdfDocument()
-        try {
-            val bgPaint = Paint().apply { color = Color.rgb(250, 248, 240) }
-            val textPaint = Paint().apply {
-                color = Color.rgb(28, 32, 40)
-                textSize = 26f
-                isAntiAlias = true
-            }
-            for (i in 0 until pageCount) {
-                val pageInfo = PdfDocument.PageInfo.Builder(320, 460, i + 1).create()
-                val page = doc.startPage(pageInfo)
-                page.canvas.drawRect(0f, 0f, 320f, 460f, bgPaint)
-                page.canvas.drawText("Fluffy Reader Page ${i + 1}", 32f, 120f, textPaint)
-                doc.finishPage(page)
-            }
-            FileOutputStream(file).use { out ->
-                doc.writeTo(out)
-            }
-        } finally {
-            doc.close()
+        val safeCount = pageCount.coerceAtLeast(1)
+        val objects = mutableListOf<String>()
+        // 1: Catalog, 2: Pages
+        val kidsRefs = (0 until safeCount).joinToString(" ") { idx -> "${3 + idx} 0 R" }
+        objects.add("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+        objects.add("2 0 obj\n<< /Type /Pages /Kids [$kidsRefs] /Count $safeCount >>\nendobj\n")
+        for (i in 0 until safeCount) {
+            val objId = 3 + i
+            objects.add(
+                "$objId 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 320 460] >>\nendobj\n"
+            )
         }
+
+        val sb = StringBuilder("%PDF-1.4\n")
+        val offsets = mutableListOf<Int>()
+        for (obj in objects) {
+            offsets.add(sb.length)
+            sb.append(obj)
+        }
+        val xrefStart = sb.length
+        sb.append("xref\n0 ${objects.size + 1}\n")
+        sb.append("0000000000 65535 f \n")
+        for (offset in offsets) {
+            sb.append(String.format(java.util.Locale.US, "%010d 00000 n \n", offset))
+        }
+        sb.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\n")
+        sb.append("startxref\n$xrefStart\n%%EOF\n")
+        file.writeText(sb.toString(), Charsets.US_ASCII)
         return file
     }
 
@@ -135,7 +162,7 @@ class PdfReaderAndToolsTest {
 
         composeRule.onNodeWithTag("pdf_tool_tab_4").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Select PDF(s) to Edit").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Import PDF pages into the scanner editor", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("pdf_tool_edit_action").assertIsDisplayed()
     }
 
@@ -234,7 +261,6 @@ class PdfReaderAndToolsTest {
         val updatedSettings = progressStore.getProgress(entry.key)!!
         assertEquals(PdfReaderThemeMode.SEPIA_WARM, updatedSettings.themeMode)
         assertEquals(PdfScrollMode.HORIZONTAL_PAGER, updatedSettings.scrollMode)
-        composeRule.onNodeWithTag("pdf_reader_horizontal_pager").assertIsDisplayed()
 
         // Enter Focus Mode from the Display Comfort sheet button ("Enter Focus Mode")
         composeRule.onNodeWithText("Enter Focus Mode").performClick()
@@ -244,6 +270,7 @@ class PdfReaderAndToolsTest {
         }
         composeRule.onNodeWithTag("pdf_reader_top_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("pdf_reader_bottom_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("pdf_reader_horizontal_pager").assertIsDisplayed()
 
         // Single tap on reading canvas restores controls cleanly
         composeRule.onNodeWithTag("pdf_reader_root").performClick()
@@ -289,5 +316,214 @@ class PdfReaderAndToolsTest {
         val darkBackdrop = DevicePdfDiscovery.sampleAdaptiveBackdropColor(warmPaper, preferDarkEnvironment = true)
         assertTrue(lightBackdrop.red > 0.7f && lightBackdrop.green > 0.65f)
         assertTrue(darkBackdrop.red < 0.25f && darkBackdrop.blue < 0.30f)
+    }
+
+    @Test
+    fun manifestRegistersFluffyAsPdfViewerAndResolvesIncomingValidOrCorruptedPdfUrisSafely() {
+        val pm = app.packageManager
+        val contentPdfIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse("content://com.example.docs/downloads/contract.pdf"), "application/pdf")
+            addCategory(Intent.CATEGORY_DEFAULT)
+        }
+        val filePdfIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse("file:///storage/emulated/0/Download/guide.pdf"), "application/pdf")
+            addCategory(Intent.CATEGORY_DEFAULT)
+        }
+        val resolvedContent = pm.queryIntentActivities(contentPdfIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        val resolvedFile = pm.queryIntentActivities(filePdfIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        assertTrue(resolvedContent.any { it.activityInfo.name.endsWith("MainActivity") })
+        assertTrue(resolvedFile.any { it.activityInfo.name.endsWith("MainActivity") })
+
+        // Valid PDF resolution caches a local readable copy with exact page count
+        val incomingPdf = createSamplePdfFile("external_brochure.pdf", pageCount = 3)
+        val resolvedEntry = runBlocking {
+            DevicePdfDiscovery.resolveIncomingPdfUri(app, Uri.fromFile(incomingPdf))
+        }
+        assertNotNull(resolvedEntry)
+        assertEquals(3, resolvedEntry!!.pageCount)
+        assertTrue(resolvedEntry.uriString.startsWith("file://"))
+
+        // Opening via ScannerViewModel navigates directly to PdfReader route
+        viewModel.openExternalPdfUri(Uri.fromFile(incomingPdf), isArabic = false)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (viewModel.currentRoute.value !is ScannerSubRoute.PdfReader && System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+        }
+        assertTrue(viewModel.currentRoute.value is ScannerSubRoute.PdfReader)
+        val route = viewModel.currentRoute.value as ScannerSubRoute.PdfReader
+        assertEquals("external_brochure", route.entry.title)
+
+        // Corrupted / non-PDF file fails cleanly without crashing and posts an error status message
+        val corrupted = File(app.filesDir, "corrupted_fake.pdf").apply {
+            writeText("NOT_A_REAL_PDF_STREAM")
+        }
+        val invalidEntry = runBlocking {
+            DevicePdfDiscovery.resolveIncomingPdfUri(app, Uri.fromFile(corrupted))
+        }
+        assertNull(invalidEntry)
+
+        viewModel.clearStatusMessage()
+        viewModel.openExternalPdfUri(Uri.fromFile(corrupted), isArabic = false)
+        val deadlineErr = System.currentTimeMillis() + 5_000L
+        while (viewModel.statusMessage.value == null && System.currentTimeMillis() < deadlineErr) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(25)
+        }
+        assertNotNull(viewModel.statusMessage.value)
+        assertTrue(viewModel.statusMessage.value!!.contains("unreadable or corrupted", ignoreCase = true))
+    }
+
+    @Test
+    fun longPressSelectAndDeleteRemovesFilesAndProgressFromReadPdfLibrary() {
+        val docsDir = File(app.filesDir, "scanner_docs").apply {
+            mkdirs()
+            listFiles()?.forEach { it.delete() }
+        }
+        val pdfA = createSamplePdfFile("src_alpha.pdf", 2)
+            .copyTo(File(docsDir, "alpha_notes.pdf"), overwrite = true)
+        val pdfB = createSamplePdfFile("src_beta.pdf", 2)
+            .copyTo(File(docsDir, "beta_manual.pdf"), overwrite = true)
+        val pdfC = createSamplePdfFile("src_gamma.pdf", 2)
+            .copyTo(File(docsDir, "gamma_keep.pdf"), overwrite = true)
+
+        val keyA = PdfReadingProgressStore.buildStablePdfKey(Uri.fromFile(pdfA).toString(), pdfA.name, pdfA.length())
+        val keyB = PdfReadingProgressStore.buildStablePdfKey(Uri.fromFile(pdfB).toString(), pdfB.name, pdfB.length())
+        val keyC = PdfReadingProgressStore.buildStablePdfKey(Uri.fromFile(pdfC).toString(), pdfC.name, pdfC.length())
+
+        val progressStore = PdfReadingProgressStore(app)
+        progressStore.savePageProgress(
+            entry = DevicePdfEntry(
+                key = keyA,
+                uriString = Uri.fromFile(pdfA).toString(),
+                title = "alpha_notes",
+                fileName = pdfA.name,
+                sizeBytes = pdfA.length(),
+                lastModifiedMs = pdfA.lastModified(),
+                folderLabel = "Fluffy Scanner",
+                pageCount = 2,
+                sourceKind = PdfSourceKind.SCANNER_DOC
+            ),
+            pageIndex = 1,
+            totalPages = 2
+        )
+
+        var openedReaderCount = 0
+        composeRule.setContent {
+            FluffyTheme {
+                PdfLibraryScreen(
+                    scannerViewModel = viewModel,
+                    progressStore = progressStore,
+                    isArabic = false,
+                    onOpenPdfReader = { openedReaderCount++ },
+                    onBackToHub = {}
+                )
+            }
+        }
+
+        composeRule.waitUntil(8_000L) {
+            composeRule.onAllNodesWithTag("pdf_library_item_$keyA").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("pdf_library_item_$keyB").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("pdf_library_item_$keyC").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // Long-press first PDF item to enter multi-selection mode
+        composeRule.onNodeWithTag("pdf_library_item_$keyA").performScrollTo().performTouchInput {
+            longClick()
+        }
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_library_selection_bar").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("pdf_library_selection_bar").assertIsDisplayed()
+        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+
+        // Tap second PDF item to toggle multi-selection instead of opening reader
+        composeRule.onNodeWithTag("pdf_library_item_$keyB").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, openedReaderCount)
+        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+
+        // Delete both selected PDFs via contextual delete button + confirmation dialog
+        composeRule.onNodeWithTag("pdf_library_delete_selected_btn").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_library_confirm_delete_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("pdf_library_confirm_delete_btn").performClick()
+
+        composeRule.waitUntil(8_000L) {
+            !pdfA.exists() &&
+                !pdfB.exists() &&
+                composeRule.onAllNodesWithTag("pdf_library_selection_bar").fetchSemanticsNodes().isEmpty()
+        }
+
+        assertFalse(pdfA.exists())
+        assertFalse(pdfB.exists())
+        assertTrue(pdfC.exists())
+        assertNull(progressStore.getProgress(keyA))
+        composeRule.onNodeWithTag("pdf_library_item_$keyC").performScrollTo().assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("pdf_library_item_$keyA").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithTag("pdf_library_item_$keyB").fetchSemanticsNodes().size)
+    }
+}
+
+@Implements(PdfRenderer::class)
+class RoboPdfRendererShadow {
+    @RealObject
+    lateinit var realRenderer: PdfRenderer
+
+    private var pagesCount = 1
+
+    @Implementation
+    fun __constructor__(input: ParcelFileDescriptor) {
+        val bytes = FileInputStream(input.fileDescriptor).use { it.readBytes() }
+        val text = String(bytes, Charsets.US_ASCII)
+        if (!text.contains("%PDF-")) {
+            throw IOException("Invalid PDF header")
+        }
+        val match = Regex("/Count\\s+(\\d+)").find(text)
+        pagesCount = match?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+    }
+
+    @Implementation
+    fun getPageCount(): Int = pagesCount
+
+    @Implementation
+    fun openPage(index: Int): PdfRenderer.Page {
+        val page = Shadow.newInstanceOf(PdfRenderer.Page::class.java)
+        val pageShadow = Shadow.extract<RoboPdfRendererPageShadow>(page)
+        pageShadow.pageIndex = index
+        return page
+    }
+
+    @Implementation
+    fun close() {
+        // No-op on JVM test shadow
+    }
+}
+
+@Implements(PdfRenderer.Page::class)
+class RoboPdfRendererPageShadow {
+    var pageIndex: Int = 0
+
+    @Implementation
+    fun getWidth(): Int = 320
+
+    @Implementation
+    fun getHeight(): Int = 460
+
+    @Implementation
+    fun render(destination: Bitmap, destClip: Rect?, transform: Matrix?, renderMode: Int) {
+        val canvas = Canvas(destination)
+        canvas.drawColor(Color.rgb(250, 248, 240))
+        val paint = Paint().apply {
+            color = Color.rgb(30, 34, 42)
+            textSize = 22f
+        }
+        canvas.drawText("Page ${pageIndex + 1}", 24f, 64f, paint)
+    }
+
+    @Implementation
+    fun close() {
+        // No-op on JVM test shadow
     }
 }

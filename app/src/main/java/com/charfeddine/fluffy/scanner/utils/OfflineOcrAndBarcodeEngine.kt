@@ -90,10 +90,14 @@ object OfflineOcrAndBarcodeEngine {
 
         return coroutineScope {
             val latinDeferred = async(Dispatchers.Default) {
-                extractLatinWithMlKit(bitmap)
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                    extractLatinWithMlKit(bitmap)
+                } ?: OcrExtractionResult("", emptyList())
             }
             val arabicDeferred = async(Dispatchers.IO) {
-                extractArabicWithTesseract(bitmap)
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                    extractArabicWithTesseract(bitmap)
+                } ?: OcrExtractionResult("", emptyList())
             }
 
             val latinResult = latinDeferred.await()
@@ -104,41 +108,53 @@ object OfflineOcrAndBarcodeEngine {
 
     private suspend fun extractLatinWithMlKit(bitmap: Bitmap): OcrExtractionResult =
         suspendCancellableCoroutine { cont ->
-            val image = InputImage.fromBitmap(bitmap, 0)
-            val w = bitmap.width.coerceAtLeast(1).toFloat()
-            val h = bitmap.height.coerceAtLeast(1).toFloat()
+            try {
+                val image = InputImage.fromBitmap(bitmap, 0)
+                val w = bitmap.width.coerceAtLeast(1).toFloat()
+                val h = bitmap.height.coerceAtLeast(1).toFloat()
 
-            textRecognizer.process(image)
-                .addOnSuccessListener { visionText ->
-                    val boxes = buildList {
-                        visionText.textBlocks.forEach { block ->
-                            block.lines.forEach { line ->
-                                val box = line.boundingBox
-                                if (box != null && line.text.isNotBlank()) {
-                                    add(
-                                        OcrTextBox(
-                                            text = line.text.trim(),
-                                            normRect = RectF(
-                                                (box.left / w).coerceIn(0f, 1f),
-                                                (box.top / h).coerceIn(0f, 1f),
-                                                (box.right / w).coerceIn(0f, 1f),
-                                                (box.bottom / h).coerceIn(0f, 1f)
+                textRecognizer.process(image)
+                    .addOnSuccessListener { visionText ->
+                        val boxes = buildList {
+                            visionText.textBlocks.forEach { block ->
+                                block.lines.forEach { line ->
+                                    val box = line.boundingBox
+                                    if (box != null && line.text.isNotBlank()) {
+                                        add(
+                                            OcrTextBox(
+                                                text = line.text.trim(),
+                                                normRect = RectF(
+                                                    (box.left / w).coerceIn(0f, 1f),
+                                                    (box.top / h).coerceIn(0f, 1f),
+                                                    (box.right / w).coerceIn(0f, 1f),
+                                                    (box.bottom / h).coerceIn(0f, 1f)
+                                                )
                                             )
                                         )
-                                    )
+                                    }
                                 }
                             }
                         }
+                        if (cont.isActive) {
+                            cont.resume(OcrExtractionResult(fullText = visionText.text.trim(), lines = boxes))
+                        }
                     }
-                    if (cont.isActive) {
-                        cont.resume(OcrExtractionResult(fullText = visionText.text.trim(), lines = boxes))
+                    .addOnFailureListener {
+                        if (cont.isActive) {
+                            cont.resume(OcrExtractionResult(fullText = "", lines = emptyList()))
+                        }
                     }
+                    .addOnCanceledListener {
+                        if (cont.isActive) {
+                            cont.resume(OcrExtractionResult(fullText = "", lines = emptyList()))
+                        }
+                    }
+            } catch (t: Throwable) {
+                Log.w(TAG, "ML Kit Latin OCR unavailable, skipping cleanly", t)
+                if (cont.isActive) {
+                    cont.resume(OcrExtractionResult(fullText = "", lines = emptyList()))
                 }
-                .addOnFailureListener {
-                    if (cont.isActive) {
-                        cont.resume(OcrExtractionResult(fullText = "", lines = emptyList()))
-                    }
-                }
+            }
         }
 
     private suspend fun extractArabicWithTesseract(sourceBitmap: Bitmap): OcrExtractionResult {
