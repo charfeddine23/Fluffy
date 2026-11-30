@@ -57,7 +57,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -110,9 +112,13 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
+import com.example.ui.components.TimelineSectionHeader
+import com.example.ui.components.VaultCompactCard
 import com.example.ui.components.VaultGalleryCard
 import com.example.ui.components.VaultMagazineCard
 import com.example.ui.components.VaultNoteStyleCard
+import com.example.ui.components.VaultTimelineRow
+import com.example.ui.components.groupChronologically
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
@@ -725,13 +731,15 @@ fun VaultScreen(
                         )
                     }
 
-                    // View Mode Picker matching main interface (Grid, List, Gallery, Magazine)
+                    // View Mode Picker matching main interface (Grid, List, Gallery, Magazine, Compact, Timeline)
                     Box {
                         val activeModeIcon = when (viewMode) {
                             NotesViewMode.GRID -> Icons.Default.GridView
                             NotesViewMode.LIST -> Icons.Default.ViewAgenda
                             NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
                             NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
+                            NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
+                            NotesViewMode.TIMELINE -> Icons.Default.Timeline
                         }
                         Box(
                             modifier = Modifier
@@ -777,12 +785,16 @@ fun VaultScreen(
                                     NotesViewMode.LIST -> Icons.Default.ViewAgenda
                                     NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
                                     NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
+                                    NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
+                                    NotesViewMode.TIMELINE -> Icons.Default.Timeline
                                 }
                                 val optionLabel = when (mode) {
                                     NotesViewMode.GRID -> tr("شبكة • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
                                     NotesViewMode.LIST -> tr("قائمة • List View", "Vue liste", "List View", "Timeẓri n tebdart")
                                     NotesViewMode.GALLERY -> tr("معرض • Gallery View", "Gallery View", "Gallery View", "Gallery View")
                                     NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
+                                    NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
+                                    NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
                                 }
                                 DropdownMenuItem(
                                     modifier = Modifier.testTag("vault_view_mode_option_${mode.id}"),
@@ -1183,6 +1195,109 @@ fun VaultScreen(
                                         onExportClick = { launchExport(item) },
                                         onDeleteClick = { pendingDeleteItem = item }
                                     )
+                                }
+                            }
+                        }
+
+                        NotesViewMode.COMPACT -> {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .testTag("vault_notes_compact"),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 4.dp,
+                                    bottom = 32.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listItems(vaultItems, key = { it.id }) { item ->
+                                    val meta = vaultNoteMetaMap[item.id]
+                                    VaultCompactCard(
+                                        item = item,
+                                        metaNote = meta,
+                                        isDark = isDark,
+                                        isArabic = isArabic,
+                                        onClick = {
+                                            playbackController.stop()
+                                            if (isItemEditable(item, meta)) {
+                                                activeEditorState = VaultEditorTarget(item.id, initialEditMode = false)
+                                            } else {
+                                                previewBinaryItem = item
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        NotesViewMode.TIMELINE -> {
+                            val todayLabel = tr("اليوم", "Aujourd'hui", "Today", "Ass-a")
+                            val yesterdayLabel = tr("أمس", "Hier", "Yesterday", "Iḍelli")
+                            val thisWeekLabel = tr("هذا الأسبوع", "Cette semaine", "This Week", "Imalas-a")
+                            val vaultTimelineBuckets = remember(vaultItems, vaultNoteMetaMap, isArabic, todayLabel, yesterdayLabel, thisWeekLabel) {
+                                groupChronologically(
+                                    items = vaultItems,
+                                    isArabic = isArabic,
+                                    todayLabel = todayLabel,
+                                    yesterdayLabel = yesterdayLabel,
+                                    thisWeekLabel = thisWeekLabel,
+                                    timestampOf = { item -> vaultNoteMetaMap[item.id]?.updatedAt ?: item.createdAt }
+                                )
+                            }
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .testTag("vault_notes_timeline"),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 4.dp,
+                                    bottom = 32.dp
+                                )
+                            ) {
+                                vaultTimelineBuckets.forEach { bucket ->
+                                    item(key = "vault_timeline_header_${bucket.key}") {
+                                        TimelineSectionHeader(
+                                            label = bucket.label,
+                                            count = bucket.items.size,
+                                            accentColor = primaryAccent,
+                                            isDark = isDark,
+                                            sectionKey = bucket.key
+                                        )
+                                    }
+                                    itemsIndexed(bucket.items, key = { _, it -> it.id }) { idx, item ->
+                                        val meta = vaultNoteMetaMap[item.id]
+                                        VaultTimelineRow(
+                                            item = item,
+                                            metaNote = meta,
+                                            isDark = isDark,
+                                            isArabic = isArabic,
+                                            isRecentDayBucket = bucket.isRecentDayBucket,
+                                            showTopConnector = idx > 0,
+                                            showBottomConnector = idx < bucket.items.lastIndex,
+                                            onClick = {
+                                                playbackController.stop()
+                                                if (isItemEditable(item, meta)) {
+                                                    activeEditorState = VaultEditorTarget(item.id, initialEditMode = false)
+                                                } else {
+                                                    previewBinaryItem = item
+                                                }
+                                            },
+                                            onEditClick = if (isItemEditable(item, meta)) {
+                                                {
+                                                    playbackController.stop()
+                                                    activeEditorState = VaultEditorTarget(item.id, initialEditMode = true)
+                                                }
+                                            } else null,
+                                            onMoveToNotesClick = { onMoveToNotes(item) },
+                                            onExportClick = { launchExport(item) },
+                                            onDeleteClick = { pendingDeleteItem = item }
+                                        )
+                                    }
                                 }
                             }
                         }

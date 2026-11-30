@@ -58,8 +58,10 @@ import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -335,13 +337,15 @@ fun FluffyTopBar(
                     }
                 }
 
-                // View Mode Picker (Grid, List, Gallery View, Magazine View)
+                // View Mode Picker (Grid, List, Gallery View, Magazine View, Compact View, Timeline View)
                 Box {
                     val activeModeIcon = when (viewMode) {
                         NotesViewMode.GRID -> Icons.Default.GridView
                         NotesViewMode.LIST -> Icons.Default.ViewAgenda
                         NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
                         NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
+                        NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
+                        NotesViewMode.TIMELINE -> Icons.Default.Timeline
                     }
                     GlassIconAction(
                         icon = activeModeIcon,
@@ -363,12 +367,16 @@ fun FluffyTopBar(
                                 NotesViewMode.LIST -> Icons.Default.ViewAgenda
                                 NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
                                 NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
+                                NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
+                                NotesViewMode.TIMELINE -> Icons.Default.Timeline
                             }
                             val optionLabel = when (mode) {
                                 NotesViewMode.GRID -> tr("شبكة • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
                                 NotesViewMode.LIST -> tr("قائمة • List View", "Vue liste", "List View", "Timeẓri n tebdart")
                                 NotesViewMode.GALLERY -> tr("معرض • Gallery View", "Gallery View", "Gallery View", "Gallery View")
                                 NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
+                                NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
+                                NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
                             }
                             DropdownMenuItem(
                                 modifier = Modifier.testTag("view_mode_option_${mode.id}"),

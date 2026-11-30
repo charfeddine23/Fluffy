@@ -66,7 +66,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class ResolvedVaultVisuals(
+internal data class ResolvedVaultVisuals(
     val glassTint: GlassTint,
     val bgPreset: NoteBackgroundPreset?,
     val customFillColor: Color?,
@@ -85,7 +85,7 @@ private data class ResolvedVaultVisuals(
 )
 
 @Composable
-private fun rememberVaultVisuals(
+internal fun rememberVaultVisuals(
     item: VaultItemEntity,
     metaNote: NoteEntity?,
     isDark: Boolean,
@@ -1032,7 +1032,7 @@ fun VaultMagazineCard(
 }
 
 @Composable
-private fun VaultFooterActions(
+internal fun VaultFooterActions(
     itemId: String,
     isAudio: Boolean,
     onEditClick: (() -> Unit)? = null,
@@ -1111,7 +1111,7 @@ private fun CompactVaultActionIcon(
     }
 }
 
-private fun formatVaultDate(timestamp: Long, isArabic: Boolean): String {
+internal fun formatVaultDate(timestamp: Long, isArabic: Boolean): String {
     val diff = System.currentTimeMillis() - timestamp
     return when {
         diff < 60_000 -> if (isArabic) "الآن" else "Just now"

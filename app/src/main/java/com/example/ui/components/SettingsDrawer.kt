@@ -91,8 +91,10 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewHeadline
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
@@ -1846,18 +1848,22 @@ fun SettingsDrawer(
                                                 modifier = Modifier.padding(horizontal = 16.dp)
                                             )
 
-                                            // 3. Notes Layout (Grid, List, Gallery View, Magazine View)
+                                            // 3. Notes Layout (Grid, List, Gallery View, Magazine View, Compact View, Timeline View)
                                             val currentLayoutIcon = when (viewMode) {
                                                 NotesViewMode.GRID -> Icons.Rounded.GridView
                                                 NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
                                                 NotesViewMode.GALLERY -> Icons.Rounded.AutoAwesomeMosaic
                                                 NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
+                                                NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
+                                                NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
                                             }
                                             val currentLayoutLabel = when (viewMode) {
                                                 NotesViewMode.GRID -> tr("شبكة عمودين • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
                                                 NotesViewMode.LIST -> tr("قائمة عمودية • List View", "Vue liste", "List View", "Timeẓri n tebdart")
                                                 NotesViewMode.GALLERY -> tr("معرض • Gallery View", "Gallery View", "Gallery View", "Gallery View")
                                                 NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
+                                                NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
+                                                NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
                                             }
                                             CalmSettingRow(
                                                 icon = currentLayoutIcon,
@@ -1869,7 +1875,7 @@ fun SettingsDrawer(
                                                 onClick = { onSelectViewMode(viewMode.next()) }
                                             )
 
-                                            // 2x2 Quick View Mode Picker Chips inside Appearance
+                                            // 3x2 Quick View Mode Picker Chips inside Appearance
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -1889,12 +1895,16 @@ fun SettingsDrawer(
                                                                 NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
                                                                 NotesViewMode.GALLERY -> Icons.Rounded.AutoAwesomeMosaic
                                                                 NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
+                                                                NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
+                                                                NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
                                                             }
                                                             val chipLabel = when (mode) {
                                                                 NotesViewMode.GRID -> tr("شبكة", "Grille", "Grid View", "Taferkit")
                                                                 NotesViewMode.LIST -> tr("قائمة", "Liste", "List View", "Tabdart")
                                                                 NotesViewMode.GALLERY -> "Gallery View"
                                                                 NotesViewMode.MAGAZINE -> "Magazine View"
+                                                                NotesViewMode.COMPACT -> "Compact View"
+                                                                NotesViewMode.TIMELINE -> "Timeline View"
                                                             }
                                                             Row(
                                                                 modifier = Modifier

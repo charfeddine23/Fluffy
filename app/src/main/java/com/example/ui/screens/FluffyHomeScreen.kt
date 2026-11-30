@@ -77,6 +77,7 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.NotesViewMode
 import com.example.ui.components.CategoryChips
 import com.example.ui.components.FluffyBottomBar
+import com.example.ui.components.CompactNoteCard
 import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.GalleryNoteCard
 import com.example.ui.components.MagazineNoteCard
@@ -84,12 +85,16 @@ import com.example.ui.components.NoteCard
 import com.example.ui.components.NoteReminderDialog
 import com.example.ui.components.SettingsDrawer
 import com.example.ui.components.StatsBottomSheet
+import com.example.ui.components.TimelineNoteRow
+import com.example.ui.components.TimelineSectionHeader
 import com.example.ui.components.VoiceRecorderDialog
+import com.example.ui.components.groupChronologically
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.blurryEdgeMask
 import com.example.ui.glass.rememberTwoMillimetersDp
+import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.update.UpdateUiState
 import com.example.viewmodel.FluffyViewModel
@@ -198,7 +203,8 @@ fun FluffyHomeScreen(
         return when (mode) {
             NotesViewMode.GRID -> gridState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? Long }
             NotesViewMode.GALLERY -> galleryState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? Long }
-            NotesViewMode.LIST, NotesViewMode.MAGAZINE -> listState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? Long }
+            NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
+                listState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? Long }
         }
     }
 
@@ -206,7 +212,7 @@ fun FluffyHomeScreen(
         return when (mode) {
             NotesViewMode.GRID -> gridPhysicalRects
             NotesViewMode.GALLERY -> galleryPhysicalRects
-            NotesViewMode.LIST, NotesViewMode.MAGAZINE -> listPhysicalRects
+            NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE -> listPhysicalRects
         }
     }
 
@@ -262,7 +268,8 @@ fun FluffyHomeScreen(
             val viewportHeight = when (activeMode) {
                 NotesViewMode.GRID -> gridState.layoutInfo.viewportSize.height.toFloat()
                 NotesViewMode.GALLERY -> galleryState.layoutInfo.viewportSize.height.toFloat()
-                NotesViewMode.LIST, NotesViewMode.MAGAZINE -> listState.layoutInfo.viewportSize.height.toFloat()
+                NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
+                    listState.layoutInfo.viewportSize.height.toFloat()
             }
 
             val y = currentPointerPos.y
@@ -277,7 +284,8 @@ fun FluffyHomeScreen(
                 when (activeMode) {
                     NotesViewMode.GRID -> gridState.scrollBy(scrollDelta)
                     NotesViewMode.GALLERY -> galleryState.scrollBy(scrollDelta)
-                    NotesViewMode.LIST, NotesViewMode.MAGAZINE -> listState.scrollBy(scrollDelta)
+                    NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
+                        listState.scrollBy(scrollDelta)
                 }
                 trySwapDraggedNote(currentPointerPos, activeDragId, activeMode)
             }
@@ -559,7 +567,8 @@ fun FluffyHomeScreen(
                                     val (hitNoteId, cardOrigin) = hit
                                     val listSnapshot = currentDisplayedNotes
                                     val hitNote = listSnapshot.firstOrNull { it.id == hitNoteId } ?: return@awaitEachGesture
-                                    val canReorderInGroup = listSnapshot.count { it.isPinned == hitNote.isPinned } > 1
+                                    val canReorderInGroup = currentViewMode != NotesViewMode.TIMELINE &&
+                                        listSnapshot.count { it.isPinned == hitNote.isPinned } > 1
 
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     selectedActionNote = hitNote
@@ -1036,6 +1045,179 @@ fun FluffyHomeScreen(
                                                 onDelete = { viewModel.deleteNoteDirectly(note) },
                                                 modifier = cardDragModifier
                                             )
+                                        }
+                                    }
+                                }
+                            }
+
+                            NotesViewMode.COMPACT -> {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("notes_compact"),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 8.dp,
+                                        bottom = 100.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(displayedNotes, key = { it.id }) { note ->
+                                        val isDragging = draggedNoteId == note.id
+                                        val dragScale by animateFloatAsState(
+                                            targetValue = if (isDragging) 1.02f else 1f,
+                                            label = "compact_drag_scale"
+                                        )
+                                        val slotRectState = remember { mutableStateOf<Rect?>(null) }
+                                        DisposableEffect(note.id) {
+                                            onDispose {
+                                                listPhysicalRects.remove(note.id)
+                                            }
+                                        }
+
+                                        val outerSlotModifier = (if (isDragging) {
+                                            Modifier.zIndex(10f)
+                                        } else {
+                                            Modifier.animateItem()
+                                        }).onGloballyPositioned { coords ->
+                                            val container = containerCoords
+                                            if (container != null && container.isAttached && coords.isAttached) {
+                                                val topLeft = container.localPositionOf(coords, Offset.Zero)
+                                                val rect = Rect(topLeft, coords.size.toSize())
+                                                if (listPhysicalRects[note.id] != rect) {
+                                                    listPhysicalRects[note.id] = rect
+                                                }
+                                                if (isDragging && slotRectState.value != rect) {
+                                                    slotRectState.value = rect
+                                                }
+                                            }
+                                        }
+
+                                        val cardDragModifier = if (isDragging) {
+                                            Modifier.graphicsLayer {
+                                                val origin = slotRectState.value?.topLeft
+                                                    ?: listPhysicalRects[note.id]?.topLeft
+                                                val tx: Float
+                                                val ty: Float
+                                                if (origin != null) {
+                                                    val computed = currentPointerPos - origin - grabOffsetInsideCard
+                                                    lastKnownTranslationXY[0] = computed.x
+                                                    lastKnownTranslationXY[1] = computed.y
+                                                    tx = computed.x
+                                                    ty = computed.y
+                                                } else {
+                                                    tx = lastKnownTranslationXY[0]
+                                                    ty = lastKnownTranslationXY[1]
+                                                }
+                                                translationX = tx
+                                                translationY = ty
+                                                scaleX = dragScale
+                                                scaleY = dragScale
+                                                shape = RoundedCornerShape(16.dp)
+                                                shadowElevation = 20.dp.toPx()
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+
+                                        Box(modifier = outerSlotModifier) {
+                                            val isNoteSelected = selectedActionNote?.id == note.id
+                                            CompactNoteCard(
+                                                note = note,
+                                                isDark = isDark,
+                                                isArabic = isArabic,
+                                                isDragging = isDragging,
+                                                isSelected = isNoteSelected,
+                                                onClick = {
+                                                    if (selectedActionNote != null) {
+                                                        selectedActionNote = if (isNoteSelected) null else note
+                                                    } else {
+                                                        viewModel.openExistingNote(note)
+                                                    }
+                                                },
+                                                modifier = cardDragModifier
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            NotesViewMode.TIMELINE -> {
+                                val timelineAccent = LocalAppThemePreset.current.primary
+                                val todayLabel = tr("اليوم", "Aujourd'hui", "Today", "Ass-a")
+                                val yesterdayLabel = tr("أمس", "Hier", "Yesterday", "Iḍelli")
+                                val thisWeekLabel = tr("هذا الأسبوع", "Cette semaine", "This Week", "Imalas-a")
+                                val timelineBuckets = remember(displayedNotes, isArabic, todayLabel, yesterdayLabel, thisWeekLabel) {
+                                    groupChronologically(
+                                        items = displayedNotes,
+                                        isArabic = isArabic,
+                                        todayLabel = todayLabel,
+                                        yesterdayLabel = yesterdayLabel,
+                                        thisWeekLabel = thisWeekLabel,
+                                        timestampOf = { it.updatedAt }
+                                    )
+                                }
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("notes_timeline"),
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 8.dp,
+                                        bottom = 100.dp
+                                    )
+                                ) {
+                                    timelineBuckets.forEach { bucket ->
+                                        item(key = "timeline_header_${bucket.key}") {
+                                            TimelineSectionHeader(
+                                                label = bucket.label,
+                                                count = bucket.items.size,
+                                                accentColor = timelineAccent,
+                                                isDark = isDark,
+                                                sectionKey = bucket.key
+                                            )
+                                        }
+                                        itemsIndexed(bucket.items, key = { _, n -> n.id }) { idx, note ->
+                                            DisposableEffect(note.id) {
+                                                onDispose {
+                                                    listPhysicalRects.remove(note.id)
+                                                }
+                                            }
+                                            val slotModifier = Modifier
+                                                .animateItem()
+                                                .onGloballyPositioned { coords ->
+                                                    val container = containerCoords
+                                                    if (container != null && container.isAttached && coords.isAttached) {
+                                                        val topLeft = container.localPositionOf(coords, Offset.Zero)
+                                                        val rect = Rect(topLeft, coords.size.toSize())
+                                                        if (listPhysicalRects[note.id] != rect) {
+                                                            listPhysicalRects[note.id] = rect
+                                                        }
+                                                    }
+                                                }
+                                            Box(modifier = slotModifier) {
+                                                val isNoteSelected = selectedActionNote?.id == note.id
+                                                TimelineNoteRow(
+                                                    note = note,
+                                                    isDark = isDark,
+                                                    isArabic = isArabic,
+                                                    isRecentDayBucket = bucket.isRecentDayBucket,
+                                                    showTopConnector = idx > 0,
+                                                    showBottomConnector = idx < bucket.items.lastIndex,
+                                                    isSelected = isNoteSelected,
+                                                    onClick = {
+                                                        if (selectedActionNote != null) {
+                                                            selectedActionNote = if (isNoteSelected) null else note
+                                                        } else {
+                                                            viewModel.openExistingNote(note)
+                                                        }
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
