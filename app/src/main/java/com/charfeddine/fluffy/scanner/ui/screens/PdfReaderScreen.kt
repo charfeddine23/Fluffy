@@ -2145,13 +2145,21 @@ private fun Modifier.frostedReaderGlass(
         )
     }
 
+    val hideGlassShadow = LocalLiquidGlassButtonsEnabled.current
+
     return this
-        .shadow(
-            elevation = elevation,
-            shape = shape,
-            clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.38f),
-            spotColor = Color.Black.copy(alpha = 0.52f)
+        .then(
+            if (hideGlassShadow) {
+                Modifier
+            } else {
+                Modifier.shadow(
+                    elevation = elevation,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.38f),
+                    spotColor = Color.Black.copy(alpha = 0.52f)
+                )
+            }
         )
         .clip(shape)
         .drawBehind {

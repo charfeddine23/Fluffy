@@ -1016,7 +1016,7 @@ fun CameraScannerScreen(
                         onClick = onBack,
                         modifier = Modifier
                             .size(48.dp)
-                            .shadow(12.dp, CircleShape)
+                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(12.dp, CircleShape))
                             .iosLiquidGlass(CircleShape, fillAlpha = 0.70f)
                     ) {
                         Icon(
@@ -1029,7 +1029,7 @@ fun CameraScannerScreen(
                     // Unified Frosted Liquid Glass Utility Capsule (Auto-Capture, Flash, Grid)
                     Row(
                         modifier = Modifier
-                            .shadow(12.dp, CircleShape)
+                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(12.dp, CircleShape))
                             .iosLiquidGlass(CircleShape, fillAlpha = 0.70f)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1103,7 +1103,7 @@ fun CameraScannerScreen(
                     activeMode == ScanMode.BOOK
                 Row(
                     modifier = Modifier
-                        .shadow(10.dp, CircleShape)
+                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(10.dp, CircleShape))
                         .iosLiquidGlass(
                             shape = CircleShape,
                             glowAccent = isHoldingSteady || showCapturedBanner,
@@ -1272,7 +1272,7 @@ fun CameraScannerScreen(
                 // Unified Segmented Frosted Liquid Glass Mode Pill Track
                 Box(
                     modifier = Modifier
-                        .shadow(14.dp, CircleShape)
+                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape))
                         .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
@@ -1344,7 +1344,7 @@ fun CameraScannerScreen(
                             },
                             modifier = Modifier
                                 .size(52.dp)
-                                .shadow(12.dp, CircleShape)
+                                .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(12.dp, CircleShape))
                                 .testTag("camera_gallery_import_btn")
                                 .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
                         ) {
@@ -1447,7 +1447,7 @@ fun CameraScannerScreen(
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .shadow(14.dp, RoundedCornerShape(18.dp))
+                                    .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, RoundedCornerShape(18.dp)))
                                     .testTag("camera_batch_done_btn")
                                     .iosLiquidGlass(RoundedCornerShape(18.dp), glowAccent = true, fillAlpha = 0.78f)
                                     .clickable { scannerViewModel.proceedToCropReview(appendToDocId) }
@@ -1522,7 +1522,7 @@ fun CameraScannerScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .height(48.dp)
-                            .shadow(14.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black)
+                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black))
                             .testTag("id_recto_verso_btn")
                             .iosLiquidGlass(CircleShape, glowAccent = isVerso, fillAlpha = 0.80f)
                             .border(

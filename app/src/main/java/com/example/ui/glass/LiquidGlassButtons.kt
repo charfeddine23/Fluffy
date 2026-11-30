@@ -66,7 +66,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -101,8 +100,7 @@ private data class LiquidGlassResolvedStyle(
     val topWhiteAlpha: Float,
     val botWhiteAlpha: Float,
     val domeAlpha: Float,
-    val borderBrush: Brush,
-    val ambientShadow: Color
+    val borderBrush: Brush
 )
 
 private fun resolveLiquidGlassStyle(
@@ -225,18 +223,6 @@ private fun resolveLiquidGlassStyle(
         )
     )
 
-    val ambientShadow = if (isDark) {
-        if (resolvedAccent != null) {
-            resolvedAccent.copy(alpha = (if (isOutlined) 0.24f else 0.42f) + 0.22f * glowProgress)
-        } else {
-            Color.White.copy(alpha = 0.14f + 0.08f * glowProgress)
-        }
-    } else {
-        lerp(contentColor, resolvedAccent ?: contentColor, 0.24f).copy(
-            alpha = (if (isOutlined) 0.14f else 0.22f) + 0.06f * glowProgress
-        )
-    }
-
     return LiquidGlassResolvedStyle(
         contentColor = contentColor,
         iconTint = iconTint,
@@ -247,8 +233,7 @@ private fun resolveLiquidGlassStyle(
         topWhiteAlpha = topWhiteAlpha,
         botWhiteAlpha = botWhiteAlpha,
         domeAlpha = domeAlpha,
-        borderBrush = borderBrush,
-        ambientShadow = ambientShadow
+        borderBrush = borderBrush
     )
 }
 
@@ -263,9 +248,11 @@ fun Modifier.liquidGlassButtonSurface(
     isDark: Boolean = LocalAppThemePreset.current.isDark,
     isPressed: Boolean = false,
     accentTint: Color? = null,
-    elevation: Dp = 14.dp,
+    elevation: Dp = 0.dp,
     isOutlined: Boolean = false
 ): Modifier {
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredElevation = elevation
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
     val glowAlpha by animateFloatAsState(
@@ -283,13 +270,6 @@ fun Modifier.liquidGlassButtonSurface(
     )
 
     return this
-        .shadow(
-            elevation = if (isPressed) (elevation * 0.65f) else elevation,
-            shape = shape,
-            clip = false,
-            ambientColor = style.ambientShadow,
-            spotColor = style.ambientShadow
-        )
         .clip(shape)
         .drawBehind {
             val w = size.width.coerceAtLeast(1f)
@@ -420,13 +400,6 @@ fun LiquidGlassButton(
                 scaleY = scale
             }
             .alpha(if (enabled) 1f else 0.48f)
-            .shadow(
-                elevation = if (isPressed) 8.dp else 14.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = style.ambientShadow,
-                spotColor = style.ambientShadow
-            )
             .clip(shape)
             .border(border = specularBorder, shape = shape)
             .clickable(
@@ -725,7 +698,6 @@ private fun FluffyLiquidGlassContainerButton(
         glowProgress = glowProgress
     )
     val glassShape = RoundedCornerShape(24.dp)
-    val baseElevation = if (isOutlined) 7.dp else 13.dp
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier.blur(if (isOutlined) 16.dp else 20.dp, BlurredEdgeTreatment(glassShape))
     } else {
@@ -740,13 +712,6 @@ private fun FluffyLiquidGlassContainerButton(
                 scaleY = scale
             }
             .alpha(if (enabled) 1f else 0.48f)
-            .shadow(
-                elevation = if (isPressed) (baseElevation * 0.6f) else baseElevation,
-                shape = glassShape,
-                clip = false,
-                ambientColor = style.ambientShadow,
-                spotColor = style.ambientShadow
-            )
             .clip(glassShape)
             .border(
                 border = BorderStroke((if (isOutlined) 1.05f else 1.25f + 0.45f * glowProgress).dp, style.borderBrush),

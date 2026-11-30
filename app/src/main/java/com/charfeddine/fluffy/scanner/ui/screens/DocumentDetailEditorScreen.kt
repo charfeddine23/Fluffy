@@ -435,7 +435,7 @@ fun DocumentDetailEditorScreen(
                     onClick = handleBackExit,
                     modifier = Modifier
                         .size(48.dp)
-                        .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
                         .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
                 ) {
                     Icon(
@@ -450,7 +450,7 @@ fun DocumentDetailEditorScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
                         .iosLiquidGlass(CircleShape, fillAlpha = 0.68f)
                         .clickable { showRenameDialog = true }
                         .padding(horizontal = 14.dp),
@@ -524,7 +524,7 @@ fun DocumentDetailEditorScreen(
                     Row(
                         modifier = Modifier
                             .height(48.dp)
-                            .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
                             .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.74f)
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -739,7 +739,7 @@ fun DocumentDetailEditorScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .shadow(18.dp, RoundedCornerShape(24.dp))
+                                .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(18.dp, RoundedCornerShape(24.dp)))
                                 .iosLiquidGlass(RoundedCornerShape(24.dp), glowAccent = true, fillAlpha = 0.82f)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -878,7 +878,7 @@ fun DocumentDetailEditorScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(64.dp)
-                            .shadow(20.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(20.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
                             .iosLiquidGlass(CircleShape, fillAlpha = 0.74f)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center
@@ -970,7 +970,7 @@ fun DocumentDetailEditorScreen(
                         onClick = onAddMorePages,
                         modifier = Modifier
                             .size(58.dp)
-                            .shadow(20.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black)
+                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(20.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black))
                             .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.80f)
                             .testTag("doc_add_page_btn")
                     ) {
@@ -1815,7 +1815,7 @@ private fun DocumentPagerStageSlot(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 8.dp)
-                        .shadow(14.dp, CircleShape)
+                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape))
                         .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.85f)
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
