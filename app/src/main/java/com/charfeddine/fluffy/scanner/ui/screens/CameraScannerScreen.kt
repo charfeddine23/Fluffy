@@ -117,7 +117,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -146,6 +145,7 @@ import com.charfeddine.fluffy.scanner.data.model.BarcodeScanResult
 import com.charfeddine.fluffy.scanner.data.model.IdCardPrintMode
 import com.charfeddine.fluffy.scanner.data.model.ScanMode
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
+import com.charfeddine.fluffy.scanner.ui.components.ScannerCutoutDimOverlay
 import com.charfeddine.fluffy.scanner.ui.theme.ScannerDarkLiquidBackdrop
 import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
@@ -728,36 +728,11 @@ fun CameraScannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Subtle Edge-to-Edge Atmospheric Dark Scrims (Preserves Full Camera Brightness in Center)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(145.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.62f),
-                            Color.Black.copy(alpha = 0.22f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(235.dp)
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.36f),
-                            Color.Black.copy(alpha = 0.78f)
-                        )
-                    )
-                )
+        // 2. Cutout Liquid Glass Dim Overlay (Dims Outside Scan Frame Only; Keeps Scan Window Clear)
+        ScannerCutoutDimOverlay(
+            activeMode = activeMode,
+            isEdgesLocked = edgeState.isLocked,
+            idGuideTopOffsetPx = idGuideTopOffsetPx
         )
 
         val edgeOverlayCyan = ScannerGlassPalette.EdgeOverlayCyan
@@ -827,35 +802,10 @@ fun CameraScannerScreen(
                         strokeWidth = 2.4.dp.toPx(),
                         cap = StrokeCap.Round
                     )
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.22f),
-                        topLeft = Offset(w * 0.06f, topY),
-                        size = Size(w * 0.88f, botY - topY),
-                        cornerRadius = CornerRadius(22.dp.toPx(), 22.dp.toPx()),
-                        style = Stroke(width = 1.4.dp.toPx())
-                    )
                 }
 
                 ScanMode.ID_CARD -> {
-                    val cardW = w * 0.86f
-                    val cardH = cardW / 1.586f
-                    val left = (w - cardW) / 2f
-                    val top = (h - cardH) / 2f - 20.dp.toPx()
-                    drawRoundRect(
-                        color = edgeOverlayCyan.copy(alpha = 0.08f),
-                        topLeft = Offset(left, top),
-                        size = Size(cardW, cardH),
-                        cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
-                    )
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            listOf(edgeOverlayCyan, edgeOverlayPurple)
-                        ),
-                        topLeft = Offset(left, top),
-                        size = Size(cardW, cardH),
-                        cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
-                        style = Stroke(width = 2.5.dp.toPx())
-                    )
+                    // Cutout window & glowing specular Liquid Glass border rendered by ScannerCutoutDimOverlay
                 }
             }
 
@@ -882,10 +832,6 @@ fun CameraScannerScreen(
                     lineTo(pts[3].x, pts[3].y)
                     close()
                 }
-                drawPath(
-                    path = polyPath,
-                    color = edgeOverlayEmerald.copy(alpha = 0.14f)
-                )
                 drawPath(
                     path = polyPath,
                     brush = Brush.linearGradient(
