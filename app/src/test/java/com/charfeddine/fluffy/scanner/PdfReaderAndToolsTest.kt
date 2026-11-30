@@ -15,6 +15,7 @@ import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,10 +26,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.charfeddine.fluffy.scanner.data.local.PdfReadingProgressStore
 import com.charfeddine.fluffy.scanner.data.local.ScannerDatabase
+import com.charfeddine.fluffy.scanner.data.model.CompressionQuality
 import com.charfeddine.fluffy.scanner.data.model.DevicePdfEntry
 import com.charfeddine.fluffy.scanner.data.model.PdfReaderThemeMode
 import com.charfeddine.fluffy.scanner.data.model.PdfScrollMode
@@ -36,6 +39,8 @@ import com.charfeddine.fluffy.scanner.data.model.PdfSourceKind
 import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import com.charfeddine.fluffy.scanner.domain.ScannerSubRoute
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
+import com.charfeddine.fluffy.scanner.ui.components.PdfToolsSheet
+import com.charfeddine.fluffy.scanner.ui.components.resolvePdfToolActionState
 import com.charfeddine.fluffy.scanner.ui.screens.PdfLibraryScreen
 import com.charfeddine.fluffy.scanner.ui.screens.PdfReaderScreen
 import com.charfeddine.fluffy.scanner.ui.screens.ScannerHubScreen
@@ -158,7 +163,7 @@ class PdfReaderAndToolsTest {
             composeRule.onAllNodesWithTag("pdf_tool_tab_4").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("pdf_tool_tab_4").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Edit PDF").assertIsDisplayed()
+        composeRule.onNodeWithText("Edit").assertIsDisplayed()
 
         composeRule.onNodeWithTag("pdf_tool_tab_4").performClick()
         composeRule.waitForIdle()
@@ -627,6 +632,120 @@ class PdfReaderAndToolsTest {
         composeRule.onNodeWithTag("pdf_library_item_$keyC").performScrollTo().assertIsDisplayed()
         assertEquals(0, composeRule.onAllNodesWithTag("pdf_library_item_$keyA").fetchSemanticsNodes().size)
         assertEquals(0, composeRule.onAllNodesWithTag("pdf_library_item_$keyB").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun pdfUtilityStudioCompactSwitcherAndFocusedWorkspacesFlow() {
+        composeRule.setContent {
+            FluffyTheme(darkTheme = true) {
+                PdfToolsSheet(
+                    visible = true,
+                    isArabic = false,
+                    onMergePdfs = { _, _ -> },
+                    onSplitPdf = { _, _ -> },
+                    onCompressPdf = { _, _, _ -> },
+                    onProtectPdf = { _, _, _ -> },
+                    onEditPdf = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        // All 5 compact switcher pills exist
+        composeRule.onNodeWithText("Merge").assertIsDisplayed()
+        composeRule.onNodeWithText("Split").assertIsDisplayed()
+        composeRule.onNodeWithText("Compress").assertIsDisplayed()
+        composeRule.onNodeWithText("Protect").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_tool_tab_4").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Edit").assertIsDisplayed()
+
+        // Default Merge workspace shows single file picker + optional output name + single bottom bar
+        composeRule.onNodeWithTag("pdf_tool_tab_0").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pdf_tool_file_picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_tool_output_name_input").assertIsDisplayed()
+        composeRule.onNodeWithText("Saves to Downloads/FluffyScans").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_tool_merge_action").assertIsDisplayed().assertIsNotEnabled()
+
+        // Switch to Split
+        composeRule.onNodeWithTag("pdf_tool_tab_1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Split Prefix Name (optional)").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_tool_split_action").assertIsDisplayed().assertIsNotEnabled()
+
+        // Switch to Compress: Max Compression, Balanced, High Clarity + optional output name
+        composeRule.onNodeWithTag("pdf_tool_tab_2").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Max Compression").assertIsDisplayed()
+        composeRule.onNodeWithText("Balanced").assertIsDisplayed()
+        composeRule.onNodeWithText("High Clarity").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_tool_output_name_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_tool_compress_action").assertIsDisplayed().assertIsNotEnabled()
+
+        // Switch to Protect: password input + visibility toggle + optional output name
+        composeRule.onNodeWithTag("pdf_tool_tab_3").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pdf_protect_password_input").performTextInput("Secret99")
+        composeRule.onNodeWithTag("pdf_protect_visibility_toggle").performClick()
+        composeRule.onNodeWithTag("pdf_tool_protect_action").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun resolvePdfToolActionStateUpdatesLabelAndEnabledState() {
+        val mergeBlocked = resolvePdfToolActionState(
+            activeTool = 0, isArabic = false,
+            mergeCount = 1, totalMergePages = 3,
+            hasSplitFile = false, splitPages = 0,
+            hasCompressFile = false, compressQuality = CompressionQuality.MEDIUM,
+            hasProtectFile = false, hasProtectPassword = false,
+            editCount = 0, totalEditPages = 0
+        )
+        assertFalse(mergeBlocked.enabled)
+        assertEquals("Select 2+ PDFs to Merge", mergeBlocked.label)
+
+        val mergeReady = resolvePdfToolActionState(
+            activeTool = 0, isArabic = false,
+            mergeCount = 3, totalMergePages = 14,
+            hasSplitFile = false, splitPages = 0,
+            hasCompressFile = false, compressQuality = CompressionQuality.MEDIUM,
+            hasProtectFile = false, hasProtectPassword = false,
+            editCount = 0, totalEditPages = 0
+        )
+        assertTrue(mergeReady.enabled)
+        assertEquals("Merge 3 PDFs (14 pages)", mergeReady.label)
+
+        val compressReady = resolvePdfToolActionState(
+            activeTool = 2, isArabic = false,
+            mergeCount = 0, totalMergePages = 0,
+            hasSplitFile = false, splitPages = 0,
+            hasCompressFile = true, compressQuality = CompressionQuality.LOW,
+            hasProtectFile = false, hasProtectPassword = false,
+            editCount = 0, totalEditPages = 0
+        )
+        assertTrue(compressReady.enabled)
+        assertEquals("Compress & Save (Max Compression)", compressReady.label)
+
+        val protectMissingPwd = resolvePdfToolActionState(
+            activeTool = 3, isArabic = false,
+            mergeCount = 0, totalMergePages = 0,
+            hasSplitFile = false, splitPages = 0,
+            hasCompressFile = false, compressQuality = CompressionQuality.MEDIUM,
+            hasProtectFile = true, hasProtectPassword = false,
+            editCount = 0, totalEditPages = 0
+        )
+        assertFalse(protectMissingPwd.enabled)
+        assertEquals("Enter Password to Protect", protectMissingPwd.label)
+
+        val protectReady = resolvePdfToolActionState(
+            activeTool = 3, isArabic = false,
+            mergeCount = 0, totalMergePages = 0,
+            hasSplitFile = false, splitPages = 0,
+            hasCompressFile = false, compressQuality = CompressionQuality.MEDIUM,
+            hasProtectFile = true, hasProtectPassword = true,
+            editCount = 0, totalEditPages = 0
+        )
+        assertTrue(protectReady.enabled)
+        assertEquals("Protect & Save PDF", protectReady.label)
     }
 }
 
