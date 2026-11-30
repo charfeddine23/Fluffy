@@ -519,6 +519,21 @@ class MainActivity : FragmentActivity() {
                                                         showFeedback = showFeedback
                                                     )
                                                 },
+                                                onReorderVaultItems = { reordered ->
+                                                    viewModel.reorderVaultItems(reordered)
+                                                },
+                                                onTogglePinItem = { item ->
+                                                    viewModel.toggleVaultItemPin(item)
+                                                },
+                                                onToggleFavoriteItem = { item ->
+                                                    viewModel.toggleVaultItemFavorite(item)
+                                                },
+                                                onToggleChecklistItem = { item, index ->
+                                                    viewModel.toggleVaultChecklistItem(item, index)
+                                                },
+                                                onSetItemReminder = { item, millis ->
+                                                    viewModel.setVaultItemReminder(item, millis)
+                                                },
                                                 onSaveFileUri = { uri ->
                                                     viewModel.saveFileToVault(uri)
                                                 },
@@ -545,6 +560,7 @@ class MainActivity : FragmentActivity() {
                                                 hasVaultPasskey = hasVaultPasskey,
                                                 snackbarMessage = snackbarMessage,
                                                 onClearSnackbar = { viewModel.clearSnackbar() },
+                                                onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
                                                 onTriggerBiometricUnlock = {
                                                     if (!viewModel.isVaultOpen.value || viewModel.isVaultUnlockedForSession.value) {
                                                         return@VaultScreen

@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.io.File
 import java.util.UUID
 
@@ -177,17 +178,32 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     private var lastAppliedRemoteSettingsAt = prefs.getLong("last_remote_settings_at", 0L)
     private val noteSaveMutex = Mutex()
 
-    val vaultItems: StateFlow<List<VaultItemEntity>> = vaultDao.getAllVaultItems()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+    private fun loadVaultSortOrderIds(): List<String> {
+        val raw = prefs.getString("vault_sort_order_ids", "") ?: return emptyList()
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i, "")
+                    if (id.isNotBlank()) add(id)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 
+    private fun saveVaultSortOrderIds(ids: List<String>) {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        commitPrefs { putString("vault_sort_order_ids", arr.toString()) }
+    }
+
+    private val rawVaultItems = vaultDao.getAllVaultItems()
     private val vaultMetaRevision = MutableStateFlow(0L)
+    private val vaultSortOrderIds = MutableStateFlow(loadVaultSortOrderIds())
 
     val vaultNoteMetaMap: StateFlow<Map<String, NoteEntity>> = combine(
-        vaultItems,
+        rawVaultItems,
         vaultMetaRevision
     ) { _, _ ->
         withContext(Dispatchers.IO) {
@@ -197,6 +213,27 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyMap()
+    )
+
+    val vaultItems: StateFlow<List<VaultItemEntity>> = combine(
+        rawVaultItems,
+        vaultNoteMetaMap,
+        vaultSortOrderIds
+    ) { items, metaMap, orderIds ->
+        val orderIndex = HashMap<String, Int>(orderIds.size)
+        orderIds.forEachIndexed { idx, id -> orderIndex[id] = idx }
+        val sortedByCustomOrder = items.sortedWith(
+            compareBy<VaultItemEntity>(
+                { !(metaMap[it.id]?.isPinned == true) },
+                { orderIndex[it.id] ?: -1 },
+                { -it.createdAt }
+            )
+        )
+        sortedByCustomOrder
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
     )
 
     val archivedNotes: StateFlow<List<NoteEntity>> = repository.archivedNotes
@@ -2116,6 +2153,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         reminderAt = reminderAt
                     )
                     vaultDao.upsertEditedVaultItem(saved)
+                    if (reminderAt > System.currentTimeMillis()) {
+                        NoteReminderScheduler.scheduleVaultReminder(app, saved.id, reminderAt)
+                    } else {
+                        NoteReminderScheduler.cancelVaultReminder(app, saved.id)
+                    }
                     saved
                 }
                 vaultMetaRevision.value += 1L
@@ -2148,6 +2190,134 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+    }
+
+    fun reorderVaultItems(reorderedVisibleItems: List<VaultItemEntity>) {
+        if (reorderedVisibleItems.size <= 1) return
+        val allCurrent = vaultItems.value
+        if (allCurrent.isEmpty()) return
+        val metaMap = vaultNoteMetaMap.value
+        val visibleIds = reorderedVisibleItems.map { it.id }.toHashSet()
+        val queue = ArrayDeque(reorderedVisibleItems)
+        val mergedGlobal = mutableListOf<VaultItemEntity>()
+        for (item in allCurrent) {
+            if (item.id in visibleIds && queue.isNotEmpty()) {
+                mergedGlobal.add(queue.removeFirst())
+            } else {
+                mergedGlobal.add(item)
+            }
+        }
+        while (queue.isNotEmpty()) {
+            mergedGlobal.add(queue.removeFirst())
+        }
+        val partitioned = mergedGlobal.filter { metaMap[it.id]?.isPinned == true } +
+            mergedGlobal.filter { metaMap[it.id]?.isPinned != true }
+        val newOrderIds = partitioned.map { it.id }
+        vaultSortOrderIds.value = newOrderIds
+        viewModelScope.launch(Dispatchers.IO) {
+            saveVaultSortOrderIds(newOrderIds)
+        }
+    }
+
+    private fun updateVaultItemQuickFields(
+        item: VaultItemEntity,
+        transform: (NoteEntity) -> NoteEntity,
+        onComplete: ((NoteEntity) -> Unit)? = null
+    ) {
+        val currentMeta = vaultNoteMetaMap.value[item.id]
+        val isAudio = AudioCloudPolicy.isAudioFile(item.mimeType, item.fileName) ||
+            ((currentMeta?.audioDurationSec ?: 0) > 0 && item.localFilePath.isNotBlank())
+        val baseNote = currentMeta ?: NoteEntity(
+            id = 0L,
+            title = item.title,
+            content = item.literalContent,
+            category = when {
+                isAudio -> if (isArabic.value) "تسجيل صوتي" else "Audio"
+                item.fileName.isNotEmpty() -> if (isArabic.value) "ملف محمي" else "File"
+                else -> if (isArabic.value) "عام" else "General"
+            },
+            colorPreset = when {
+                isAudio -> GlassTint.ROSE.id
+                item.fileName.isNotEmpty() -> GlassTint.CYAN.id
+                else -> GlassTint.AMETHYST.id
+            },
+            audioFilePath = if (isAudio) item.localFilePath else "",
+            audioByteSize = if (isAudio) item.byteSize else 0L,
+            createdAt = item.createdAt,
+            updatedAt = System.currentTimeMillis(),
+            syncId = item.id
+        )
+        val nextNote = transform(baseNote)
+        updateVaultNoteItem(
+            existingItem = item,
+            existingMeta = currentMeta,
+            title = nextNote.title,
+            content = nextNote.content,
+            pagesJson = nextNote.pagesJson,
+            category = nextNote.category,
+            colorPreset = nextNote.colorPreset,
+            backgroundId = nextNote.backgroundId,
+            customColorArgb = nextNote.customColorArgb,
+            isPinned = nextNote.isPinned,
+            checklist = ChecklistItem.jsonToList(nextNote.checklistJson),
+            audioDurationSec = nextNote.audioDurationSec,
+            audioFilePath = nextNote.audioFilePath,
+            audioByteSize = nextNote.audioByteSize,
+            isFavorite = nextNote.isFavorite,
+            reminderAt = nextNote.reminderAt,
+            showFeedback = false
+        )
+        onComplete?.invoke(nextNote)
+    }
+
+    fun toggleVaultItemPin(item: VaultItemEntity) {
+        updateVaultItemQuickFields(item, transform = { it.copy(isPinned = !it.isPinned) })
+    }
+
+    fun toggleVaultItemFavorite(item: VaultItemEntity) {
+        updateVaultItemQuickFields(item, transform = { it.copy(isFavorite = !it.isFavorite) })
+    }
+
+    fun toggleVaultChecklistItem(item: VaultItemEntity, itemIndex: Int) {
+        updateVaultItemQuickFields(
+            item = item,
+            transform = { note ->
+                val list = ChecklistItem.jsonToList(note.checklistJson).toMutableList()
+                if (itemIndex !in list.indices) return@updateVaultItemQuickFields note
+                list[itemIndex] = list[itemIndex].copy(isDone = !list[itemIndex].isDone)
+                note.copy(checklistJson = ChecklistItem.listToJson(list))
+            }
+        )
+    }
+
+    fun setVaultItemReminder(item: VaultItemEntity, reminderAtMillis: Long) {
+        val cleanReminder = reminderAtMillis.coerceAtLeast(0L)
+        updateVaultItemQuickFields(
+            item = item,
+            transform = { it.copy(reminderAt = cleanReminder) },
+            onComplete = {
+                showSnackbar(
+                    if (cleanReminder > 0L) {
+                        val formatted = NoteReminderScheduler.formatReminderBadgeText(cleanReminder, isArabic.value)
+                        translateText(
+                            appLanguage.value,
+                            ar = "تم ضبط التذكير: $formatted 🔔",
+                            fr = "Rappel défini : $formatted 🔔",
+                            en = "Reminder set: $formatted 🔔",
+                            tzm = "Asmekti yettusbadu: $formatted 🔔"
+                        )
+                    } else {
+                        translateText(
+                            appLanguage.value,
+                            ar = "تم إلغاء التذكير",
+                            fr = "Rappel supprimé",
+                            en = "Reminder cleared",
+                            tzm = "Asmekti yettwakkes"
+                        )
+                    }
+                )
+            }
+        )
     }
 
     fun saveFileToVault(uri: Uri) {
@@ -2210,6 +2380,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    NoteReminderScheduler.cancelVaultReminder(getApplication(), item.id)
                     markVaultIdDeleted(item.id)
                     vaultDao.deleteVaultItemById(item.id)
                     LocalDeviceStorageManager.deleteVaultItemFromDisk(getApplication(), item)
@@ -2348,6 +2519,10 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     )
                     val insertedId = repository.insertOrUpdate(restoredNote)
                     val persisted = if (insertedId > 0L) restoredNote.copy(id = insertedId) else restoredNote
+                    NoteReminderScheduler.cancelVaultReminder(app, sourceItem.id)
+                    if (persisted.reminderAt > System.currentTimeMillis()) {
+                        NoteReminderScheduler.scheduleReminder(app, persisted.id, persisted.reminderAt, persisted.syncId)
+                    }
                     markVaultIdDeleted(sourceItem.id)
                     vaultDao.deleteVaultItemById(sourceItem.id)
                     LocalDeviceStorageManager.deleteVaultItemFromDisk(app, sourceItem)

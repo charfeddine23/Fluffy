@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PushPin
@@ -81,7 +83,11 @@ internal data class ResolvedVaultVisuals(
     val categoryLabel: String,
     val displayTitle: String,
     val displayBody: String,
-    val isPinned: Boolean
+    val isPinned: Boolean,
+    val isFavorite: Boolean,
+    val reminderAt: Long,
+    val updatedAt: Long,
+    val reminderBadgeId: Long
 )
 
 @Composable
@@ -171,7 +177,11 @@ internal fun rememberVaultVisuals(
         categoryLabel = categoryLabel,
         displayTitle = displayTitle,
         displayBody = displayBody,
-        isPinned = metaNote?.isPinned == true
+        isPinned = metaNote?.isPinned == true,
+        isFavorite = metaNote?.isFavorite == true,
+        reminderAt = metaNote?.reminderAt ?: 0L,
+        updatedAt = metaNote?.updatedAt ?: item.createdAt,
+        reminderBadgeId = metaNote?.id?.takeIf { it > 0L } ?: (item.id.hashCode().toLong() and 0x7FFFFFFFL)
     )
 }
 
@@ -186,6 +196,10 @@ fun VaultNoteStyleCard(
     onMoveToNotesClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    onToggleFavorite: (() -> Unit)? = null,
+    onToggleChecklistItem: ((Int) -> Unit)? = null,
+    isDragging: Boolean = false,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val visuals = rememberVaultVisuals(item, metaNote, isDark, isArabic)
@@ -199,7 +213,12 @@ fun VaultNoteStyleCard(
         isDark = surfaceColors.effectiveDark,
         tint = visuals.glassTint,
         shape = RoundedCornerShape(22.dp),
-        borderWidth = if (visuals.isPinned) 2.2.dp else 1.4.dp,
+        borderWidth = when {
+            isDragging -> 2.8.dp
+            isSelected -> 2.6.dp
+            visuals.isPinned -> 2.2.dp
+            else -> 1.4.dp
+        },
         customFill = if (visuals.bgPreset != null) Color.Transparent else visuals.customFillColor,
         onClick = onClick,
         testTag = "vault_card_${item.id}",
@@ -387,23 +406,36 @@ fun VaultNoteStyleCard(
                     trackColor = if (surfaceColors.effectiveDark) Color(0x22FFFFFF) else Color(0x18000000)
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                visuals.checklistItems.take(3).forEach { check ->
+                visuals.checklistItems.take(3).forEachIndexed { index, check ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 2.dp),
+                            .then(
+                                if (onToggleChecklistItem != null) {
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(bounded = true)
+                                        ) { onToggleChecklistItem(index) }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .padding(vertical = 3.dp)
+                            .testTag("vault_checklist_${item.id}_$index"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = if (check.isDone) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                            contentDescription = null,
+                            contentDescription = if (check.isDone) "Done" else "Pending",
                             tint = if (check.isDone) cardAccent else metaColor,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = check.text,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             color = if (check.isDone) metaColor else bodyColor,
                             textDecoration = if (check.isDone) TextDecoration.LineThrough else TextDecoration.None,
                             maxLines = 1,
@@ -411,6 +443,25 @@ fun VaultNoteStyleCard(
                         )
                     }
                 }
+                if (visuals.checklistItems.size > 3) {
+                    Text(
+                        text = if (isArabic) "+ ${visuals.checklistItems.size - 3} مهام إضافية..." else "+ ${visuals.checklistItems.size - 3} more items...",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = cardAccent,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
+
+            if (visuals.reminderAt > 0L) {
+                Spacer(modifier = Modifier.height(8.dp))
+                NoteReminderChipBadge(
+                    reminderAt = visuals.reminderAt,
+                    isDarkSurface = surfaceColors.effectiveDark,
+                    isArabic = isArabic,
+                    noteId = visuals.reminderBadgeId
+                )
             }
 
             if (item.fileName.isNotEmpty()) {
@@ -442,7 +493,7 @@ fun VaultNoteStyleCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Footer: Date + Integrity + Move Back / Export / Delete
+            // Footer: Date + Integrity + Favorite / Edit / Move Back / Export / Delete
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -450,7 +501,7 @@ fun VaultNoteStyleCard(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                     Text(
-                        text = formatVaultDate(item.createdAt, isArabic),
+                        text = formatVaultDate(visuals.updatedAt, isArabic),
                         fontSize = 10.5.sp,
                         color = metaColor,
                         maxLines = 1,
@@ -473,6 +524,9 @@ fun VaultNoteStyleCard(
                 VaultFooterActions(
                     itemId = item.id,
                     isAudio = visuals.isAudio,
+                    isFavorite = visuals.isFavorite,
+                    metaColor = metaColor,
+                    onToggleFavorite = onToggleFavorite,
                     onEditClick = onEditClick,
                     onMoveToNotesClick = onMoveToNotesClick,
                     onExportClick = onExportClick,
@@ -494,6 +548,9 @@ fun VaultGalleryCard(
     onMoveToNotesClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    onToggleFavorite: (() -> Unit)? = null,
+    isDragging: Boolean = false,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val visuals = rememberVaultVisuals(item, metaNote, isDark, isArabic)
@@ -507,7 +564,12 @@ fun VaultGalleryCard(
         isDark = surfaceColors.effectiveDark,
         tint = visuals.glassTint,
         shape = RoundedCornerShape(24.dp),
-        borderWidth = if (visuals.isPinned) 2.2.dp else 1.4.dp,
+        borderWidth = when {
+            isDragging -> 2.8.dp
+            isSelected -> 2.6.dp
+            visuals.isPinned -> 2.2.dp
+            else -> 1.4.dp
+        },
         customFill = if (visuals.bgPreset != null) Color.Transparent else visuals.customFillColor,
         onClick = onClick,
         testTag = "vault_gallery_card_${item.id}",
@@ -616,6 +678,14 @@ fun VaultGalleryCard(
                             )
                         }
                     }
+                    if (visuals.isPinned) {
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = "Pinned",
+                            tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                     if (visuals.isAudio) {
                         Icon(
                             imageVector = Icons.Default.GraphicEq,
@@ -658,6 +728,16 @@ fun VaultGalleryCard(
                     )
                 }
 
+                if (visuals.reminderAt > 0L) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    NoteReminderChipBadge(
+                        reminderAt = visuals.reminderAt,
+                        isDarkSurface = surfaceColors.effectiveDark,
+                        isArabic = isArabic,
+                        noteId = visuals.reminderBadgeId
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
@@ -666,7 +746,7 @@ fun VaultGalleryCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = formatVaultDate(item.createdAt, isArabic),
+                        text = formatVaultDate(visuals.updatedAt, isArabic),
                         fontSize = 10.sp,
                         color = metaColor,
                         maxLines = 1,
@@ -677,6 +757,9 @@ fun VaultGalleryCard(
                     VaultFooterActions(
                         itemId = item.id,
                         isAudio = visuals.isAudio,
+                        isFavorite = visuals.isFavorite,
+                        metaColor = metaColor,
+                        onToggleFavorite = onToggleFavorite,
                         onEditClick = onEditClick,
                         onMoveToNotesClick = onMoveToNotesClick,
                         onExportClick = onExportClick,
@@ -701,6 +784,9 @@ fun VaultMagazineCard(
     onMoveToNotesClick: () -> Unit,
     onExportClick: () -> Unit,
     onDeleteClick: () -> Unit,
+    onToggleFavorite: (() -> Unit)? = null,
+    isDragging: Boolean = false,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val visuals = rememberVaultVisuals(item, metaNote, isDark, isArabic)
@@ -714,7 +800,12 @@ fun VaultMagazineCard(
         isDark = surfaceColors.effectiveDark,
         tint = visuals.glassTint,
         shape = RoundedCornerShape(24.dp),
-        borderWidth = if (visuals.isPinned) 2.2.dp else 1.4.dp,
+        borderWidth = when {
+            isDragging -> 2.8.dp
+            isSelected -> 2.6.dp
+            visuals.isPinned -> 2.2.dp
+            else -> 1.4.dp
+        },
         customFill = if (visuals.bgPreset != null) Color.Transparent else visuals.customFillColor,
         onClick = onClick,
         testTag = "vault_magazine_card_${item.id}",
@@ -832,6 +923,16 @@ fun VaultMagazineCard(
                         )
                     }
 
+                    if (visuals.reminderAt > 0L) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        NoteReminderChipBadge(
+                            reminderAt = visuals.reminderAt,
+                            isDarkSurface = surfaceColors.effectiveDark,
+                            isArabic = isArabic,
+                            noteId = visuals.reminderBadgeId
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Row(
@@ -841,7 +942,7 @@ fun VaultMagazineCard(
                     ) {
                         Text(
                             text = buildString {
-                                append(formatVaultDate(item.createdAt, isArabic))
+                                append(formatVaultDate(visuals.updatedAt, isArabic))
                                 if (visuals.totalWords > 0) {
                                     append(" • ")
                                     append(if (isArabic) "${visuals.totalWords} كلمة" else "${visuals.totalWords} words")
@@ -858,6 +959,9 @@ fun VaultMagazineCard(
                         VaultFooterActions(
                             itemId = item.id,
                             isAudio = visuals.isAudio,
+                            isFavorite = visuals.isFavorite,
+                            metaColor = metaColor,
+                            onToggleFavorite = onToggleFavorite,
                             onEditClick = onEditClick,
                             onMoveToNotesClick = onMoveToNotesClick,
                             onExportClick = onExportClick,
@@ -1000,6 +1104,16 @@ fun VaultMagazineCard(
                         )
                     }
 
+                    if (visuals.reminderAt > 0L) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NoteReminderChipBadge(
+                            reminderAt = visuals.reminderAt,
+                            isDarkSurface = surfaceColors.effectiveDark,
+                            isArabic = isArabic,
+                            noteId = visuals.reminderBadgeId
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
@@ -1008,7 +1122,7 @@ fun VaultMagazineCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = formatVaultDate(item.createdAt, isArabic),
+                            text = formatVaultDate(visuals.updatedAt, isArabic),
                             fontSize = 10.5.sp,
                             color = metaColor,
                             maxLines = 1,
@@ -1019,6 +1133,9 @@ fun VaultMagazineCard(
                         VaultFooterActions(
                             itemId = item.id,
                             isAudio = visuals.isAudio,
+                            isFavorite = visuals.isFavorite,
+                            metaColor = metaColor,
+                            onToggleFavorite = onToggleFavorite,
                             onEditClick = onEditClick,
                             onMoveToNotesClick = onMoveToNotesClick,
                             onExportClick = onExportClick,
@@ -1035,6 +1152,9 @@ fun VaultMagazineCard(
 internal fun VaultFooterActions(
     itemId: String,
     isAudio: Boolean,
+    isFavorite: Boolean = false,
+    metaColor: Color = Color(0xFF94A3B8),
+    onToggleFavorite: (() -> Unit)? = null,
     onEditClick: (() -> Unit)? = null,
     onMoveToNotesClick: () -> Unit,
     onExportClick: () -> Unit,
@@ -1044,6 +1164,15 @@ internal fun VaultFooterActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        if (onToggleFavorite != null) {
+            CompactVaultActionIcon(
+                icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = tr("مفضلة", "Favori", "Toggle Favorite", "Anurif"),
+                tint = if (isFavorite) Color(0xFFF43F5E) else metaColor.copy(alpha = 0.72f),
+                testTag = "vault_favorite_item_$itemId",
+                onClick = onToggleFavorite
+            )
+        }
         if (onEditClick != null) {
             CompactVaultActionIcon(
                 icon = Icons.Default.Edit,

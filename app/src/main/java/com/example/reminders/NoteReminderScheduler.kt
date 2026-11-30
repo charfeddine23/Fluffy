@@ -22,6 +22,7 @@ object NoteReminderScheduler {
     const val CHANNEL_ID = "fluffy_note_reminders"
     const val EXTRA_NOTE_ID = "extra_reminder_note_id"
     const val EXTRA_NOTE_SYNC_ID = "extra_reminder_note_sync_id"
+    const val EXTRA_VAULT_ITEM_ID = "extra_reminder_vault_item_id"
     const val ACTION_REMINDER_TRIGGERED = "com.aistudio.fluffy.ACTION_NOTE_REMINDER"
     const val ACTION_DISMISS_REMINDER = "com.aistudio.fluffy.ACTION_DISMISS_NOTE_REMINDER"
 
@@ -61,6 +62,14 @@ object NoteReminderScheduler {
         return ((noteId xor (noteId ushr 32)).toInt() and 0x3FFFFFFF) + 50000
     }
 
+    fun requestCodeForVaultItem(vaultItemId: String): Int {
+        return (vaultItemId.hashCode() and 0x1FFFFFFF) + 0x20000000
+    }
+
+    fun notificationIdForVaultItem(vaultItemId: String): Int {
+        return (vaultItemId.hashCode() and 0x1FFFFFFF) + 0x20010000
+    }
+
     private fun buildAlarmPendingIntent(
         context: Context,
         noteId: Long,
@@ -80,6 +89,23 @@ object NoteReminderScheduler {
         )
     }
 
+    private fun buildVaultAlarmPendingIntent(
+        context: Context,
+        vaultItemId: String,
+        flags: Int = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    ): PendingIntent? {
+        val intent = Intent(context.applicationContext, ReminderAlarmReceiver::class.java).apply {
+            action = ACTION_REMINDER_TRIGGERED
+            putExtra(EXTRA_VAULT_ITEM_ID, vaultItemId)
+        }
+        return PendingIntent.getBroadcast(
+            context.applicationContext,
+            requestCodeForVaultItem(vaultItemId),
+            intent,
+            flags
+        )
+    }
+
     @SuppressLint("MissingPermission")
     fun scheduleReminder(
         context: Context,
@@ -93,7 +119,30 @@ object NoteReminderScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = buildAlarmPendingIntent(context, noteId, syncId) ?: return
         val effectiveTrigger = maxOf(triggerAtMillis, System.currentTimeMillis() + 1000L)
+        scheduleExactOrFallback(alarmManager, effectiveTrigger, pendingIntent)
+    }
 
+    @SuppressLint("MissingPermission")
+    fun scheduleVaultReminder(
+        context: Context,
+        vaultItemId: String,
+        triggerAtMillis: Long
+    ) {
+        if (vaultItemId.isBlank() || triggerAtMillis <= 0L) return
+        ensureNotificationChannel(context)
+
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pendingIntent = buildVaultAlarmPendingIntent(context, vaultItemId) ?: return
+        val effectiveTrigger = maxOf(triggerAtMillis, System.currentTimeMillis() + 1000L)
+        scheduleExactOrFallback(alarmManager, effectiveTrigger, pendingIntent)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun scheduleExactOrFallback(
+        alarmManager: AlarmManager,
+        effectiveTrigger: Long,
+        pendingIntent: PendingIntent
+    ) {
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { alarmManager.canScheduleExactAlarms() }.getOrDefault(false)
         } else {
@@ -143,6 +192,22 @@ object NoteReminderScheduler {
         runCatching { notificationManager?.cancel(notificationIdForNote(noteId)) }
     }
 
+    fun cancelVaultReminder(context: Context, vaultItemId: String) {
+        if (vaultItemId.isBlank()) return
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        val pendingIntent = buildVaultAlarmPendingIntent(
+            context = context,
+            vaultItemId = vaultItemId,
+            flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (alarmManager != null && pendingIntent != null) {
+            runCatching { alarmManager.cancel(pendingIntent) }
+            runCatching { pendingIntent.cancel() }
+        }
+        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        runCatching { notificationManager?.cancel(notificationIdForVaultItem(vaultItemId)) }
+    }
+
     suspend fun rescheduleAllActiveReminders(context: Context) {
         val now = System.currentTimeMillis()
         val notes = runCatching {
@@ -158,6 +223,20 @@ object NoteReminderScheduler {
                     noteId = note.id,
                     triggerAtMillis = note.reminderAt,
                     syncId = note.syncId
+                )
+            }
+        }
+
+        val vaultMetaMap = runCatching {
+            com.example.data.storage.LocalDeviceStorageManager
+                .loadAllVaultNoteMetadata(context.applicationContext)
+        }.getOrDefault(emptyMap())
+        vaultMetaMap.forEach { (vaultId, meta) ->
+            if (meta.reminderAt > now) {
+                scheduleVaultReminder(
+                    context = context,
+                    vaultItemId = vaultId,
+                    triggerAtMillis = meta.reminderAt
                 )
             }
         }
