@@ -618,8 +618,10 @@ fun PdfReaderScreen(
                             translationY = panOffset.y
                         }
                 ) {
-                    val contentTopPad = if (isFocusMode) 14.dp else 90.dp
-                    val contentBottomPad = if (isFocusMode) 14.dp else 138.dp
+                    // Keep content padding invariant across Normal <-> Focus transitions
+                    // so pages remain in their exact screen position without jumping.
+                    val contentTopPad = 90.dp
+                    val contentBottomPad = 138.dp
 
                     if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
                         LazyColumn(
@@ -1870,7 +1872,8 @@ private fun PdfRenderedPageCard(
             )
             .shadow(if (isFocusMode) 2.dp else 10.dp, RoundedCornerShape(cardRadius))
             .clip(RoundedCornerShape(cardRadius))
-            .background(Color.White.copy(alpha = 0.06f)),
+            .background(Color.White.copy(alpha = 0.06f))
+            .testTag("pdf_reader_page_$pageIndex"),
         contentAlignment = Alignment.Center
     ) {
         if (img != null) {

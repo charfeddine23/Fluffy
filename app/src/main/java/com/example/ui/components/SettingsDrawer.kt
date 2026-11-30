@@ -145,7 +145,6 @@ import com.example.data.model.NotesViewMode
 import com.example.data.repository.CloudSyncStatus
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.LiquidGlassDemoScreen
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.AppFontCatalog
@@ -169,7 +168,6 @@ private enum class SettingsPage {
     APPEARANCE,
     FAB_MENU_DESIGN,
     FONT_SELECTION,
-    LIQUID_GLASS_DEMO,
     SECURITY
 }
 
@@ -246,7 +244,6 @@ fun SettingsDrawer(
                 "APPEARANCE" -> SettingsPage.APPEARANCE
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
-                "LIQUID_GLASS_DEMO" -> SettingsPage.LIQUID_GLASS_DEMO
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
                 else -> SettingsPage.ROOT
@@ -264,7 +261,6 @@ fun SettingsDrawer(
                 "APPEARANCE" -> SettingsPage.APPEARANCE
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
-                "LIQUID_GLASS_DEMO" -> SettingsPage.LIQUID_GLASS_DEMO
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
                 else -> SettingsPage.ROOT
@@ -281,7 +277,7 @@ fun SettingsDrawer(
     if (isOpen) {
         BackHandler {
             when (currentPage) {
-                SettingsPage.FAB_MENU_DESIGN, SettingsPage.FONT_SELECTION, SettingsPage.LIQUID_GLASS_DEMO -> currentPage = SettingsPage.APPEARANCE
+                SettingsPage.FAB_MENU_DESIGN, SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
                 SettingsPage.ROOT -> onClose()
                 else -> currentPage = SettingsPage.ROOT
             }
@@ -574,12 +570,6 @@ fun SettingsDrawer(
                                             "App & Editor Fonts",
                                             "Tisefsa n usnas"
                                         )
-                                        SettingsPage.LIQUID_GLASS_DEMO -> tr(
-                                            "معاينة Liquid Glass",
-                                            "Aperçu Liquid Glass",
-                                            "Liquid Glass Buttons",
-                                            "Liquid Glass Buttons"
-                                        )
                                         SettingsPage.SECURITY -> "Security"
                                     },
                                     style = MaterialTheme.typography.titleLarge.copy(
@@ -593,8 +583,7 @@ fun SettingsDrawer(
                                 if (currentPage != SettingsPage.ROOT) {
                                     Text(
                                         text = if (currentPage == SettingsPage.FAB_MENU_DESIGN ||
-                                            currentPage == SettingsPage.FONT_SELECTION ||
-                                            currentPage == SettingsPage.LIQUID_GLASS_DEMO
+                                            currentPage == SettingsPage.FONT_SELECTION
                                         ) {
                                             tr("المظهر", "Apparence", "Appearance", "Timeẓri")
                                         } else {
@@ -2083,16 +2072,6 @@ fun SettingsDrawer(
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = textColor
                                                         )
-                                                        Text(
-                                                            text = tr(
-                                                                "تفعيل أزرار الزجاج السائل بتمويه الخلفية واللمعان في كل التطبيق",
-                                                                "Activer les boutons Liquid Glass iOS dans toute l'app",
-                                                                "Enable blurred iOS Liquid Glass buttons across the entire app",
-                                                                "Rmed tiqeffalin n Liquid Glass deg usnas merra"
-                                                            ),
-                                                            fontSize = 11.5.sp,
-                                                            color = subTextColor
-                                                        )
                                                     }
                                                 }
 
@@ -2172,34 +2151,6 @@ fun SettingsDrawer(
                                                 testTag = "settings_font_style_button",
                                                 onClick = {
                                                     currentPage = SettingsPage.FONT_SELECTION
-                                                }
-                                            )
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            CalmNavigationRow(
-                                                icon = Icons.Rounded.AutoAwesome,
-                                                iconTint = tertiaryAccent,
-                                                title = tr(
-                                                    "معاينة أزرار Liquid Glass",
-                                                    "Aperçu Liquid Glass",
-                                                    "Preview Liquid Glass Buttons",
-                                                    "Asken n Liquid Glass"
-                                                ),
-                                                subtitle = if (isLiquidGlassButtonsEnabled) {
-                                                    tr("مفعّل في كل التطبيق", "Actif partout", "Active app-wide", "Yermed deg usnas")
-                                                } else {
-                                                    tr("تجربة التأثير الزجاجي السائل", "Tester les boutons en verre", "Interactive Dark & Light preview", "Armad n tqeffalin")
-                                                },
-                                                badgeCount = 0,
-                                                textColor = textColor,
-                                                subTextColor = subTextColor,
-                                                testTag = "settings_liquid_glass_demo_button",
-                                                onClick = {
-                                                    currentPage = SettingsPage.LIQUID_GLASS_DEMO
                                                 }
                                             )
                                         }
@@ -2592,17 +2543,6 @@ fun SettingsDrawer(
                                         subTextColor = subTextColor,
                                         checkTint = if (effectiveDark) activePreset.background else Color.White,
                                         onSelectFont = onSelectFont
-                                    )
-                                }
-
-                                SettingsPage.LIQUID_GLASS_DEMO -> {
-                                    LiquidGlassDemoScreen(
-                                        isArabic = isArabic,
-                                        isGloballyEnabled = isLiquidGlassButtonsEnabled,
-                                        onToggleGlobal = onToggleLiquidGlassButtons,
-                                        onBack = { currentPage = SettingsPage.APPEARANCE },
-                                        scrollable = false,
-                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
 

@@ -283,6 +283,102 @@ class PdfReaderAndToolsTest {
     }
 
     @Test
+    fun focusModePreservesExactPagePositionInVerticalAndHorizontalModes() {
+        val sampleFile = createSamplePdfFile("focus_anchor.pdf", pageCount = 4)
+        val entry = DevicePdfEntry(
+            key = "local:${sampleFile.absolutePath}",
+            uriString = Uri.fromFile(sampleFile).toString(),
+            title = "Focus Anchor",
+            fileName = sampleFile.name,
+            folderLabel = "Device",
+            sizeBytes = sampleFile.length(),
+            lastModifiedMs = sampleFile.lastModified(),
+            pageCount = 4,
+            sourceKind = PdfSourceKind.LOCAL_FILE
+        )
+        val progressStore = PdfReadingProgressStore(app)
+        // Start on Page 2 (0-based index 1)
+        progressStore.savePageProgress(entry, pageIndex = 1, totalPages = 4)
+
+        composeRule.setContent {
+            FluffyTheme {
+                PdfReaderScreen(
+                    pdfEntry = entry,
+                    scannerViewModel = viewModel,
+                    progressStore = progressStore,
+                    isArabic = false,
+                    onBackToLibrary = {}
+                )
+            }
+        }
+
+        // 1. Vertical Continuous mode: verify Page 2 bounds remain identical in Focus Mode
+        composeRule.waitUntil(8_000L) {
+            composeRule.onAllNodesWithTag("pdf_reader_page_1").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("pdf_reader_focus_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        val verticalBefore = composeRule.onNodeWithTag("pdf_reader_page_1")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        composeRule.onNodeWithTag("pdf_reader_focus_btn").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_reader_top_bar").fetchSemanticsNodes().isEmpty()
+        }
+
+        val verticalInFocus = composeRule.onNodeWithTag("pdf_reader_page_1")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertEquals(verticalBefore.top, verticalInFocus.top, 1f)
+        assertEquals(verticalBefore.bottom, verticalInFocus.bottom, 1f)
+        assertEquals(verticalBefore.left, verticalInFocus.left, 1f)
+        assertEquals(verticalBefore.right, verticalInFocus.right, 1f)
+
+        // Tap back to Normal mode and verify position and page counter remain unchanged
+        composeRule.onNodeWithTag("pdf_reader_root").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_reader_top_bar").fetchSemanticsNodes().isNotEmpty()
+        }
+        val verticalAfter = composeRule.onNodeWithTag("pdf_reader_page_1")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertEquals(verticalBefore.top, verticalAfter.top, 1f)
+        assertEquals(verticalBefore.bottom, verticalAfter.bottom, 1f)
+        composeRule.onNodeWithText("2 / 4").assertIsDisplayed()
+
+        // 2. Switch to Horizontal Pager mode and verify Focus Mode preserves exact bounds
+        composeRule.onNodeWithTag("pdf_reader_scroll_toggle_btn").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_reader_horizontal_pager").fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithTag("pdf_reader_page_1").fetchSemanticsNodes().isNotEmpty()
+        }
+        val horizontalBefore = composeRule.onNodeWithTag("pdf_reader_page_1")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+
+        composeRule.onNodeWithTag("pdf_reader_focus_btn").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_reader_top_bar").fetchSemanticsNodes().isEmpty()
+        }
+
+        val horizontalInFocus = composeRule.onNodeWithTag("pdf_reader_page_1")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertEquals(horizontalBefore.top, horizontalInFocus.top, 1f)
+        assertEquals(horizontalBefore.bottom, horizontalInFocus.bottom, 1f)
+        composeRule.onNodeWithTag("pdf_reader_root").performClick()
+        composeRule.waitUntil(5_000L) {
+            composeRule.onAllNodesWithTag("pdf_reader_top_bar").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("2 / 4").assertIsDisplayed()
+    }
+
+    @Test
     fun pdfReaderButtonsDoNotOverlapAndFadeToLiquidGlassSettingsToggleCleanly() {
         val sampleFile = createSamplePdfFile("liquid_glass_layout.pdf", pageCount = 3)
         val entry = DevicePdfEntry(

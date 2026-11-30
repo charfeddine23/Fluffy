@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.LocalAppThemePreset
 
 /**
@@ -89,9 +91,171 @@ import com.example.ui.theme.LocalAppThemePreset
  */
 val LocalLiquidGlassButtonsEnabled = staticCompositionLocalOf { false }
 
+private data class LiquidGlassResolvedStyle(
+    val contentColor: Color,
+    val iconTint: Color,
+    val resolvedAccent: Color?,
+    val secondaryAccent: Color?,
+    val smokedSurfaceTop: Color,
+    val smokedSurfaceBot: Color,
+    val topWhiteAlpha: Float,
+    val botWhiteAlpha: Float,
+    val domeAlpha: Float,
+    val borderBrush: Brush,
+    val ambientShadow: Color
+)
+
+private fun resolveLiquidGlassStyle(
+    preset: AppThemePreset,
+    isDark: Boolean,
+    coloredBorders: Boolean,
+    accentTint: Color?,
+    isOutlined: Boolean,
+    glowProgress: Float
+): LiquidGlassResolvedStyle {
+    val baseInk = if (isDark == preset.isDark) {
+        preset.onSurface
+    } else if (isDark) {
+        Color(0xFFF8FAFC)
+    } else {
+        Color(0xFF0F172A)
+    }
+
+    val contentColor = if (isDark) {
+        if (baseInk.luminance() < 0.58f) lerp(baseInk, Color.White, 0.72f) else baseInk
+    } else {
+        if (baseInk.luminance() > 0.28f) lerp(baseInk, Color(0xFF0F172A), 0.72f) else baseInk
+    }.let { ink ->
+        if (isOutlined && isDark) ink.copy(alpha = 0.94f) else ink
+    }
+
+    val resolvedAccent = accentTint ?: if (coloredBorders && !isOutlined) {
+        preset.primary
+    } else if (coloredBorders && isOutlined) {
+        preset.secondary
+    } else {
+        null
+    }
+
+    val secondaryAccent = if (coloredBorders) {
+        if (accentTint != null && accentTint != preset.primary) preset.primary else preset.secondary
+    } else {
+        null
+    }
+
+    val iconTint = when {
+        resolvedAccent == null -> contentColor
+        isDark -> if (resolvedAccent.luminance() < 0.30f) {
+            lerp(resolvedAccent, Color.White, 0.48f)
+        } else {
+            resolvedAccent
+        }
+        else -> if (resolvedAccent.luminance() > 0.48f) {
+            lerp(resolvedAccent, contentColor, 0.46f)
+        } else {
+            resolvedAccent
+        }
+    }
+
+    val smokedSurfaceTop: Color
+    val smokedSurfaceBot: Color
+    val topWhiteAlpha: Float
+    val botWhiteAlpha: Float
+    val domeAlpha: Float
+
+    if (isDark) {
+        val baseSurface = if (preset.isDark) preset.surface else Color(0xFF182032)
+        val deepSurface = if (preset.isDark) lerp(preset.surface, preset.background, 0.55f) else Color(0xFF0E1422)
+        val tintWeight = if (isOutlined) 0.08f else 0.18f
+        val tintedTop = if (resolvedAccent != null) lerp(baseSurface, resolvedAccent, tintWeight) else baseSurface
+        val tintedBot = if (resolvedAccent != null) lerp(deepSurface, resolvedAccent, tintWeight * 0.55f) else deepSurface
+        val surfaceAlpha = if (isOutlined) 0.30f else 0.46f
+        smokedSurfaceTop = tintedTop.copy(alpha = surfaceAlpha)
+        smokedSurfaceBot = tintedBot.copy(alpha = (surfaceAlpha + 0.10f).coerceAtMost(0.75f))
+        topWhiteAlpha = (if (isOutlined) 0.14f else 0.20f) + 0.08f * glowProgress
+        botWhiteAlpha = (if (isOutlined) 0.04f else 0.06f) + 0.05f * glowProgress
+        domeAlpha = (if (isOutlined) 0.14f else 0.22f) + 0.10f * glowProgress
+    } else {
+        val baseLightTop = if (!preset.isDark) lerp(Color.White, preset.surface, 0.34f) else Color(0xFFF8FAFC)
+        val baseLightBot = if (!preset.isDark) lerp(Color.White, preset.surfaceVariant, 0.46f) else Color(0xFFE2E8F0)
+        val tintWeight = if (isOutlined) 0.06f else 0.14f
+        val tintedTop = if (resolvedAccent != null) lerp(baseLightTop, resolvedAccent, tintWeight) else baseLightTop
+        val tintedBot = if (resolvedAccent != null) lerp(baseLightBot, resolvedAccent, tintWeight * 0.75f) else baseLightBot
+        val surfaceAlpha = if (isOutlined) 0.48f else 0.66f
+        smokedSurfaceTop = tintedTop.copy(alpha = surfaceAlpha)
+        smokedSurfaceBot = tintedBot.copy(alpha = (surfaceAlpha + 0.10f).coerceAtMost(0.88f))
+        topWhiteAlpha = (if (isOutlined) 0.50f else 0.68f) + 0.14f * glowProgress
+        botWhiteAlpha = (if (isOutlined) 0.24f else 0.36f) + 0.10f * glowProgress
+        domeAlpha = (if (isOutlined) 0.32f else 0.46f) + 0.12f * glowProgress
+    }
+
+    val safeMidEdgeColor = if (resolvedAccent != null) {
+        if (!isDark && resolvedAccent.luminance() > 0.62f) {
+            lerp(resolvedAccent, contentColor, 0.34f)
+        } else {
+            resolvedAccent
+        }
+    } else {
+        if (isDark) Color.White else contentColor
+    }
+
+    val midEdgeAlpha = when {
+        resolvedAccent != null && isDark -> (if (isOutlined) 0.32f else 0.46f) + 0.22f * glowProgress
+        resolvedAccent != null -> (if (isOutlined) 0.34f else 0.50f) + 0.18f * glowProgress
+        isDark -> 0.28f + 0.14f * glowProgress
+        else -> 0.22f + 0.10f * glowProgress
+    }.coerceAtMost(1f)
+
+    val borderBrush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.00f to Color.White.copy(
+                alpha = if (isDark) (0.84f + 0.14f * glowProgress).coerceAtMost(1f) else 0.98f
+            ),
+            0.35f to safeMidEdgeColor.copy(alpha = midEdgeAlpha),
+            0.72f to if (isDark) {
+                Color.White.copy(alpha = 0.14f)
+            } else {
+                contentColor.copy(alpha = 0.12f)
+            },
+            1.00f to if (isDark) {
+                Color.White.copy(alpha = (0.34f + 0.16f * glowProgress).coerceAtMost(0.85f))
+            } else {
+                contentColor.copy(alpha = (0.20f + 0.10f * glowProgress).coerceAtMost(0.45f))
+            }
+        )
+    )
+
+    val ambientShadow = if (isDark) {
+        if (resolvedAccent != null) {
+            resolvedAccent.copy(alpha = (if (isOutlined) 0.24f else 0.42f) + 0.22f * glowProgress)
+        } else {
+            Color.White.copy(alpha = 0.14f + 0.08f * glowProgress)
+        }
+    } else {
+        lerp(contentColor, resolvedAccent ?: contentColor, 0.24f).copy(
+            alpha = (if (isOutlined) 0.14f else 0.22f) + 0.06f * glowProgress
+        )
+    }
+
+    return LiquidGlassResolvedStyle(
+        contentColor = contentColor,
+        iconTint = iconTint,
+        resolvedAccent = resolvedAccent,
+        secondaryAccent = secondaryAccent,
+        smokedSurfaceTop = smokedSurfaceTop,
+        smokedSurfaceBot = smokedSurfaceBot,
+        topWhiteAlpha = topWhiteAlpha,
+        botWhiteAlpha = botWhiteAlpha,
+        domeAlpha = domeAlpha,
+        borderBrush = borderBrush,
+        ambientShadow = ambientShadow
+    )
+}
+
 /**
  * Applies iOS-style Liquid Glass button styling cleanly to any custom Box/pill/orb container
- * while keeping text/icons above the frosted layer sharp and unblurred.
+ * while keeping text/icons above the frosted layer sharp and unblurred, and harmonizing with
+ * the active [LocalAppThemePreset] and [LocalColoredContainerBorders].
  */
 @Composable
 fun Modifier.liquidGlassButtonSurface(
@@ -99,7 +263,8 @@ fun Modifier.liquidGlassButtonSurface(
     isDark: Boolean = LocalAppThemePreset.current.isDark,
     isPressed: Boolean = false,
     accentTint: Color? = null,
-    elevation: Dp = 14.dp
+    elevation: Dp = 14.dp,
+    isOutlined: Boolean = false
 ): Modifier {
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
@@ -108,81 +273,77 @@ fun Modifier.liquidGlassButtonSurface(
         animationSpec = tween(150),
         label = "liquid_glass_btn_glow"
     )
-
-    val resolvedTint = accentTint ?: if (coloredBorders) preset.primary else null
-    val topWhiteAlpha = if (isDark) (0.20f + 0.08f * glowAlpha) else (0.74f + 0.14f * glowAlpha)
-    val botWhiteAlpha = if (isDark) (0.06f + 0.04f * glowAlpha) else (0.40f + 0.08f * glowAlpha)
-
-    val borderBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = if (isDark) 0.84f + 0.14f * glowAlpha else 0.96f),
-            0.35f to (resolvedTint ?: Color.White).copy(alpha = if (isDark) 0.42f + 0.20f * glowAlpha else 0.56f),
-            0.70f to Color.White.copy(alpha = if (isDark) 0.16f else 0.28f),
-            1.00f to Color.White.copy(alpha = if (isDark) 0.34f + 0.14f * glowAlpha else 0.62f)
-        )
+    val style = resolveLiquidGlassStyle(
+        preset = preset,
+        isDark = isDark,
+        coloredBorders = coloredBorders,
+        accentTint = accentTint,
+        isOutlined = isOutlined,
+        glowProgress = glowAlpha
     )
-
-    val ambientShadow = if (resolvedTint != null && isDark) {
-        resolvedTint.copy(alpha = 0.42f + 0.24f * glowAlpha)
-    } else {
-        Color.Black.copy(alpha = if (isDark) 0.48f else 0.20f)
-    }
 
     return this
         .shadow(
             elevation = if (isPressed) (elevation * 0.65f) else elevation,
             shape = shape,
             clip = false,
-            ambientColor = ambientShadow,
-            spotColor = ambientShadow
+            ambientColor = style.ambientShadow,
+            spotColor = style.ambientShadow
         )
         .clip(shape)
         .drawBehind {
             val w = size.width.coerceAtLeast(1f)
             val h = size.height.coerceAtLeast(1f)
 
-            // 1. Subtle refractive tint backing behind the translucent glass
-            if (resolvedTint != null) {
+            // 1. Theme-harmonized smoked / frosted glass backing
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(style.smokedSurfaceTop, style.smokedSurfaceBot)
+                )
+            )
+
+            // 2. Subtle refractive accent radiance inside the glass
+            style.resolvedAccent?.let { tint ->
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            resolvedTint.copy(alpha = (if (isDark) 0.30f else 0.20f) + 0.12f * glowAlpha),
-                            resolvedTint.copy(alpha = if (isDark) 0.09f else 0.06f),
+                            tint.copy(alpha = (if (isDark) 0.28f else 0.18f) + 0.12f * glowAlpha),
+                            tint.copy(alpha = if (isDark) 0.08f else 0.05f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.5f, h * 0.45f),
+                        center = Offset(w * 0.45f, h * 0.42f),
                         radius = maxOf(w, h) * 0.85f
                     )
                 )
             }
 
-            // 2. Translucent vertical gradient fill (0.20 -> 0.06 in Dark Mode)
+            // 3. Translucent vertical specular gradient fill (0.20 -> 0.06 in Dark Mode)
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = topWhiteAlpha),
-                        Color.White.copy(alpha = (topWhiteAlpha + botWhiteAlpha) * 0.5f),
-                        Color.White.copy(alpha = botWhiteAlpha)
+                        Color.White.copy(alpha = style.topWhiteAlpha),
+                        Color.White.copy(alpha = (style.topWhiteAlpha + style.botWhiteAlpha) * 0.5f),
+                        Color.White.copy(alpha = style.botWhiteAlpha)
                     )
                 )
             )
 
-            // 3. Top-left curved dome reflection
+            // 4. Top-left curved dome catchlight reflection
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (if (isDark) 0.22f else 0.46f) + 0.10f * glowAlpha),
+                        Color.White.copy(alpha = style.domeAlpha),
                         Color.Transparent
                     ),
                     center = Offset(w * 0.22f, h * 0.14f),
-                    radius = maxOf(w, h) * 0.60f
+                    radius = maxOf(w, h) * 0.62f
                 )
             )
         }
         .border(
             border = BorderStroke(
                 width = (1.25f + 0.45f * glowAlpha).dp,
-                brush = borderBrush
+                brush = style.borderBrush
             ),
             shape = shape
         )
@@ -192,7 +353,8 @@ fun Modifier.liquidGlassButtonSurface(
  * Complete, production-ready iOS-style Liquid Glass Button in Jetpack Compose.
  * Features hardware background blur (RenderEffect via Modifier.blur on Android 12+ with frosted fallback)
  * behind unblurred text & icons, vertical translucent glass gradient (20% -> 6% white in Dark Mode),
- * specular top-left light-reflection border, soft ambient glow, and spring press physics.
+ * specular top-left light-reflection border, soft ambient glow, spring press physics,
+ * and full harmony with all Fluffy themes & modes.
  */
 @Composable
 fun LiquidGlassButton(
@@ -209,6 +371,7 @@ fun LiquidGlassButton(
     testTag: String? = null
 ) {
     val preset = LocalAppThemePreset.current
+    val coloredBorders = LocalColoredContainerBorders.current
     val isDark = isDarkOverride ?: preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -228,10 +391,14 @@ fun LiquidGlassButton(
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val resolvedAccent = accentTint ?: preset.primary
-    val contentColor = if (isDark) Color.White else Color(0xFF0F172A)
-    val topAlpha = if (isDark) (0.20f + 0.08f * glowProgress) else (0.72f + 0.14f * glowProgress)
-    val botAlpha = if (isDark) (0.06f + 0.05f * glowProgress) else (0.38f + 0.10f * glowProgress)
+    val style = resolveLiquidGlassStyle(
+        preset = preset,
+        isDark = isDark,
+        coloredBorders = coloredBorders,
+        accentTint = accentTint,
+        isOutlined = false,
+        glowProgress = glowProgress
+    )
 
     val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Modifier.blur(20.dp, BlurredEdgeTreatment(shape))
@@ -241,21 +408,8 @@ fun LiquidGlassButton(
 
     val specularBorder = BorderStroke(
         width = (1.25f + 0.5f * glowProgress).dp,
-        brush = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.00f to Color.White.copy(alpha = if (isDark) 0.86f + 0.14f * glowProgress else 0.98f),
-                0.34f to resolvedAccent.copy(alpha = if (isDark) 0.45f + 0.25f * glowProgress else 0.52f),
-                0.72f to Color.White.copy(alpha = if (isDark) 0.14f else 0.28f),
-                1.00f to Color.White.copy(alpha = if (isDark) 0.34f + 0.18f * glowProgress else 0.64f)
-            )
-        )
+        brush = style.borderBrush
     )
-
-    val ambientColor = if (isDark) {
-        resolvedAccent.copy(alpha = 0.48f + 0.26f * glowProgress)
-    } else {
-        Color(0xFF0F172A).copy(alpha = 0.18f)
-    }
 
     Box(
         modifier = modifier
@@ -270,14 +424,14 @@ fun LiquidGlassButton(
                 elevation = if (isPressed) 8.dp else 14.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = ambientColor,
-                spotColor = ambientColor
+                ambientColor = style.ambientShadow,
+                spotColor = style.ambientShadow
             )
             .clip(shape)
             .border(border = specularBorder, shape = shape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = Color.White),
+                indication = ripple(bounded = true, color = style.contentColor),
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick
@@ -292,30 +446,39 @@ fun LiquidGlassButton(
                 .drawBehind {
                     val w = size.width.coerceAtLeast(1f)
                     val h = size.height.coerceAtLeast(1f)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                resolvedAccent.copy(alpha = if (isDark) 0.36f else 0.22f),
-                                Color.Transparent
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(style.smokedSurfaceTop, style.smokedSurfaceBot)
+                        )
+                    )
+                    style.resolvedAccent?.let { primaryTint ->
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    primaryTint.copy(alpha = if (isDark) 0.34f else 0.20f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(w * 0.28f, h * 0.35f),
+                                radius = w * 0.65f
                             ),
                             center = Offset(w * 0.28f, h * 0.35f),
                             radius = w * 0.65f
-                        ),
-                        center = Offset(w * 0.28f, h * 0.35f),
-                        radius = w * 0.65f
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                preset.secondary.copy(alpha = if (isDark) 0.26f else 0.16f),
-                                Color.Transparent
+                        )
+                    }
+                    style.secondaryAccent?.let { secTint ->
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    secTint.copy(alpha = if (isDark) 0.24f else 0.14f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(w * 0.78f, h * 0.72f),
+                                radius = w * 0.55f
                             ),
                             center = Offset(w * 0.78f, h * 0.72f),
                             radius = w * 0.55f
-                        ),
-                        center = Offset(w * 0.78f, h * 0.72f),
-                        radius = w * 0.55f
-                    )
+                        )
+                    }
                 }
         )
 
@@ -326,16 +489,16 @@ fun LiquidGlassButton(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = topAlpha),
-                            Color.White.copy(alpha = (topAlpha + botAlpha) * 0.5f),
-                            Color.White.copy(alpha = botAlpha)
+                            Color.White.copy(alpha = style.topWhiteAlpha),
+                            Color.White.copy(alpha = (style.topWhiteAlpha + style.botWhiteAlpha) * 0.5f),
+                            Color.White.copy(alpha = style.botWhiteAlpha)
                         )
                     )
                 )
         )
 
-        // 3. Unblurred, high-contrast foreground text & optional leading/trailing icon slots
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        // 3. Unblurred, theme-harmonized high-contrast foreground text & icons
+        CompositionLocalProvider(LocalContentColor provides style.contentColor) {
             Row(
                 modifier = Modifier.padding(contentPadding),
                 horizontalArrangement = Arrangement.Center,
@@ -347,7 +510,7 @@ fun LiquidGlassButton(
                 }
                 Text(
                     text = text,
-                    color = contentColor,
+                    color = style.contentColor,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -378,6 +541,7 @@ fun LiquidGlassPillButton(
     testTag: String? = null
 ) {
     val preset = LocalAppThemePreset.current
+    val coloredBorders = LocalColoredContainerBorders.current
     val isDark = isDarkOverride ?: preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -386,7 +550,14 @@ fun LiquidGlassPillButton(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "liquid_glass_pill_scale"
     )
-    val contentColor = if (isDark) Color.White else Color(0xFF0F172A)
+    val style = resolveLiquidGlassStyle(
+        preset = preset,
+        isDark = isDark,
+        coloredBorders = coloredBorders,
+        accentTint = accentTint,
+        isOutlined = false,
+        glowProgress = if (isPressed) 1f else 0f
+    )
 
     Row(
         modifier = modifier
@@ -401,12 +572,12 @@ fun LiquidGlassPillButton(
                 shape = CircleShape,
                 isDark = isDark,
                 isPressed = isPressed,
-                accentTint = accentTint ?: preset.primary,
+                accentTint = accentTint,
                 elevation = 12.dp
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = Color.White),
+                indication = ripple(bounded = true, color = style.contentColor),
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick
@@ -421,14 +592,14 @@ fun LiquidGlassPillButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = accentTint?.takeIf { !isDark || it.luminance() > 0.32f } ?: contentColor,
+            tint = if (accentTint != null) style.iconTint else style.contentColor,
             modifier = Modifier.size(20.dp)
         )
         if (!label.isNullOrBlank()) {
             Spacer(modifier = Modifier.width(7.dp))
             Text(
                 text = label,
-                color = contentColor,
+                color = style.contentColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -440,7 +611,7 @@ fun LiquidGlassPillButton(
 
 /**
  * App-wide adaptive primary Button:
- * renders as [LiquidGlassButton] when Liquid Glass Buttons are enabled in Appearance Settings,
+ * renders as layered blurred Liquid Glass button harmonized with active theme & mode when enabled,
  * or standard Material 3 [Button] otherwise.
  */
 @Composable
@@ -467,61 +638,20 @@ fun FluffyButton(
         return
     }
 
-    val preset = LocalAppThemePreset.current
-    val isDark = preset.isDark
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
-        label = "fluffy_liquid_btn_scale"
+    FluffyLiquidGlassContainerButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        contentPadding = contentPadding,
+        accentTint = accentTint,
+        isOutlined = false,
+        content = content
     )
-    val tint = accentTint ?: preset.primary
-    val contentColor = if (isDark) Color.White else Color(0xFF0F172A)
-    val glassShape = RoundedCornerShape(24.dp)
-
-    Row(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .alpha(if (enabled) 1f else 0.48f)
-            .liquidGlassButtonSurface(
-                shape = glassShape,
-                isDark = isDark,
-                isPressed = isPressed,
-                accentTint = tint,
-                elevation = 14.dp
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = Color.White),
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .padding(contentPadding),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            ProvideTextStyle(
-                value = MaterialTheme.typography.labelLarge.copy(
-                    color = contentColor,
-                    fontWeight = FontWeight.SemiBold
-                )
-            ) {
-                content()
-            }
-        }
-    }
 }
 
 /**
  * App-wide adaptive secondary OutlinedButton:
- * renders as subtle translucent Liquid Glass capsule when Liquid Glass Buttons are enabled,
+ * renders as subtle translucent Liquid Glass capsule harmonized with active theme & mode when enabled,
  * or standard Material 3 [OutlinedButton] otherwise.
  */
 @Composable
@@ -533,6 +663,7 @@ fun FluffyOutlinedButton(
     border: BorderStroke? = ButtonDefaults.outlinedButtonBorder(enabled),
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    accentTint: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     if (!LocalLiquidGlassButtonsEnabled.current) {
@@ -549,19 +680,59 @@ fun FluffyOutlinedButton(
         return
     }
 
+    FluffyLiquidGlassContainerButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        contentPadding = contentPadding,
+        accentTint = accentTint,
+        isOutlined = true,
+        content = content
+    )
+}
+
+@Composable
+private fun FluffyLiquidGlassContainerButton(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    contentPadding: PaddingValues,
+    accentTint: Color?,
+    isOutlined: Boolean,
+    content: @Composable RowScope.() -> Unit
+) {
     val preset = LocalAppThemePreset.current
+    val coloredBorders = LocalColoredContainerBorders.current
     val isDark = preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.96f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
-        label = "fluffy_liquid_outlined_scale"
+        label = "fluffy_liquid_btn_scale"
     )
-    val contentColor = if (isDark) Color.White.copy(alpha = 0.92f) else Color(0xFF1E293B)
+    val glowProgress by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 1f else 0f,
+        animationSpec = tween(150),
+        label = "fluffy_liquid_btn_glow"
+    )
+    val style = resolveLiquidGlassStyle(
+        preset = preset,
+        isDark = isDark,
+        coloredBorders = coloredBorders,
+        accentTint = accentTint,
+        isOutlined = isOutlined,
+        glowProgress = glowProgress
+    )
     val glassShape = RoundedCornerShape(24.dp)
+    val baseElevation = if (isOutlined) 7.dp else 13.dp
+    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur(if (isOutlined) 16.dp else 20.dp, BlurredEdgeTreatment(glassShape))
+    } else {
+        Modifier
+    }
 
-    Row(
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .graphicsLayer {
@@ -569,32 +740,103 @@ fun FluffyOutlinedButton(
                 scaleY = scale
             }
             .alpha(if (enabled) 1f else 0.48f)
-            .liquidGlassButtonSurface(
+            .shadow(
+                elevation = if (isPressed) (baseElevation * 0.6f) else baseElevation,
                 shape = glassShape,
-                isDark = isDark,
-                isPressed = isPressed,
-                accentTint = null,
-                elevation = 8.dp
+                clip = false,
+                ambientColor = style.ambientShadow,
+                spotColor = style.ambientShadow
+            )
+            .clip(glassShape)
+            .border(
+                border = BorderStroke((if (isOutlined) 1.05f else 1.25f + 0.45f * glowProgress).dp, style.borderBrush),
+                shape = glassShape
             )
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = Color.White),
+                indication = ripple(bounded = true, color = style.contentColor),
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick
-            )
-            .padding(contentPadding),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            ProvideTextStyle(
-                value = MaterialTheme.typography.labelLarge.copy(
-                    color = contentColor,
-                    fontWeight = FontWeight.SemiBold
+        // 1. Real blurred refractive layer beneath crisp text & icons
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .then(blurModifier)
+                .drawBehind {
+                    val w = size.width.coerceAtLeast(1f)
+                    val h = size.height.coerceAtLeast(1f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(style.smokedSurfaceTop, style.smokedSurfaceBot)
+                        )
+                    )
+                    if (!isOutlined) {
+                        style.resolvedAccent?.let { primaryTint ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        primaryTint.copy(alpha = if (isDark) 0.30f else 0.18f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(w * 0.28f, h * 0.35f),
+                                    radius = w * 0.65f
+                                ),
+                                center = Offset(w * 0.28f, h * 0.35f),
+                                radius = w * 0.65f
+                            )
+                        }
+                        style.secondaryAccent?.let { secTint ->
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        secTint.copy(alpha = if (isDark) 0.22f else 0.12f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(w * 0.78f, h * 0.72f),
+                                    radius = w * 0.55f
+                                ),
+                                center = Offset(w * 0.78f, h * 0.72f),
+                                radius = w * 0.55f
+                            )
+                        }
+                    }
+                }
+        )
+
+        // 2. Translucent vertical glass fill + specular top catchlight
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = style.topWhiteAlpha),
+                            Color.White.copy(alpha = (style.topWhiteAlpha + style.botWhiteAlpha) * 0.5f),
+                            Color.White.copy(alpha = style.botWhiteAlpha)
+                        )
+                    )
                 )
-            ) {
-                content()
+        )
+
+        // 3. Sharp, theme-harmonized foreground content
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CompositionLocalProvider(LocalContentColor provides style.contentColor) {
+                ProvideTextStyle(
+                    value = MaterialTheme.typography.labelLarge.copy(
+                        color = style.contentColor,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -619,12 +861,18 @@ fun LiquidGlassDemoScreen(
     var tapFeedback by remember { mutableStateOf(0) }
 
     val canvasBg by animateColorAsState(
-        targetValue = if (previewDark) Color(0xFF070B18) else Color(0xFFEEF4FF),
+        targetValue = if (previewDark == preset.isDark) {
+            preset.background
+        } else if (previewDark) {
+            Color(0xFF070B18)
+        } else {
+            Color(0xFFEEF4FF)
+        },
         animationSpec = tween(280),
         label = "demo_canvas_bg"
     )
-    val textColor = if (previewDark) Color.White else Color(0xFF0F172A)
-    val subTextColor = if (previewDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+    val textColor = if (previewDark == preset.isDark) preset.onSurface else if (previewDark) Color.White else Color(0xFF0F172A)
+    val subTextColor = if (previewDark == preset.isDark) preset.onSurfaceVariant else if (previewDark) Color(0xFFCBD5E1) else Color(0xFF475569)
 
     Surface(
         modifier = modifier
@@ -634,13 +882,13 @@ fun LiquidGlassDemoScreen(
         color = canvasBg
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Vibrant multi-orb refractive background so blur & specular highlights stand out clearly
+            // Theme-harmonized multi-orb refractive background so blur & specular highlights stand out clearly
             Canvas(modifier = Modifier.matchParentSize()) {
                 val w = size.width.coerceAtLeast(1f)
                 val h = size.height.coerceAtLeast(1f)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF06B6D4).copy(alpha = 0.72f), Color.Transparent),
+                        colors = listOf(preset.primary.copy(alpha = 0.68f), Color.Transparent),
                         center = Offset(w * 0.20f, h * 0.24f),
                         radius = w * 0.56f
                     ),
@@ -649,7 +897,7 @@ fun LiquidGlassDemoScreen(
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF8B5CF6).copy(alpha = 0.74f), Color.Transparent),
+                        colors = listOf(preset.secondary.copy(alpha = 0.68f), Color.Transparent),
                         center = Offset(w * 0.82f, h * 0.42f),
                         radius = w * 0.58f
                     ),
@@ -658,7 +906,7 @@ fun LiquidGlassDemoScreen(
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFF43F5E).copy(alpha = 0.58f), Color.Transparent),
+                        colors = listOf(preset.tertiary.copy(alpha = 0.56f), Color.Transparent),
                         center = Offset(w * 0.35f, h * 0.84f),
                         radius = w * 0.52f
                     ),

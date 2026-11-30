@@ -498,7 +498,8 @@ fun LiquidGlassPill(
                             isDark = LocalAppThemePreset.current.isDark,
                             isPressed = pressed,
                             accentTint = if (isSelected) tint.accentColor else null,
-                            elevation = if (isSelected) 14.dp else 9.dp
+                            elevation = if (isSelected) 14.dp else 9.dp,
+                            isOutlined = !isSelected
                         )
                 } else {
                     Modifier.liquidGlass(

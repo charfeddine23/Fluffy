@@ -362,7 +362,8 @@ fun Modifier.iosLiquidGlass(
             isDark = preset.isDark,
             isPressed = false,
             accentTint = if (glowAccent) preset.primary else null,
-            elevation = if (glowAccent) 16.dp else 10.dp
+            elevation = if (glowAccent) 16.dp else 10.dp,
+            isOutlined = !glowAccent
         )
     }
     val coloredBorders = LocalColoredContainerBorders.current

@@ -59,6 +59,7 @@ class FluffySettingsPersistenceTest {
         vm1.setViewMode(NotesViewMode.MAGAZINE)
         vm1.setVaultViewMode(NotesViewMode.LIST)
         vm1.setColoredBordersEnabled(false)
+        assertFalse(vm1.isLiquidGlassButtonsEnabled.value)
         vm1.setLiquidGlassButtonsEnabled(true)
         vm1.setFabMenuStyle(FabMenuStyle.ORBITAL_ARC)
         vm1.setCustomFabMenuEnabled(false) // switches to ORIGINAL while keeping lastCustomFabMenuStyle

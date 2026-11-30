@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import com.example.ui.components.SettingsDrawer
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassDemoScreen
 import com.example.ui.glass.LiquidGlassPillButton
 import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.FluffyTheme
@@ -166,7 +168,7 @@ class LiquidGlassButtonsTest {
     }
 
     @Test
-    fun appearanceSettingsTogglesLiquidGlassButtonsAndOpensDemoScreen() {
+    fun appearanceSettingsTogglesLiquidGlassButtonsWithoutPreviewOrSubtitle() {
         var isEnabled by mutableStateOf(false)
 
         composeRule.setContent {
@@ -201,12 +203,32 @@ class LiquidGlassButtonsTest {
         composeRule.waitForIdle()
         assertTrue(isEnabled)
 
-        composeRule.onNodeWithTag("settings_liquid_glass_demo_button")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_liquid_glass_demo_button").assertDoesNotExist()
+        composeRule.onNodeWithText("Enable blurred iOS Liquid Glass buttons across the entire app")
+            .assertDoesNotExist()
+    }
 
+    @Test
+    fun liquidGlassDemoScreenSupportsThemeToggleAndButtons() {
+        var isEnabled by mutableStateOf(true)
+        var backClicks = 0
+
+        composeRule.setContent {
+            FluffyTheme(
+                darkTheme = true,
+                themePreset = AppThemeRegistry.defaultDark,
+                liquidGlassButtonsEnabled = isEnabled
+            ) {
+                LiquidGlassDemoScreen(
+                    isArabic = false,
+                    isGloballyEnabled = isEnabled,
+                    onToggleGlobal = { isEnabled = it },
+                    onBack = { backClicks++ }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("liquid_glass_demo_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("liquid_glass_demo_theme_toggle").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("liquid_glass_demo_primary_btn").assertIsDisplayed().performClick()
@@ -217,7 +239,81 @@ class LiquidGlassButtonsTest {
         composeRule.onNodeWithTag("liquid_glass_demo_label_pill").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("liquid_glass_demo_back_btn").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
+        assertEquals(1, backClicks)
+    }
 
-        composeRule.onNodeWithTag("liquid_glass_buttons_switch").performScrollTo().assertIsDisplayed()
+    @Test
+    fun liquidGlassButtonsHarmonizeAcrossAllThemePresetsAndModes() {
+        var presetIndex by mutableStateOf(0)
+        var coloredBorders by mutableStateOf(true)
+        var clicks = 0
+
+        val representativeThemes = listOf(
+            AppThemeRegistry.defaultDark,
+            AppThemeRegistry.defaultLight,
+            AppThemeRegistry.allThemes.first { it.id == "solarized_light" },
+            AppThemeRegistry.allThemes.first { it.id == "gruvbox_light" },
+            AppThemeRegistry.allThemes.first { it.id == "monokai_pro" },
+            AppThemeRegistry.allThemes.first { it.id == "cyber_neon_liquid" },
+            AppThemeRegistry.allThemes.first { it.id == "amber_mercury_glass" }
+        )
+
+        composeRule.setContent {
+            val activePreset = representativeThemes[presetIndex]
+            FluffyTheme(
+                darkTheme = activePreset.isDark,
+                themePreset = activePreset,
+                coloredContainerBorders = coloredBorders,
+                liquidGlassButtonsEnabled = true
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassButton(
+                        text = activePreset.name,
+                        onClick = { clicks++ },
+                        accentTint = activePreset.primary,
+                        testTag = "multi_theme_glass_btn"
+                    )
+                    LiquidGlassPillButton(
+                        icon = Icons.Rounded.AutoAwesome,
+                        contentDescription = activePreset.name,
+                        label = "Pill",
+                        onClick = { clicks++ },
+                        accentTint = activePreset.tertiary,
+                        testTag = "multi_theme_pill_btn"
+                    )
+                    FluffyButton(
+                        onClick = { clicks++ },
+                        modifier = Modifier.testTag("multi_theme_fluffy_btn")
+                    ) {
+                        Text("Primary")
+                    }
+                    FluffyOutlinedButton(
+                        onClick = { clicks++ },
+                        modifier = Modifier.testTag("multi_theme_outlined_btn")
+                    ) {
+                        Text("Secondary")
+                    }
+                }
+            }
+        }
+
+        for (i in representativeThemes.indices) {
+            for (bordersOn in listOf(true, false)) {
+                presetIndex = i
+                coloredBorders = bordersOn
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("multi_theme_glass_btn").assertIsDisplayed().performClick()
+                composeRule.onNodeWithTag("multi_theme_pill_btn").assertIsDisplayed().performClick()
+                composeRule.onNodeWithTag("multi_theme_fluffy_btn").assertIsDisplayed().performClick()
+                composeRule.onNodeWithTag("multi_theme_outlined_btn").assertIsDisplayed().performClick()
+            }
+        }
+
+        assertEquals(representativeThemes.size * 2 * 4, clicks)
     }
 }
