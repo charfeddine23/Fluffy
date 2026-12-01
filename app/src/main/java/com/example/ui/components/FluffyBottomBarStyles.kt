@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
@@ -377,7 +378,7 @@ private fun HorizontalCapsuleOrbButton(
         tintColor.copy(alpha = 0.55f).compositeOver(baseOpaqueSurface)
     }
 
-    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
     Box(
         modifier = modifier
             .size(48.dp)
@@ -516,7 +517,7 @@ internal fun VerticalGlassStackMenu(
                             .compositeOver(cardFill)
                     }
 
-                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
                     Row(
                         modifier = Modifier
                             .fabDragTarget(dragController, action.testTag)
@@ -953,7 +954,7 @@ private fun DialSegmentButton(
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
         Box(
             modifier = Modifier
                 .size(orbSize)
@@ -1155,7 +1156,7 @@ private fun MosaicTileButton(
             }
             .testTag(action.testTag)
             .then(
-                if (liquidGlassButtons) {
+                if (LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current) {
                     Modifier.liquidGlassButtonSurface(
                         shape = RoundedCornerShape(22.dp),
                         isDark = isDark,
@@ -1265,7 +1266,7 @@ private fun CornerMorphFabAnchor(
                 rotationZ = expandProgress * 45f
             }
             .then(
-                if (LocalLiquidGlassButtonsEnabled.current) {
+                if (LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current) {
                     Modifier.liquidGlassButtonSurface(
                         shape = CircleShape,
                         isDark = isDark,
@@ -1339,7 +1340,7 @@ internal fun FloatingPlusButtonCore(
                 alpha = collapsedAlpha
             }
             .then(
-                if (LocalLiquidGlassButtonsEnabled.current) {
+                if (LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current) {
                     Modifier.liquidGlassButtonSurface(
                         shape = CircleShape,
                         isDark = isDark,

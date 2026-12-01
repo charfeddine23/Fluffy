@@ -45,7 +45,8 @@ data class FluffySettingsSnapshot(
     val profileFirstName: String = "",
     val profileLastName: String = "",
     val profileAvatarChoice: String = "",
-    val liquidGlassButtonsEnabled: Boolean = false
+    val liquidGlassButtonsEnabled: Boolean = false,
+    val secondLiquidGlassEnabled: Boolean = false
 )
 
 data class FluffyBackupBundle(
@@ -1118,6 +1119,7 @@ object LocalDeviceStorageManager {
         put("profileLastName", s.profileLastName)
         put("profileAvatarChoice", s.profileAvatarChoice)
         put("liquidGlassButtonsEnabled", s.liquidGlassButtonsEnabled)
+        put("secondLiquidGlassEnabled", s.secondLiquidGlassEnabled)
     }
 
     private fun jsonToSettings(obj: JSONObject): FluffySettingsSnapshot {
@@ -1162,7 +1164,8 @@ object LocalDeviceStorageManager {
             profileFirstName = obj.optString("profileFirstName", ""),
             profileLastName = obj.optString("profileLastName", ""),
             profileAvatarChoice = obj.optString("profileAvatarChoice", ""),
-            liquidGlassButtonsEnabled = obj.optBoolean("liquidGlassButtonsEnabled", false)
+            liquidGlassButtonsEnabled = obj.optBoolean("liquidGlassButtonsEnabled", false),
+            secondLiquidGlassEnabled = obj.optBoolean("secondLiquidGlassEnabled", false)
         )
     }
 

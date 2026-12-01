@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Fluffy</string>
+    <string name="liquid_glass_demo_track">Midnight Refraction</string>
+    <string name="liquid_glass_demo_artist">Liquid Glass • Spatial Mix</string>
+    <string name="liquid_glass_demo_play">Play or pause</string>
+    <string name="liquid_glass_demo_next">Next track</string>
+    <string name="liquid_glass_demo_tab_home">Home</string>
+    <string name="liquid_glass_demo_tab_browse">Browse</string>
+    <string name="liquid_glass_demo_tab_library">Library</string>
+    <string name="liquid_glass_demo_search">Search</string>
 </resources>

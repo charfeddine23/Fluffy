@@ -26,7 +26,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.glass.LocalColoredContainerBorders
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.liquidGlassButtonSurface
+import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import java.util.Locale
 
@@ -356,6 +358,12 @@ fun Modifier.iosLiquidGlass(
     fillAlpha: Float = 0.68f
 ): Modifier {
     val preset = LocalAppThemePreset.current
+    if (LocalSecondLiquidGlassEnabled.current) {
+        return this.secondLiquidGlass(
+            shape = shape,
+            isSelected = glowAccent
+        )
+    }
     if (LocalLiquidGlassButtonsEnabled.current) {
         return this.liquidGlassButtonSurface(
             shape = shape,

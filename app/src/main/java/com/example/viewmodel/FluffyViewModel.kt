@@ -90,6 +90,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     )
     val isColoredBordersEnabled = MutableStateFlow(prefs.getBoolean("colored_container_borders", true))
     val isLiquidGlassButtonsEnabled = MutableStateFlow(prefs.getBoolean("liquid_glass_buttons_enabled", false))
+    val isSecondLiquidGlassEnabled = MutableStateFlow(prefs.getBoolean("second_liquid_glass_enabled", false))
     val fabMenuStyle = MutableStateFlow(
         FabMenuStyle.fromId(prefs.getString("fab_menu_style", FabMenuStyle.VERTICAL_STACK.id))
     )
@@ -654,6 +655,12 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         persistSettingsSnapshot(syncToCloud = true)
     }
 
+    fun setSecondLiquidGlassEnabled(enabled: Boolean) {
+        isSecondLiquidGlassEnabled.value = enabled
+        commitPrefs { putBoolean("second_liquid_glass_enabled", enabled) }
+        persistSettingsSnapshot(syncToCloud = true)
+    }
+
     fun setFabMenuStyle(style: FabMenuStyle) {
         fabMenuStyle.value = style
         commitPrefs {
@@ -1042,7 +1049,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         profileFirstName = profileFirstName.value,
         profileLastName = profileLastName.value,
         profileAvatarChoice = profileAvatarChoice.value,
-        liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled.value
+        liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled.value,
+        secondLiquidGlassEnabled = isSecondLiquidGlassEnabled.value
     )
 
     private fun persistSettingsSnapshot(syncToCloud: Boolean = true) {
@@ -1104,6 +1112,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         isScreenshotProtectionEnabled.value = s.nonScreenshotEnabled
         isColoredBordersEnabled.value = s.coloredContainerBorders
         isLiquidGlassButtonsEnabled.value = s.liquidGlassButtonsEnabled
+        isSecondLiquidGlassEnabled.value = s.secondLiquidGlassEnabled
         selectedCategory.value = s.selectedCategory
         selectedThemeId.value = resolvedTheme.id
         isPremium.value = resolvedPremium
@@ -1135,6 +1144,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean("non_screenshot_enabled", s.nonScreenshotEnabled)
             putBoolean("colored_container_borders", s.coloredContainerBorders)
             putBoolean("liquid_glass_buttons_enabled", s.liquidGlassButtonsEnabled)
+            putBoolean("second_liquid_glass_enabled", s.secondLiquidGlassEnabled)
             putString("selected_category", s.selectedCategory)
             putString("selected_theme_id", resolvedTheme.id)
             putBoolean("is_premium", resolvedPremium)

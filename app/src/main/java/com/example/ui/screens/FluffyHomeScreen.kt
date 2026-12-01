@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +63,7 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -92,8 +95,11 @@ import com.example.ui.components.groupChronologically
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LocalBackdropHazeState
+import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.blurryEdgeMask
 import com.example.ui.glass.rememberTwoMillimetersDp
+import com.example.ui.glass.secondLiquidGlassSource
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.update.UpdateUiState
@@ -115,6 +121,7 @@ fun FluffyHomeScreen(
     val selectedThemeId by viewModel.selectedThemeId.collectAsState()
     val isColoredBordersEnabled by viewModel.isColoredBordersEnabled.collectAsState()
     val isLiquidGlassButtonsEnabled by viewModel.isLiquidGlassButtonsEnabled.collectAsState()
+    val isSecondLiquidGlassEnabled by viewModel.isSecondLiquidGlassEnabled.collectAsState()
     val fabMenuStyle by viewModel.fabMenuStyle.collectAsState()
     val selectedFontId by viewModel.selectedFontId.collectAsState()
     val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
@@ -411,73 +418,87 @@ fun FluffyHomeScreen(
                     }
                 }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-            ) {
-                // Top Liquid Glass Bar
-                FluffyTopBar(
-                    isDark = isDark,
-                    isArabic = isArabic,
-                    isGridView = isGridView,
-                    viewMode = viewMode,
-                    searchQuery = searchQuery,
-                    onSearchChange = { viewModel.setSearch(it) },
-                    onOpenProfile = { viewModel.openAccountScreen() },
-                    onToggleLanguage = { viewModel.toggleLanguage() },
-                    onToggleViewMode = { viewModel.toggleViewMode() },
-                    onSelectViewMode = { mode -> viewModel.setViewMode(mode) },
-                    onOpenStats = { viewModel.showStatsSheet.value = true },
-                    updateState = updateState,
-                    onOpenUpdate = { viewModel.openUpdateDialog() },
-                    onOpenSettings = { viewModel.openSettingsDrawer() },
-                    profilePhotoUrl = currentUser?.photoUrl,
-                    profileAvatarChoice = profileAvatarChoice,
-                    profileFirstName = profileFirstName,
-                    profileLastName = profileLastName,
-                    profileDisplayName = currentUser?.displayName,
-                    profileEmail = currentUser?.email,
-                    isCloudSignedIn = currentUser != null,
-                    isGuestMode = isGuestMode,
-                    onOpenCloudAuth = { viewModel.openAccountScreen() },
-                    selectedNote = selectedActionNote,
-                    onClearSelection = { selectedActionNote = null },
-                    onToggleSelectedPin = { target ->
-                        selectedActionNote = null
-                        viewModel.togglePin(target)
-                    },
-                    onReminderSelected = { target ->
-                        selectedActionNote = null
-                        reminderTargetNote = target
-                    },
-                    onMoveSelectedToVault = { target ->
-                        selectedActionNote = null
-                        viewModel.moveNoteToVault(target)
-                    },
-                    onArchiveSelected = { target ->
-                        selectedActionNote = null
-                        viewModel.toggleArchive(target)
-                    },
-                    onDeleteSelected = { target ->
-                        selectedActionNote = null
-                        viewModel.deleteNoteDirectly(target)
-                    }
-                )
+            val secondGlassActive = LocalSecondLiquidGlassEnabled.current
+            val backdropHazeState = LocalBackdropHazeState.current
+            var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
+            val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val listTopPadding = if (secondGlassActive) {
+                if (floatingHeaderHeightPx > 0) {
+                    with(density) { floatingHeaderHeightPx.toDp() } + 6.dp
+                } else {
+                    statusBarTopDp + 186.dp
+                }
+            } else {
+                8.dp
+            }
 
-                // Category Chips
-                CategoryChips(
-                    isDark = isDark,
-                    isArabic = isArabic,
-                    selectedCategory = selectedCategory,
-                    onSelectCategory = { viewModel.selectCategory(it) }
-                )
+            val topHeaderContent: @Composable (Modifier) -> Unit = { headerMod ->
+                Column(modifier = headerMod) {
+                    // Top Liquid Glass Bar
+                    FluffyTopBar(
+                        isDark = isDark,
+                        isArabic = isArabic,
+                        isGridView = isGridView,
+                        viewMode = viewMode,
+                        searchQuery = searchQuery,
+                        onSearchChange = { viewModel.setSearch(it) },
+                        onOpenProfile = { viewModel.openAccountScreen() },
+                        onToggleLanguage = { viewModel.toggleLanguage() },
+                        onToggleViewMode = { viewModel.toggleViewMode() },
+                        onSelectViewMode = { mode -> viewModel.setViewMode(mode) },
+                        onOpenStats = { viewModel.showStatsSheet.value = true },
+                        updateState = updateState,
+                        onOpenUpdate = { viewModel.openUpdateDialog() },
+                        onOpenSettings = { viewModel.openSettingsDrawer() },
+                        profilePhotoUrl = currentUser?.photoUrl,
+                        profileAvatarChoice = profileAvatarChoice,
+                        profileFirstName = profileFirstName,
+                        profileLastName = profileLastName,
+                        profileDisplayName = currentUser?.displayName,
+                        profileEmail = currentUser?.email,
+                        isCloudSignedIn = currentUser != null,
+                        isGuestMode = isGuestMode,
+                        onOpenCloudAuth = { viewModel.openAccountScreen() },
+                        selectedNote = selectedActionNote,
+                        onClearSelection = { selectedActionNote = null },
+                        onToggleSelectedPin = { target ->
+                            selectedActionNote = null
+                            viewModel.togglePin(target)
+                        },
+                        onReminderSelected = { target ->
+                            selectedActionNote = null
+                            reminderTargetNote = target
+                        },
+                        onMoveSelectedToVault = { target ->
+                            selectedActionNote = null
+                            viewModel.moveNoteToVault(target)
+                        },
+                        onArchiveSelected = { target ->
+                            selectedActionNote = null
+                            viewModel.toggleArchive(target)
+                        },
+                        onDeleteSelected = { target ->
+                            selectedActionNote = null
+                            viewModel.deleteNoteDirectly(target)
+                        }
+                    )
 
+                    // Category Chips
+                    CategoryChips(
+                        isDark = isDark,
+                        isArabic = isArabic,
+                        selectedCategory = selectedCategory,
+                        onSelectCategory = { viewModel.selectCategory(it) }
+                    )
+                }
+            }
+
+            val notesFeedContent: @Composable (Modifier) -> Unit = { feedModifier ->
                 // Notes Content: Staggered Grid, List, or clean empty space
                 if (displayedNotes.isEmpty()) {
                     if (searchQuery.isNotBlank()) {
                         Box(
-                            modifier = Modifier
+                            modifier = feedModifier
                                 .fillMaxSize()
                                 .padding(32.dp),
                             contentAlignment = Alignment.Center
@@ -497,13 +518,11 @@ fun FluffyHomeScreen(
                         }
                     } else {
                         // Completely empty clean canvas with no placeholder, frame, or text
-                        Box(modifier = Modifier.fillMaxSize())
+                        Box(modifier = feedModifier.fillMaxSize())
                     }
                 } else {
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
+                        modifier = feedModifier
                             .blurryEdgeMask(twoMmEdgeDp)
                             .onGloballyPositioned { coords ->
                                 containerCoords = coords
@@ -653,7 +672,7 @@ fun FluffyHomeScreen(
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
-                                    top = 8.dp,
+                                    top = listTopPadding,
                                     bottom = 100.dp
                                 ),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -755,7 +774,7 @@ fun FluffyHomeScreen(
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        top = 8.dp,
+                                        top = listTopPadding,
                                         bottom = 100.dp
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -858,7 +877,7 @@ fun FluffyHomeScreen(
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        top = 8.dp,
+                                        top = listTopPadding,
                                         bottom = 100.dp
                                     ),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -958,7 +977,7 @@ fun FluffyHomeScreen(
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        top = 8.dp,
+                                        top = listTopPadding,
                                         bottom = 100.dp
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1059,7 +1078,7 @@ fun FluffyHomeScreen(
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        top = 8.dp,
+                                        top = listTopPadding,
                                         bottom = 100.dp
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1167,7 +1186,7 @@ fun FluffyHomeScreen(
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
                                         end = 16.dp,
-                                        top = 8.dp,
+                                        top = listTopPadding,
                                         bottom = 100.dp
                                     )
                                 ) {
@@ -1222,8 +1241,38 @@ fun FluffyHomeScreen(
                                     }
                                 }
                             }
-                        }
                     }
+                }
+            }
+            }
+
+            if (secondGlassActive) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    notesFeedContent(
+                        Modifier
+                            .fillMaxSize()
+                            .secondLiquidGlassSource(backdropHazeState)
+                    )
+                    topHeaderContent(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .onSizeChanged { floatingHeaderHeightPx = it.height }
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                ) {
+                    topHeaderContent(Modifier.fillMaxWidth())
+                    notesFeedContent(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
                 }
             }
 
@@ -1290,6 +1339,8 @@ fun FluffyHomeScreen(
                 onToggleColoredBorders = { viewModel.setColoredBordersEnabled(it) },
                 isLiquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
                 onToggleLiquidGlassButtons = { viewModel.setLiquidGlassButtonsEnabled(it) },
+                isSecondLiquidGlassEnabled = isSecondLiquidGlassEnabled,
+                onToggleSecondLiquidGlass = { viewModel.setSecondLiquidGlassEnabled(it) },
                 fabMenuStyle = fabMenuStyle,
                 onSelectFabMenuStyle = { viewModel.setFabMenuStyle(it) },
                 onToggleCustomFabMenu = { viewModel.setCustomFabMenuEnabled(it) },

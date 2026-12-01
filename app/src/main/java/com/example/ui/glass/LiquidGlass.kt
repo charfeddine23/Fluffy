@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.model.GlassTint
 import com.example.ui.theme.LocalAppThemePreset
+import dev.chrisbanes.haze.HazeState
 
 val LocalColoredContainerBorders = staticCompositionLocalOf { true }
 
@@ -193,67 +194,77 @@ fun FrostedBackdrop(
         activePreset.tertiary.copy(alpha = if (activePreset.isGlassStyle) 0.22f else 0.12f)
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(baseBackground)
-            .drawWithCache {
-                val width = size.width.coerceAtLeast(1f)
-                val height = size.height.coerceAtLeast(1f)
+    val secondGlassEnabled = LocalSecondLiquidGlassEnabled.current
+    val backdropHazeState = remember(secondGlassEnabled) {
+        if (secondGlassEnabled) HazeState() else null
+    }
 
-                val c1 = Offset(width * 0.28f, height * 0.18f)
-                val r1 = (width * 0.58f).coerceAtLeast(1f)
-                val b1 = Brush.radialGradient(
-                    colors = listOf(orbColor1, orbColor1.copy(alpha = 0.08f), Color.Transparent),
-                    center = c1,
-                    radius = r1
-                )
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .secondLiquidGlassSource(backdropHazeState)
+                .background(baseBackground)
+                .drawWithCache {
+                    val width = size.width.coerceAtLeast(1f)
+                    val height = size.height.coerceAtLeast(1f)
 
-                val c2 = Offset(width * 0.82f, height * 0.44f)
-                val r2 = (width * 0.62f).coerceAtLeast(1f)
-                val b2 = Brush.radialGradient(
-                    colors = listOf(orbColor2, orbColor2.copy(alpha = 0.08f), Color.Transparent),
-                    center = c2,
-                    radius = r2
-                )
+                    val c1 = Offset(width * 0.28f, height * 0.18f)
+                    val r1 = (width * 0.58f).coerceAtLeast(1f)
+                    val b1 = Brush.radialGradient(
+                        colors = listOf(orbColor1, orbColor1.copy(alpha = 0.08f), Color.Transparent),
+                        center = c1,
+                        radius = r1
+                    )
 
-                val c3 = Offset(width * 0.26f, height * 0.82f)
-                val r3 = (width * 0.54f).coerceAtLeast(1f)
-                val b3 = Brush.radialGradient(
-                    colors = listOf(orbColor3, orbColor3.copy(alpha = 0.08f), Color.Transparent),
-                    center = c3,
-                    radius = r3
-                )
+                    val c2 = Offset(width * 0.82f, height * 0.44f)
+                    val r2 = (width * 0.62f).coerceAtLeast(1f)
+                    val b2 = Brush.radialGradient(
+                        colors = listOf(orbColor2, orbColor2.copy(alpha = 0.08f), Color.Transparent),
+                        center = c2,
+                        radius = r2
+                    )
 
-                val c4 = Offset(width * 0.68f, height * 0.11f)
-                val r4 = (width * 0.48f).coerceAtLeast(1f)
-                val b4 = Brush.radialGradient(
-                    colors = listOf(orbColor4, orbColor4.copy(alpha = 0.06f), Color.Transparent),
-                    center = c4,
-                    radius = r4
-                )
+                    val c3 = Offset(width * 0.26f, height * 0.82f)
+                    val r3 = (width * 0.54f).coerceAtLeast(1f)
+                    val b3 = Brush.radialGradient(
+                        colors = listOf(orbColor3, orbColor3.copy(alpha = 0.08f), Color.Transparent),
+                        center = c3,
+                        radius = r3
+                    )
 
-                val sheenBrush = Brush.verticalGradient(
-                    colors = if (isDark) {
-                        listOf(Color(0x18FFFFFF), Color(0x04000000), Color(0x10FFFFFF))
-                    } else {
-                        listOf(Color(0x35FFFFFF), Color(0x10FFFFFF), Color(0x25FFFFFF))
+                    val c4 = Offset(width * 0.68f, height * 0.11f)
+                    val r4 = (width * 0.48f).coerceAtLeast(1f)
+                    val b4 = Brush.radialGradient(
+                        colors = listOf(orbColor4, orbColor4.copy(alpha = 0.06f), Color.Transparent),
+                        center = c4,
+                        radius = r4
+                    )
+
+                    val sheenBrush = Brush.verticalGradient(
+                        colors = if (isDark) {
+                            listOf(Color(0x18FFFFFF), Color(0x04000000), Color(0x10FFFFFF))
+                        } else {
+                            listOf(Color(0x35FFFFFF), Color(0x10FFFFFF), Color(0x25FFFFFF))
+                        }
+                    )
+
+                    onDrawBehind {
+                        drawCircle(brush = b1, center = c1, radius = r1)
+                        drawCircle(brush = b2, center = c2, radius = r2)
+                        drawCircle(brush = b3, center = c3, radius = r3)
+                        drawCircle(brush = b4, center = c4, radius = r4)
+                        drawRect(brush = sheenBrush)
                     }
-                )
-
-                onDrawBehind {
-                    drawCircle(brush = b1, center = c1, radius = r1)
-                    drawCircle(brush = b2, center = c2, radius = r2)
-                    drawCircle(brush = b3, center = c3, radius = r3)
-                    drawCircle(brush = b4, center = c4, radius = r4)
-                    drawRect(brush = sheenBrush)
                 }
-            }
-    ) {
-        content()
+        )
 
-        if (showBlurryEdges) {
-            BlurryScreenEdges(isDark = effectiveDark)
+        CompositionLocalProvider(LocalBackdropHazeState provides backdropHazeState) {
+            content()
+
+            if (showBlurryEdges) {
+                BlurryScreenEdges(isDark = effectiveDark)
+            }
         }
     }
 }
@@ -472,13 +483,14 @@ fun LiquidGlassPill(
     content: @Composable BoxScope.() -> Unit
 ) {
     val activeTint = if (isSelected) tint else GlassTint.FROST
-    val shape = CircleShape
+    val secondGlass = LocalSecondLiquidGlassEnabled.current
+    val shape = if (secondGlass) SecondLiquidGlassPillShape else CircleShape
     val activeBorderWidth = if (isSelected) 2.dp else 1.dp
     val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (liquidGlassButtons && pressed) 0.95f else 1f,
+        targetValue = if ((liquidGlassButtons || secondGlass) && pressed) 0.95f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "pill_press_scale"
     )
@@ -487,8 +499,17 @@ fun LiquidGlassPill(
         modifier = modifier
             .testTag(testTag)
             .then(
-                if (liquidGlassButtons) {
-                    Modifier
+                when {
+                    secondGlass -> Modifier
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .secondLiquidGlass(
+                            shape = shape,
+                            isSelected = isSelected || pressed
+                        )
+                    liquidGlassButtons -> Modifier
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -501,8 +522,7 @@ fun LiquidGlassPill(
                             elevation = if (isSelected) 14.dp else 9.dp,
                             isOutlined = !isSelected
                         )
-                } else {
-                    Modifier.liquidGlass(
+                    else -> Modifier.liquidGlass(
                         isDark = isDark,
                         tint = activeTint,
                         shape = shape,
@@ -539,6 +559,12 @@ fun Modifier.darkLiquidGlass(
     baseAlpha: Float = 0.50f,
     isPressed: Boolean = false
 ): Modifier {
+    if (LocalSecondLiquidGlassEnabled.current) {
+        return this.secondLiquidGlass(
+            shape = shape,
+            isSelected = isPressed
+        )
+    }
     if (LocalLiquidGlassButtonsEnabled.current) {
         return this.liquidGlassButtonSurface(
             shape = shape,

@@ -130,6 +130,7 @@ class MainActivity : FragmentActivity() {
             val selectedThemeId by viewModel.selectedThemeId.collectAsState()
             val isColoredBordersEnabled by viewModel.isColoredBordersEnabled.collectAsState()
             val isLiquidGlassButtonsEnabled by viewModel.isLiquidGlassButtonsEnabled.collectAsState()
+            val isSecondLiquidGlassEnabled by viewModel.isSecondLiquidGlassEnabled.collectAsState()
             val selectedFontId by viewModel.selectedFontId.collectAsState()
             val isScreenshotProtectionEnabled by viewModel.isScreenshotProtectionEnabled.collectAsState()
             val isVaultLockEnabled by viewModel.isVaultLockEnabled.collectAsState()
@@ -238,6 +239,7 @@ class MainActivity : FragmentActivity() {
                     themePreset = activeThemePreset,
                     coloredContainerBorders = isColoredBordersEnabled,
                     liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
+                    secondLiquidGlassEnabled = isSecondLiquidGlassEnabled,
                     fontOption = activeFontOption
                 ) {
                     Surface(

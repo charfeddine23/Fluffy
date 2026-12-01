@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -41,6 +42,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +62,7 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -90,8 +93,11 @@ import com.example.ui.components.groupChronologically
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LocalBackdropHazeState
+import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.blurryEdgeMask
 import com.example.ui.glass.rememberTwoMillimetersDp
+import com.example.ui.glass.secondLiquidGlassSource
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import kotlinx.coroutines.delay
@@ -626,90 +632,101 @@ fun VaultScreen(
         } else {
             FrostedBackdrop(isDark = effectiveDark, showBlurryEdges = false) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .testTag("vault_screen"),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        val selectedMeta = selectedActionItem?.let { vaultNoteMetaMap[it.id] }
-                        val selectedEditable = selectedActionItem?.let {
-                            isVaultItemEditable(it, selectedMeta)
-                        } ?: false
+                    val secondGlassActive = LocalSecondLiquidGlassEnabled.current
+                    val backdropHazeState = LocalBackdropHazeState.current
+                    var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
+                    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val listTopPadding = if (secondGlassActive) {
+                        if (floatingHeaderHeightPx > 0) {
+                            with(density) { floatingHeaderHeightPx.toDp() } + 6.dp
+                        } else {
+                            statusBarTopDp + 186.dp
+                        }
+                    } else {
+                        8.dp
+                    }
+                    val listBottomPadding = if (secondGlassActive) 28.dp + navBarBottomDp else 28.dp
 
-                        VaultTopBar(
-                            itemCount = vaultItems.size,
-                            isDark = effectiveDark,
-                            isArabic = isArabic,
-                            viewMode = viewMode,
-                            searchQuery = searchQuery,
-                            onSearchChange = { searchQuery = it },
-                            onSelectViewMode = onSelectViewMode,
-                            onOpenStats = { showStatsSheet = true },
-                            onBack = {
-                                playbackController.stop()
-                                onBack()
-                            },
-                            selectedItem = selectedActionItem,
-                            selectedItemMeta = selectedMeta,
-                            selectedItemEditable = selectedEditable,
-                            onClearSelection = { selectedActionItem = null },
-                            onToggleSelectedPin = { target ->
-                                selectedActionItem = null
-                                performTogglePin(target)
-                            },
-                            onToggleSelectedFavorite = { target ->
-                                selectedActionItem = null
-                                performToggleFavorite(target)
-                            },
-                            onReminderSelected = { target ->
-                                selectedActionItem = null
-                                reminderTargetItem = target
-                            },
-                            onMoveSelectedToNotes = { target ->
-                                selectedActionItem = null
-                                onMoveToNotes(target)
-                            },
-                            onEditSelected = { target ->
-                                selectedActionItem = null
-                                openVaultItem(target, initialEditMode = true)
-                            },
-                            onExportSelected = { target ->
-                                selectedActionItem = null
-                                val exportName = target.fileName.ifBlank {
-                                    target.title.ifBlank { "vault_note" } + ".txt"
+                    val vaultHeaderContent: @Composable (Modifier) -> Unit = { headerMod ->
+                        Column(modifier = headerMod, horizontalAlignment = Alignment.CenterHorizontally) {
+                            val selectedMeta = selectedActionItem?.let { vaultNoteMetaMap[it.id] }
+                            val selectedEditable = selectedActionItem?.let {
+                                isVaultItemEditable(it, selectedMeta)
+                            } ?: false
+
+                            VaultTopBar(
+                                itemCount = vaultItems.size,
+                                isDark = effectiveDark,
+                                isArabic = isArabic,
+                                viewMode = viewMode,
+                                searchQuery = searchQuery,
+                                onSearchChange = { searchQuery = it },
+                                onSelectViewMode = onSelectViewMode,
+                                onOpenStats = { showStatsSheet = true },
+                                onBack = {
+                                    playbackController.stop()
+                                    onBack()
+                                },
+                                selectedItem = selectedActionItem,
+                                selectedItemMeta = selectedMeta,
+                                selectedItemEditable = selectedEditable,
+                                onClearSelection = { selectedActionItem = null },
+                                onToggleSelectedPin = { target ->
+                                    selectedActionItem = null
+                                    performTogglePin(target)
+                                },
+                                onToggleSelectedFavorite = { target ->
+                                    selectedActionItem = null
+                                    performToggleFavorite(target)
+                                },
+                                onReminderSelected = { target ->
+                                    selectedActionItem = null
+                                    reminderTargetItem = target
+                                },
+                                onMoveSelectedToNotes = { target ->
+                                    selectedActionItem = null
+                                    onMoveToNotes(target)
+                                },
+                                onEditSelected = { target ->
+                                    selectedActionItem = null
+                                    openVaultItem(target, initialEditMode = true)
+                                },
+                                onExportSelected = { target ->
+                                    selectedActionItem = null
+                                    val exportName = target.fileName.ifBlank {
+                                        target.title.ifBlank { "vault_note" } + ".txt"
+                                    }
+                                    pendingExportItem = target
+                                    exportFileLauncher.launch(exportName)
+                                },
+                                onDeleteSelected = { target ->
+                                    selectedActionItem = null
+                                    pendingDeleteItem = target
                                 }
-                                pendingExportItem = target
-                                exportFileLauncher.launch(exportName)
-                            },
-                            onDeleteSelected = { target ->
-                                selectedActionItem = null
-                                pendingDeleteItem = target
-                            }
-                        )
+                            )
 
-                        CategoryChips(
-                            isDark = effectiveDark,
-                            isArabic = isArabic,
-                            selectedCategory = selectedCategory,
-                            onSelectCategory = { selectedCategory = it }
-                        )
+                            CategoryChips(
+                                isDark = effectiveDark,
+                                isArabic = isArabic,
+                                selectedCategory = selectedCategory,
+                                onSelectCategory = { selectedCategory = it }
+                            )
+                        }
+                    }
 
+                    val vaultFeedContent: @Composable (Modifier) -> Unit = { feedModifier ->
                         if (vaultItems.isEmpty()) {
                             VaultEmptyPlaceholder(
                                 isDark = effectiveDark,
                                 isArabic = isArabic,
                                 textColor = textColor,
                                 metaColor = metaColor,
-                                modifier = Modifier.weight(1f)
+                                modifier = feedModifier.padding(top = if (secondGlassActive) listTopPadding else 0.dp)
                             )
                         } else if (displayedItems.isEmpty()) {
                             Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
+                                modifier = feedModifier
                                     .padding(32.dp)
                                     .testTag("vault_empty_filter_message"),
                                 contentAlignment = Alignment.Center
@@ -729,9 +746,7 @@ fun VaultScreen(
                             }
                         } else {
                             Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
+                                modifier = feedModifier
                                     .blurryEdgeMask(twoMmEdgeDp)
                                     .onGloballyPositioned { coords ->
                                         containerCoords = coords
@@ -894,8 +909,8 @@ fun VaultScreen(
                                             contentPadding = PaddingValues(
                                                 start = 16.dp,
                                                 end = 16.dp,
-                                                top = 8.dp,
-                                                bottom = 28.dp
+                                                top = listTopPadding,
+                                                bottom = listBottomPadding
                                             ),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalItemSpacing = 12.dp
@@ -1006,8 +1021,8 @@ fun VaultScreen(
                                             contentPadding = PaddingValues(
                                                 start = 16.dp,
                                                 end = 16.dp,
-                                                top = 8.dp,
-                                                bottom = 28.dp
+                                                top = listTopPadding,
+                                                bottom = listBottomPadding
                                             ),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
@@ -1118,8 +1133,8 @@ fun VaultScreen(
                                             contentPadding = PaddingValues(
                                                 start = 16.dp,
                                                 end = 16.dp,
-                                                top = 8.dp,
-                                                bottom = 28.dp
+                                                top = listTopPadding,
+                                                bottom = listBottomPadding
                                             ),
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1229,8 +1244,8 @@ fun VaultScreen(
                                             contentPadding = PaddingValues(
                                                 start = 16.dp,
                                                 end = 16.dp,
-                                                top = 8.dp,
-                                                bottom = 28.dp
+                                                top = listTopPadding,
+                                                bottom = listBottomPadding
                                             ),
                                             verticalArrangement = Arrangement.spacedBy(14.dp)
                                         ) {
@@ -1341,8 +1356,8 @@ fun VaultScreen(
                                             contentPadding = PaddingValues(
                                                 start = 16.dp,
                                                 end = 16.dp,
-                                                top = 8.dp,
-                                                bottom = 28.dp
+                                                top = listTopPadding,
+                                                bottom = listBottomPadding
                                             ),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
@@ -1451,8 +1466,8 @@ fun VaultScreen(
                                             contentPadding = PaddingValues(
                                                 start = 16.dp,
                                                 end = 16.dp,
-                                                top = 8.dp,
-                                                bottom = 28.dp
+                                                top = listTopPadding,
+                                                bottom = listBottomPadding
                                             )
                                         ) {
                                             timelineBuckets.forEach { bucket ->
@@ -1524,6 +1539,43 @@ fun VaultScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    if (secondGlassActive) {
+                        Box(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .testTag("vault_screen")
+                        ) {
+                            vaultFeedContent(
+                                Modifier
+                                    .fillMaxSize()
+                                    .secondLiquidGlassSource(backdropHazeState)
+                            )
+                            vaultHeaderContent(
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .windowInsetsPadding(WindowInsets.statusBars)
+                                    .onSizeChanged { floatingHeaderHeightPx = it.height }
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .windowInsetsPadding(WindowInsets.statusBars)
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .testTag("vault_screen"),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            vaultHeaderContent(Modifier.fillMaxWidth())
+                            vaultFeedContent(
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            )
                         }
                     }
 

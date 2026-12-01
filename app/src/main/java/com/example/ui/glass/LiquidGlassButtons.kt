@@ -253,6 +253,12 @@ fun Modifier.liquidGlassButtonSurface(
 ): Modifier {
     @Suppress("UNUSED_VARIABLE")
     val ignoredElevation = elevation
+    if (LocalSecondLiquidGlassEnabled.current) {
+        return this.secondLiquidGlass(
+            shape = shape,
+            isSelected = isPressed || (!isOutlined && accentTint != null)
+        )
+    }
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
     val glowAlpha by animateFloatAsState(
@@ -598,7 +604,8 @@ fun FluffyButton(
     accentTint: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    if (!LocalLiquidGlassButtonsEnabled.current) {
+    val secondGlass = LocalSecondLiquidGlassEnabled.current
+    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass) {
         Button(
             onClick = onClick,
             modifier = modifier,
@@ -606,6 +613,18 @@ fun FluffyButton(
             shape = shape,
             colors = colors,
             contentPadding = contentPadding,
+            content = content
+        )
+        return
+    }
+
+    if (secondGlass) {
+        FluffySecondLiquidGlassButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            contentPadding = contentPadding,
+            isOutlined = false,
             content = content
         )
         return
@@ -639,7 +658,8 @@ fun FluffyOutlinedButton(
     accentTint: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    if (!LocalLiquidGlassButtonsEnabled.current) {
+    val secondGlass = LocalSecondLiquidGlassEnabled.current
+    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass) {
         OutlinedButton(
             onClick = onClick,
             modifier = modifier,
@@ -648,6 +668,18 @@ fun FluffyOutlinedButton(
             border = border,
             colors = colors,
             contentPadding = contentPadding,
+            content = content
+        )
+        return
+    }
+
+    if (secondGlass) {
+        FluffySecondLiquidGlassButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            contentPadding = contentPadding,
+            isOutlined = true,
             content = content
         )
         return
@@ -662,6 +694,65 @@ fun FluffyOutlinedButton(
         isOutlined = true,
         content = content
     )
+}
+
+@Composable
+private fun FluffySecondLiquidGlassButton(
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    contentPadding: PaddingValues,
+    isOutlined: Boolean,
+    content: @Composable RowScope.() -> Unit
+) {
+    val preset = LocalAppThemePreset.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+        label = "fluffy_second_glass_btn_scale"
+    )
+    val ink = if (preset.isDark) Color.White else preset.onSurface
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .alpha(if (enabled) 1f else 0.48f)
+            .secondLiquidGlass(
+                shape = SecondLiquidGlassPillShape,
+                isSelected = !isOutlined || isPressed
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true, color = ink),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CompositionLocalProvider(LocalContentColor provides ink) {
+                ProvideTextStyle(
+                    value = MaterialTheme.typography.labelLarge.copy(
+                        color = ink,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                ) {
+                    content()
+                }
+            }
+        }
+    }
 }
 
 @Composable
