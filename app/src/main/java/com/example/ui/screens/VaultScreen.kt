@@ -917,7 +917,6 @@ fun VaultScreen(
                                         ) {
                                             staggeredItems(displayedItems, key = { it.id }) { item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
-                                                val isEditable = isVaultItemEditable(item, metaNote)
                                                 val isDragging = draggedItemId == item.id
                                                 val isSelected = selectedActionItem?.id == item.id
                                                 val dragScale by animateFloatAsState(
@@ -991,19 +990,6 @@ fun VaultScreen(
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
                                                         },
-                                                        onEditClick = if (isEditable) {
-                                                            { openVaultItem(item, initialEditMode = true) }
-                                                        } else null,
-                                                        onMoveToNotesClick = { onMoveToNotes(item) },
-                                                        onExportClick = {
-                                                            val exportName = item.fileName.ifBlank {
-                                                                item.title.ifBlank { "vault_note" } + ".txt"
-                                                            }
-                                                            pendingExportItem = item
-                                                            exportFileLauncher.launch(exportName)
-                                                        },
-                                                        onDeleteClick = { pendingDeleteItem = item },
-                                                        onToggleFavorite = { performToggleFavorite(item) },
                                                         onToggleChecklistItem = { idx -> performToggleChecklist(item, idx) },
                                                         modifier = cardDragModifier
                                                     )
@@ -1028,7 +1014,6 @@ fun VaultScreen(
                                         ) {
                                             listItems(displayedItems, key = { it.id }) { item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
-                                                val isEditable = isVaultItemEditable(item, metaNote)
                                                 val isDragging = draggedItemId == item.id
                                                 val isSelected = selectedActionItem?.id == item.id
                                                 val dragScale by animateFloatAsState(
@@ -1102,19 +1087,6 @@ fun VaultScreen(
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
                                                         },
-                                                        onEditClick = if (isEditable) {
-                                                            { openVaultItem(item, initialEditMode = true) }
-                                                        } else null,
-                                                        onMoveToNotesClick = { onMoveToNotes(item) },
-                                                        onExportClick = {
-                                                            val exportName = item.fileName.ifBlank {
-                                                                item.title.ifBlank { "vault_note" } + ".txt"
-                                                            }
-                                                            pendingExportItem = item
-                                                            exportFileLauncher.launch(exportName)
-                                                        },
-                                                        onDeleteClick = { pendingDeleteItem = item },
-                                                        onToggleFavorite = { performToggleFavorite(item) },
                                                         onToggleChecklistItem = { idx -> performToggleChecklist(item, idx) },
                                                         modifier = cardDragModifier
                                                     )
@@ -1141,7 +1113,6 @@ fun VaultScreen(
                                         ) {
                                             gridItems(displayedItems, key = { it.id }) { item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
-                                                val isEditable = isVaultItemEditable(item, metaNote)
                                                 val isDragging = draggedItemId == item.id
                                                 val isSelected = selectedActionItem?.id == item.id
                                                 val dragScale by animateFloatAsState(
@@ -1215,19 +1186,6 @@ fun VaultScreen(
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
                                                         },
-                                                        onEditClick = if (isEditable) {
-                                                            { openVaultItem(item, initialEditMode = true) }
-                                                        } else null,
-                                                        onMoveToNotesClick = { onMoveToNotes(item) },
-                                                        onExportClick = {
-                                                            val exportName = item.fileName.ifBlank {
-                                                                item.title.ifBlank { "vault_note" } + ".txt"
-                                                            }
-                                                            pendingExportItem = item
-                                                            exportFileLauncher.launch(exportName)
-                                                        },
-                                                        onDeleteClick = { pendingDeleteItem = item },
-                                                        onToggleFavorite = { performToggleFavorite(item) },
                                                         modifier = cardDragModifier
                                                     )
                                                 }
@@ -1251,7 +1209,6 @@ fun VaultScreen(
                                         ) {
                                             itemsIndexed(displayedItems, key = { _, item -> item.id }) { index, item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
-                                                val isEditable = isVaultItemEditable(item, metaNote)
                                                 val isDragging = draggedItemId == item.id
                                                 val isSelected = selectedActionItem?.id == item.id
                                                 val dragScale by animateFloatAsState(
@@ -1327,19 +1284,6 @@ fun VaultScreen(
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
                                                         },
-                                                        onEditClick = if (isEditable) {
-                                                            { openVaultItem(item, initialEditMode = true) }
-                                                        } else null,
-                                                        onMoveToNotesClick = { onMoveToNotes(item) },
-                                                        onExportClick = {
-                                                            val exportName = item.fileName.ifBlank {
-                                                                item.title.ifBlank { "vault_note" } + ".txt"
-                                                            }
-                                                            pendingExportItem = item
-                                                            exportFileLauncher.launch(exportName)
-                                                        },
-                                                        onDeleteClick = { pendingDeleteItem = item },
-                                                        onToggleFavorite = { performToggleFavorite(item) },
                                                         modifier = cardDragModifier
                                                     )
                                                 }
@@ -1482,7 +1426,6 @@ fun VaultScreen(
                                                 }
                                                 itemsIndexed(bucket.items, key = { _, item -> item.id }) { idx, item ->
                                                     val metaNote = vaultNoteMetaMap[item.id]
-                                                    val isEditable = isVaultItemEditable(item, metaNote)
                                                     val isSelected = selectedActionItem?.id == item.id
                                                     DisposableEffect(item.id) {
                                                         onDispose {
@@ -1517,20 +1460,7 @@ fun VaultScreen(
                                                                 } else {
                                                                     openVaultItem(item, initialEditMode = false)
                                                                 }
-                                                            },
-                                                            onEditClick = if (isEditable) {
-                                                                { openVaultItem(item, initialEditMode = true) }
-                                                            } else null,
-                                                            onMoveToNotesClick = { onMoveToNotes(item) },
-                                                            onExportClick = {
-                                                                val exportName = item.fileName.ifBlank {
-                                                                    item.title.ifBlank { "vault_note" } + ".txt"
-                                                                }
-                                                                pendingExportItem = item
-                                                                exportFileLauncher.launch(exportName)
-                                                            },
-                                                            onDeleteClick = { pendingDeleteItem = item },
-                                                            onToggleFavorite = { performToggleFavorite(item) }
+                                                            }
                                                         )
                                                     }
                                                 }

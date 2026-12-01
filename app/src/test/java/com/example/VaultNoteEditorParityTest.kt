@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import com.example.data.model.NoteEntity
 import com.example.data.model.VaultItemEntity
 import com.example.ui.screens.VaultScreen
@@ -13,6 +15,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
@@ -95,7 +99,17 @@ class VaultNoteEditorParityTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("vault_edit_item_${item.id}").performClick()
+        composeRule.onNodeWithTag("vault_card_${item.id}").performTouchInput {
+            down(center)
+        }
+        ShadowSystemClock.advanceBy(Duration.ofMillis(560))
+        composeRule.mainClock.advanceTimeBy(560L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vault_card_${item.id}").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vault_popup_edit").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("editor_content_input").assertIsDisplayed()

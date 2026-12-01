@@ -197,14 +197,32 @@ class VaultScreenParityTest {
         composeRule.onNodeWithTag("vault_popup_export").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("vault_popup_delete").performScrollTo().assertIsDisplayed()
 
+        // Explicitly verify Vault cards are clean and contain ZERO inline action buttons
+        composeRule.onAllNodesWithTag("vault_favorite_item_v_pinned").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vault_edit_item_v_pinned").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vault_move_to_notes_v_pinned").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vault_export_item_v_pinned").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("vault_delete_item_v_pinned").assertCountEquals(0)
+
         // Tap Pin in contextual bar
         composeRule.onNodeWithTag("vault_popup_pin").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals("v_checklist", toggledPinId)
         composeRule.onAllNodesWithTag("vault_contextual_top_bar").assertCountEquals(0)
 
-        // Direct Favorite button on card works too
-        composeRule.onNodeWithTag("vault_favorite_item_v_pinned").performClick()
+        // Open contextual bar via long-press on v_pinned -> tap Favorite and verify
+        composeRule.onNodeWithTag("vault_card_v_pinned").performTouchInput {
+            down(center)
+        }
+        ShadowSystemClock.advanceBy(Duration.ofMillis(560))
+        composeRule.mainClock.advanceTimeBy(560L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vault_card_v_pinned").performTouchInput {
+            up()
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("vault_popup_favorite").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals("v_pinned", toggledFavoriteId)
 

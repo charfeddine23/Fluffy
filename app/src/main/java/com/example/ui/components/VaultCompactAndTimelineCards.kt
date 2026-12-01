@@ -188,11 +188,6 @@ fun VaultTimelineRow(
     showTopConnector: Boolean,
     showBottomConnector: Boolean,
     onClick: () -> Unit,
-    onEditClick: (() -> Unit)? = null,
-    onMoveToNotesClick: () -> Unit,
-    onExportClick: () -> Unit,
-    onDeleteClick: () -> Unit,
-    onToggleFavorite: (() -> Unit)? = null,
     isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -360,25 +355,6 @@ fun VaultTimelineRow(
                         isDarkSurface = surfaceColors.effectiveDark,
                         isArabic = isArabic,
                         noteId = visuals.reminderBadgeId
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    VaultFooterActions(
-                        itemId = item.id,
-                        isAudio = visuals.isAudio,
-                        isFavorite = visuals.isFavorite,
-                        metaColor = metaColor,
-                        onToggleFavorite = onToggleFavorite,
-                        onEditClick = onEditClick,
-                        onMoveToNotesClick = onMoveToNotesClick,
-                        onExportClick = onExportClick,
-                        onDeleteClick = onDeleteClick
                     )
                 }
             }

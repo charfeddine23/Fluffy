@@ -23,13 +23,8 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
@@ -44,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -63,7 +57,6 @@ import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -192,11 +185,6 @@ fun VaultNoteStyleCard(
     isDark: Boolean,
     isArabic: Boolean,
     onClick: () -> Unit,
-    onEditClick: (() -> Unit)? = null,
-    onMoveToNotesClick: () -> Unit,
-    onExportClick: () -> Unit,
-    onDeleteClick: () -> Unit,
-    onToggleFavorite: (() -> Unit)? = null,
     onToggleChecklistItem: ((Int) -> Unit)? = null,
     isDragging: Boolean = false,
     isSelected: Boolean = false,
@@ -322,6 +310,23 @@ fun VaultNoteStyleCard(
                                 imageVector = Icons.Default.PushPin,
                                 contentDescription = "Pinned",
                                 tint = Color(0xFFFBBF24),
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+
+                    if (visuals.isFavorite) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF43F5E).copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Favorite,
+                                contentDescription = "Favorite",
+                                tint = Color(0xFFF43F5E),
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -493,44 +498,30 @@ fun VaultNoteStyleCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Footer: Date + Integrity + Favorite / Edit / Move Back / Export / Delete
+            // Clean Footer: Date + Integrity Status (actions open only via long press)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                    Text(
-                        text = formatVaultDate(visuals.updatedAt, isArabic),
-                        fontSize = 10.5.sp,
-                        color = metaColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (visuals.isIntegrityValid) {
-                            if (isArabic) "محفوظ حرفياً ✓" else "Immutable ✓"
-                        } else {
-                            if (isArabic) "نسخة محلية" else "Local Copy"
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF10B981),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                VaultFooterActions(
-                    itemId = item.id,
-                    isAudio = visuals.isAudio,
-                    isFavorite = visuals.isFavorite,
-                    metaColor = metaColor,
-                    onToggleFavorite = onToggleFavorite,
-                    onEditClick = onEditClick,
-                    onMoveToNotesClick = onMoveToNotesClick,
-                    onExportClick = onExportClick,
-                    onDeleteClick = onDeleteClick
+                Text(
+                    text = formatVaultDate(visuals.updatedAt, isArabic),
+                    fontSize = 10.5.sp,
+                    color = metaColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (visuals.isIntegrityValid) {
+                        if (isArabic) "محفوظ حرفياً ✓" else "Immutable ✓"
+                    } else {
+                        if (isArabic) "نسخة محلية" else "Local Copy"
+                    },
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF10B981),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -544,11 +535,6 @@ fun VaultGalleryCard(
     isDark: Boolean,
     isArabic: Boolean,
     onClick: () -> Unit,
-    onEditClick: (() -> Unit)? = null,
-    onMoveToNotesClick: () -> Unit,
-    onExportClick: () -> Unit,
-    onDeleteClick: () -> Unit,
-    onToggleFavorite: (() -> Unit)? = null,
     isDragging: Boolean = false,
     isSelected: Boolean = false,
     modifier: Modifier = Modifier
@@ -686,6 +672,14 @@ fun VaultGalleryCard(
                             modifier = Modifier.size(15.dp)
                         )
                     }
+                    if (visuals.isFavorite) {
+                        Icon(
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = "Favorite",
+                            tint = Color(0xFFF43F5E),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                     if (visuals.isAudio) {
                         Icon(
                             imageVector = Icons.Default.GraphicEq,
@@ -750,20 +744,7 @@ fun VaultGalleryCard(
                         fontSize = 10.sp,
                         color = metaColor,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 4.dp)
-                    )
-
-                    VaultFooterActions(
-                        itemId = item.id,
-                        isAudio = visuals.isAudio,
-                        isFavorite = visuals.isFavorite,
-                        metaColor = metaColor,
-                        onToggleFavorite = onToggleFavorite,
-                        onEditClick = onEditClick,
-                        onMoveToNotesClick = onMoveToNotesClick,
-                        onExportClick = onExportClick,
-                        onDeleteClick = onDeleteClick
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -780,11 +761,6 @@ fun VaultMagazineCard(
     isDark: Boolean,
     isArabic: Boolean,
     onClick: () -> Unit,
-    onEditClick: (() -> Unit)? = null,
-    onMoveToNotesClick: () -> Unit,
-    onExportClick: () -> Unit,
-    onDeleteClick: () -> Unit,
-    onToggleFavorite: (() -> Unit)? = null,
     isDragging: Boolean = false,
     isSelected: Boolean = false,
     modifier: Modifier = Modifier
@@ -953,20 +929,29 @@ fun VaultMagazineCard(
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 6.dp)
+                            modifier = Modifier.weight(1f)
                         )
-
-                        VaultFooterActions(
-                            itemId = item.id,
-                            isAudio = visuals.isAudio,
-                            isFavorite = visuals.isFavorite,
-                            metaColor = metaColor,
-                            onToggleFavorite = onToggleFavorite,
-                            onEditClick = onEditClick,
-                            onMoveToNotesClick = onMoveToNotesClick,
-                            onExportClick = onExportClick,
-                            onDeleteClick = onDeleteClick
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (visuals.isPinned) {
+                                Icon(
+                                    imageVector = Icons.Default.PushPin,
+                                    contentDescription = "Pinned",
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            if (visuals.isFavorite) {
+                                Icon(
+                                    imageVector = Icons.Default.Favorite,
+                                    contentDescription = "Favorite",
+                                    tint = Color(0xFFF43F5E),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1062,13 +1047,26 @@ fun VaultMagazineCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (visuals.isPinned) {
-                            Icon(
-                                imageVector = Icons.Default.PushPin,
-                                contentDescription = "Pinned",
-                                tint = Color(0xFFFBBF24),
-                                modifier = Modifier.size(14.dp)
-                            )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (visuals.isPinned) {
+                                Icon(
+                                    imageVector = Icons.Default.PushPin,
+                                    contentDescription = "Pinned",
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            if (visuals.isFavorite) {
+                                Icon(
+                                    imageVector = Icons.Default.Favorite,
+                                    contentDescription = "Favorite",
+                                    tint = Color(0xFFF43F5E),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
 
@@ -1126,117 +1124,12 @@ fun VaultMagazineCard(
                             fontSize = 10.5.sp,
                             color = metaColor,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(end = 4.dp)
-                        )
-
-                        VaultFooterActions(
-                            itemId = item.id,
-                            isAudio = visuals.isAudio,
-                            isFavorite = visuals.isFavorite,
-                            metaColor = metaColor,
-                            onToggleFavorite = onToggleFavorite,
-                            onEditClick = onEditClick,
-                            onMoveToNotesClick = onMoveToNotesClick,
-                            onExportClick = onExportClick,
-                            onDeleteClick = onDeleteClick
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun VaultFooterActions(
-    itemId: String,
-    isAudio: Boolean,
-    isFavorite: Boolean = false,
-    metaColor: Color = Color(0xFF94A3B8),
-    onToggleFavorite: (() -> Unit)? = null,
-    onEditClick: (() -> Unit)? = null,
-    onMoveToNotesClick: () -> Unit,
-    onExportClick: () -> Unit,
-    onDeleteClick: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        if (onToggleFavorite != null) {
-            CompactVaultActionIcon(
-                icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                contentDescription = tr("مفضلة", "Favori", "Toggle Favorite", "Anurif"),
-                tint = if (isFavorite) Color(0xFFF43F5E) else metaColor.copy(alpha = 0.72f),
-                testTag = "vault_favorite_item_$itemId",
-                onClick = onToggleFavorite
-            )
-        }
-        if (onEditClick != null) {
-            CompactVaultActionIcon(
-                icon = Icons.Default.Edit,
-                contentDescription = tr("تعديل في الـ Vault", "Modifier", "Edit in Vault", "Ẓreg"),
-                tint = Color(0xFFC084FC),
-                testTag = "vault_edit_item_$itemId",
-                onClick = onEditClick
-            )
-        }
-        CompactVaultActionIcon(
-            icon = Icons.Default.LockOpen,
-            contentDescription = if (isAudio) {
-                tr("إخراج إلى التسجيلات", "Déplacer vers Enregistrements", "Move to Recordings", "Smutti ɣer ikelsen")
-            } else {
-                tr("إخراج إلى المسودات", "Déplacer vers Notes", "Move to Notes", "Smutti ɣer tazmilt")
-            },
-            tint = Color(0xFF10B981),
-            testTag = "vault_move_to_notes_$itemId",
-            onClick = onMoveToNotesClick
-        )
-        CompactVaultActionIcon(
-            icon = Icons.Default.Download,
-            contentDescription = tr("تصدير إلى الهاتف", "Exporter", "Export", "Sifeḍ"),
-            tint = Color(0xFF38BDF8),
-            testTag = "vault_export_item_$itemId",
-            onClick = onExportClick
-        )
-        CompactVaultActionIcon(
-            icon = Icons.Default.DeleteOutline,
-            contentDescription = tr("حذف من الـ Vault", "Supprimer du Vault", "Delete from Vault", "Kkes seg Vault"),
-            tint = Color(0xFFF43F5E),
-            testTag = "vault_delete_item_$itemId",
-            onClick = onDeleteClick
-        )
-    }
-}
-
-@Composable
-private fun CompactVaultActionIcon(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(28.dp)
-            .testTag(testTag)
-            .clip(CircleShape)
-            .background(tint.copy(alpha = 0.13f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true),
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(15.dp)
-        )
     }
 }
 
