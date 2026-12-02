@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -97,7 +98,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.RichFormatAction
+import com.example.data.storage.NoteImageStorageManager
 import com.example.reminders.NoteReminderScheduler
+import com.example.ui.theme.tr
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppFontFamily
 
@@ -707,6 +710,8 @@ fun EditorNoteHeader(
     currentPage: Int,
     canAppendAnotherPage: Boolean,
     totalNoteBytes: Long,
+    isLocalOnlyOverLimit: Boolean = false,
+    attachedImagesCount: Int = 0,
     isPremium: Boolean,
     maxAllowedPages: Int,
     pageChipListState: LazyListState,
@@ -860,6 +865,7 @@ fun EditorNoteHeader(
                 val activePageDisplayIdx = currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
                 val sizeRatio = totalNoteBytes.toFloat() / NotePagesCodec.MAX_NOTE_BYTES.toFloat()
                 val sizeIndicatorColor = when {
+                    isLocalOnlyOverLimit -> Color(0xFFF59E0B)
                     sizeRatio >= 0.96f -> Color(0xFFEF4444)
                     sizeRatio >= 0.80f -> Color(0xFFF59E0B)
                     else -> metaColor
@@ -970,10 +976,10 @@ fun EditorNoteHeader(
                         )
                     }
 
-                    // Compact size badge only when note grows meaningful or near cap
-                    if (pages.size > 1 || totalNoteBytes >= 4096L) {
+                    // Compact size badge when note grows meaningful, multi-page, or has attached media
+                    if (pages.size > 1 || totalNoteBytes >= 4096L || attachedImagesCount > 0 || isLocalOnlyOverLimit) {
                         Text(
-                            text = NotePagesCodec.formatSizeKb(totalNoteBytes, isArabic),
+                            text = NoteImageStorageManager.formatByteSize(totalNoteBytes, isArabic),
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = sizeIndicatorColor,
@@ -1027,6 +1033,68 @@ fun EditorNoteHeader(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Persistent 900 KB local-only storage warning banner (never blocks local saving)
+        AnimatedVisibility(visible = isLocalOnlyOverLimit) {
+            val formattedSize = NoteImageStorageManager.formatByteSize(totalNoteBytes, isArabic)
+            val warningTint = Color(0xFFF59E0B)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(warningTint.copy(alpha = if (isDark) 0.18f else 0.13f))
+                    .border(1.dp, warningTint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                    .testTag("editor_local_size_warning_banner"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(warningTint.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = tr(
+                            "محفوظة محلياً فقط",
+                            "Stockage local uniquement",
+                            "Local storage only",
+                            "Aḥfaḍ deg tilifun kan"
+                        ),
+                        tint = warningTint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(
+                            "حجم الملاحظة ($formattedSize) تخطى 900 ك.ب",
+                            "Taille ($formattedSize) > 900 Ko",
+                            "Note size ($formattedSize) exceeds 900 KB",
+                            "Tiddi ($formattedSize) tɛedda 900 KB"
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isDark) Color(0xFFFDE68A) else Color(0xFF92400E)
+                    )
+                    Text(
+                        text = tr(
+                            "يتم حفظ هذه الملاحظة محلياً في هاتفك فقط ولن تُزامَن مع السحابة.",
+                            "Enregistrée localement sur votre téléphone uniquement sans sync cloud.",
+                            "Saved locally on your phone only and won't sync to the cloud.",
+                            "Ad tettwaḥfeḍ deg tilifun-ik kan (war sync deg usigna)."
+                        ),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = if (isDark) Color(0xFFFEF3C7).copy(alpha = 0.88f) else Color(0xFF78350F)
+                    )
                 }
             }
         }

@@ -23,6 +23,7 @@ import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.AudioStorageManager
 import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
+import com.example.data.storage.NoteImageStorageManager
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.AppThemeRegistry
@@ -93,7 +94,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     )
     val isColoredBordersEnabled = MutableStateFlow(prefs.getBoolean("colored_container_borders", true))
     val isLiquidGlassButtonsEnabled = MutableStateFlow(prefs.getBoolean("liquid_glass_buttons_enabled", false))
-    val isSecondLiquidGlassEnabled = MutableStateFlow(prefs.getBoolean("second_liquid_glass_enabled", false))
     val isFloatingGlassDockEnabled = MutableStateFlow(prefs.getBoolean("floating_glass_dock_enabled", false))
     val notesSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("notes_sort_order", NotesSortOrder.CUSTOM.id)))
     val vaultSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("vault_sort_order", NotesSortOrder.CUSTOM.id)))
@@ -411,6 +411,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                                 val existing = repository.getNoteBySyncId(remoteNote.syncId)
                                 val savedId = if (existing == null) {
                                     repository.insertOrUpdate(remoteNote.copy(id = 0L))
+                                } else if (!NoteImageStorageManager.canSyncNoteToCloud(existing)) {
+                                    // Local note exceeds 900 KB — keep local device copy intact
+                                    existing.id
                                 } else if (remoteNote.updatedAt > existing.updatedAt) {
                                     // Preserve local device audio attachment if local audio exists or exceeds 900 MB cloud limit
                                     val keepLocalAudio = existing.audioFilePath.isNotBlank() &&
@@ -430,7 +433,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                                 } else {
                                     existing.id
                                 }
-                                if (savedId > 0L) {
+                                if (savedId > 0L && (existing == null || NoteImageStorageManager.canSyncNoteToCloud(existing))) {
                                     if (!remoteNote.isDeleted && remoteNote.reminderAt > System.currentTimeMillis()) {
                                         NoteReminderScheduler.scheduleReminder(getApplication(), savedId, remoteNote.reminderAt, remoteNote.syncId)
                                     } else if (remoteNote.isDeleted || remoteNote.reminderAt <= 0L) {
@@ -442,10 +445,13 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                             if (!remoteSnapshot.hasPendingWrites) {
                                 remoteSnapshot.removedSyncIds.forEach { sid ->
                                     if (editingNote.value?.syncId != sid) {
-                                        repository.getNoteBySyncId(sid)?.let { toRemove ->
-                                            NoteReminderScheduler.cancelReminder(getApplication(), toRemove.id)
+                                        val toRemove = repository.getNoteBySyncId(sid)
+                                        if (toRemove == null || NoteImageStorageManager.canSyncNoteToCloud(toRemove)) {
+                                            if (toRemove != null) {
+                                                NoteReminderScheduler.cancelReminder(getApplication(), toRemove.id)
+                                            }
+                                            repository.deleteBySyncId(sid)
                                         }
-                                        repository.deleteBySyncId(sid)
                                     }
                                 }
                             }
@@ -514,6 +520,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         val remoteBySync = remoteNotes.associateBy { it.syncId }
 
         for (local in localNotes) {
+            if (!NoteImageStorageManager.canSyncNoteToCloud(local)) continue
             val remote = remoteBySync[local.syncId]
             if (remote == null || local.updatedAt > remote.updatedAt) {
                 FirebaseSyncRepository.upsertNote(app, uid, local)
@@ -523,6 +530,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             val local = localBySync[remote.syncId]
             if (local == null) {
                 repository.insertOrUpdate(remote.copy(id = 0L))
+            } else if (!NoteImageStorageManager.canSyncNoteToCloud(local)) {
+                // Keep >900KB local-only note untouched
+                continue
             } else if (remote.updatedAt > local.updatedAt) {
                 val keepLocalAudio = local.audioFilePath.isNotBlank() &&
                     (remote.audioFilePath.isBlank() || !AudioCloudPolicy.canStoreNoteAudioInCloud(local))
@@ -668,12 +678,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     fun setLiquidGlassButtonsEnabled(enabled: Boolean) {
         isLiquidGlassButtonsEnabled.value = enabled
         commitPrefs { putBoolean("liquid_glass_buttons_enabled", enabled) }
-        persistSettingsSnapshot(syncToCloud = true)
-    }
-
-    fun setSecondLiquidGlassEnabled(enabled: Boolean) {
-        isSecondLiquidGlassEnabled.value = enabled
-        commitPrefs { putBoolean("second_liquid_glass_enabled", enabled) }
         persistSettingsSnapshot(syncToCloud = true)
     }
 
@@ -1083,7 +1087,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         profileLastName = profileLastName.value,
         profileAvatarChoice = profileAvatarChoice.value,
         liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled.value,
-        secondLiquidGlassEnabled = isSecondLiquidGlassEnabled.value,
+        secondLiquidGlassEnabled = false,
         notesSortOrder = notesSortOrder.value.id,
         floatingGlassDockEnabled = isFloatingGlassDockEnabled.value
     )
@@ -1147,7 +1151,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         isScreenshotProtectionEnabled.value = s.nonScreenshotEnabled
         isColoredBordersEnabled.value = s.coloredContainerBorders
         isLiquidGlassButtonsEnabled.value = s.liquidGlassButtonsEnabled
-        isSecondLiquidGlassEnabled.value = s.secondLiquidGlassEnabled
         isFloatingGlassDockEnabled.value = s.floatingGlassDockEnabled
         notesSortOrder.value = NotesSortOrder.fromId(s.notesSortOrder)
         selectedCategory.value = s.selectedCategory
@@ -1181,7 +1184,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean("non_screenshot_enabled", s.nonScreenshotEnabled)
             putBoolean("colored_container_borders", s.coloredContainerBorders)
             putBoolean("liquid_glass_buttons_enabled", s.liquidGlassButtonsEnabled)
-            putBoolean("second_liquid_glass_enabled", s.secondLiquidGlassEnabled)
+            remove("second_liquid_glass_enabled")
             putBoolean("floating_glass_dock_enabled", s.floatingGlassDockEnabled)
             putString("notes_sort_order", NotesSortOrder.fromId(s.notesSortOrder).id)
             putString("selected_category", s.selectedCategory)
@@ -1502,6 +1505,16 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         if (isArabic.value) "حجم التسجيل يتعدى 900 م.ب — محفوظ محلياً فقط ولن يُخزَّن سحابياً"
                         else "Audio exceeds 900 MB — saved locally only, excluded from cloud"
                     )
+                } else if (NoteImageStorageManager.isNoteOverLocalLimit(saved)) {
+                    showSnackbar(
+                        translateText(
+                            appLanguage.value,
+                            ar = "حجم الملاحظة تخطى 900 ك.ب — تم حفظها محلياً في الهاتف فقط 📱",
+                            fr = "Taille > 900 Ko — note enregistrée localement sur le téléphone uniquement 📱",
+                            en = "Note exceeds 900 KB — saved locally on your phone only 📱",
+                            tzm = "Tazmilt tɛedda 900 KB — tettwaḥfeḍ deg tilifun-ik kan 📱"
+                        )
+                    )
                 } else {
                     showSnackbar(if (isArabic.value) "تم حفظ الملاحظة حرفياً بنجاح ✨" else "Note saved verbatim ✨")
                 }
@@ -1637,8 +1650,21 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     fun deletePermanentlyFromTrash(note: NoteEntity) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                NoteReminderScheduler.cancelReminder(getApplication(), note.id)
+                val app = getApplication<Application>()
+                val candidateImages = NoteImageStorageManager.extractImagePaths(note)
+                NoteReminderScheduler.cancelReminder(app, note.id)
                 repository.deleteNote(note)
+                if (candidateImages.isNotEmpty()) {
+                    val remainingVaultMeta = vaultDao.getAllVaultItemsOnce().mapNotNull {
+                        LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
+                    }
+                    NoteImageStorageManager.cleanupOrphanedImages(
+                        context = app,
+                        candidatePaths = candidateImages,
+                        remainingNotes = repository.getAllNotesOnce(),
+                        remainingVaultMetaNotes = remainingVaultMeta
+                    )
+                }
             }
             syncNoteDeleteIfSignedIn(note.syncId)
             showSnackbar(if (isArabic.value) "تم الحذف النهائي" else "Permanently deleted")
@@ -1648,9 +1674,22 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     fun emptyTrash() {
         viewModelScope.launch {
             val trashed = withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
                 val items = repository.getTrashedNotesOnce()
-                items.forEach { NoteReminderScheduler.cancelReminder(getApplication(), it.id) }
+                val candidateImages = items.flatMap { NoteImageStorageManager.extractImagePaths(it) }.distinct()
+                items.forEach { NoteReminderScheduler.cancelReminder(app, it.id) }
                 repository.emptyTrash()
+                if (candidateImages.isNotEmpty()) {
+                    val remainingVaultMeta = vaultDao.getAllVaultItemsOnce().mapNotNull {
+                        LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
+                    }
+                    NoteImageStorageManager.cleanupOrphanedImages(
+                        context = app,
+                        candidatePaths = candidateImages,
+                        remainingNotes = repository.getAllNotesOnce(),
+                        remainingVaultMetaNotes = remainingVaultMeta
+                    )
+                }
                 items
             }
             val uid = currentUser.value?.uid
@@ -1924,9 +1963,22 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         if (notes.isEmpty()) return
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                val app = getApplication<Application>()
+                val candidateImages = notes.flatMap { NoteImageStorageManager.extractImagePaths(it) }.distinct()
                 notes.forEach { note ->
-                    NoteReminderScheduler.cancelReminder(getApplication(), note.id)
+                    NoteReminderScheduler.cancelReminder(app, note.id)
                     repository.deleteNote(note)
+                }
+                if (candidateImages.isNotEmpty()) {
+                    val remainingVaultMeta = vaultDao.getAllVaultItemsOnce().mapNotNull {
+                        LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
+                    }
+                    NoteImageStorageManager.cleanupOrphanedImages(
+                        context = app,
+                        candidatePaths = candidateImages,
+                        remainingNotes = repository.getAllNotesOnce(),
+                        remainingVaultMetaNotes = remainingVaultMeta
+                    )
                 }
             }
             notes.forEach { syncNoteDeleteIfSignedIn(it.syncId) }
@@ -2292,7 +2344,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val app = getApplication<Application>()
-                val savedVaultItem = withContext(Dispatchers.IO) {
+                val (savedVaultItem, isOver900KbLocal) = withContext(Dispatchers.IO) {
                     val now = System.currentTimeMillis()
                     val rawNote = NoteEntity(
                         title = title,
@@ -2311,6 +2363,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         updatedAt = now,
                         syncId = UUID.randomUUID().toString()
                     )
+                    val over900Kb = NoteImageStorageManager.isNoteOverLocalLimit(rawNote)
                     val saved = LocalDeviceStorageManager.saveNoteAsVaultItem(app, rawNote)
                     vaultDao.insertImmutableItem(saved)
                     if (audioFilePath.isNotBlank() && !audioFilePath.startsWith("content://")) {
@@ -2320,11 +2373,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                             oldAudio.delete()
                         }
                     }
-                    saved
+                    saved to over900Kb
                 }
                 vaultMetaRevision.value += 1L
 
-                val allowedInCloud = AudioCloudPolicy.canStoreVaultItemInCloud(savedVaultItem)
+                val allowedInCloud = AudioCloudPolicy.canStoreVaultItemInCloud(savedVaultItem) && !isOver900KbLocal
                 if (allowedInCloud) {
                     currentUser.value?.uid?.let { uid ->
                         launch(Dispatchers.IO) {
@@ -2334,13 +2387,23 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val isAudio = audioDurationSec > 0 || audioFilePath.isNotBlank()
                 showSnackbar(
-                    translateText(
-                        appLanguage.value,
-                        ar = if (isAudio) "تم حفظ التسجيل الصوتي في الـ Vault 🎙️🔒" else "تم حفظ المدونة في الـ Vault 📝🔒",
-                        fr = if (isAudio) "Note vocale enregistrée dans le Vault 🎙️🔒" else "Note enregistrée dans le Vault 📝🔒",
-                        en = if (isAudio) "Voice note saved in Vault 🎙️🔒" else "Note saved in Vault 📝🔒",
-                        tzm = if (isAudio) "Tira n yimesli tekles deg Vault 🎙️🔒" else "Tira tekles deg Vault 📝🔒"
-                    )
+                    if (isOver900KbLocal) {
+                        translateText(
+                            appLanguage.value,
+                            ar = "حجم الملاحظة تخطى 900 ك.ب — تم حفظها محلياً في الهاتف فقط 🔒📱",
+                            fr = "Taille > 900 Ko — enregistrée localement sur le téléphone uniquement 🔒📱",
+                            en = "Note exceeds 900 KB — saved locally on your phone only 🔒📱",
+                            tzm = "Tazmilt tɛedda 900 KB — tettwaḥfeḍ deg tilifun-ik kan 🔒📱"
+                        )
+                    } else {
+                        translateText(
+                            appLanguage.value,
+                            ar = if (isAudio) "تم حفظ التسجيل الصوتي في الـ Vault 🎙️🔒" else "تم حفظ المدونة في الـ Vault 📝🔒",
+                            fr = if (isAudio) "Note vocale enregistrée dans le Vault 🎙️🔒" else "Note enregistrée dans le Vault 📝🔒",
+                            en = if (isAudio) "Voice note saved in Vault 🎙️🔒" else "Note saved in Vault 📝🔒",
+                            tzm = if (isAudio) "Tira n yimesli tekles deg Vault 🎙️🔒" else "Tira tekles deg Vault 📝🔒"
+                        )
+                    }
                 )
             } catch (e: Exception) {
                 showSnackbar(
@@ -2373,7 +2436,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 val app = getApplication<Application>()
-                val updated = withContext(Dispatchers.IO) {
+                val (updated, isOver900KbLocal) = withContext(Dispatchers.IO) {
+                    val decodedPages = NotePagesCodec.decodePages(content, pagesJson)
+                    val over900Kb = NoteImageStorageManager.isOverLocalThreshold(
+                        NoteImageStorageManager.calculateTotalNoteBytes(title, decodedPages, checklist)
+                    )
                     val saved = LocalDeviceStorageManager.updateVaultNoteAndAudioItem(
                         context = app,
                         existingItem = existingItem,
@@ -2399,11 +2466,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     } else {
                         NoteReminderScheduler.cancelVaultReminder(app, saved.id)
                     }
-                    saved
+                    saved to over900Kb
                 }
                 vaultMetaRevision.value += 1L
 
-                if (AudioCloudPolicy.canStoreVaultItemInCloud(updated)) {
+                if (AudioCloudPolicy.canStoreVaultItemInCloud(updated) && !isOver900KbLocal) {
                     currentUser.value?.uid?.let { uid ->
                         launch(Dispatchers.IO) {
                             FirebaseSyncRepository.upsertVaultItem(app, uid, updated)
@@ -2413,13 +2480,23 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 if (showFeedback) {
                     val isAudio = audioDurationSec > 0 || audioFilePath.isNotBlank()
                     showSnackbar(
-                        translateText(
-                            appLanguage.value,
-                            ar = if (isAudio) "تم تحديث التسجيل الصوتي في الـ Vault ✓" else "تم تحديث المدونة في الـ Vault ✓",
-                            fr = if (isAudio) "Note vocale mise à jour dans le Vault ✓" else "Note mise à jour dans le Vault ✓",
-                            en = if (isAudio) "Voice note updated in Vault ✓" else "Note updated in Vault ✓",
-                            tzm = if (isAudio) "Tira n yimesli ttwaseqdec deg Vault ✓" else "Tira ttwaseqdec deg Vault ✓"
-                        )
+                        if (isOver900KbLocal) {
+                            translateText(
+                                appLanguage.value,
+                                ar = "حجم الملاحظة تخطى 900 ك.ب — تم حفظها محلياً في الهاتف فقط 🔒📱",
+                                fr = "Taille > 900 Ko — enregistrée localement sur le téléphone uniquement 🔒📱",
+                                en = "Note exceeds 900 KB — saved locally on your phone only 🔒📱",
+                                tzm = "Tazmilt tɛedda 900 KB — tettwaḥfeḍ deg tilifun-ik kan 🔒📱"
+                            )
+                        } else {
+                            translateText(
+                                appLanguage.value,
+                                ar = if (isAudio) "تم تحديث التسجيل الصوتي في الـ Vault ✓" else "تم تحديث المدونة في الـ Vault ✓",
+                                fr = if (isAudio) "Note vocale mise à jour dans le Vault ✓" else "Note mise à jour dans le Vault ✓",
+                                en = if (isAudio) "Voice note updated in Vault ✓" else "Note updated in Vault ✓",
+                                tzm = if (isAudio) "Tira n yimesli ttwaseqdec deg Vault ✓" else "Tira ttwaseqdec deg Vault ✓"
+                            )
+                        }
                     )
                 }
             } catch (e: Exception) {
@@ -2653,10 +2730,24 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    NoteReminderScheduler.cancelVaultReminder(getApplication(), item.id)
+                    val app = getApplication<Application>()
+                    val existingMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(app, item.id)
+                    val candidateImages = existingMeta?.let { NoteImageStorageManager.extractImagePaths(it) }.orEmpty()
+                    NoteReminderScheduler.cancelVaultReminder(app, item.id)
                     markVaultIdDeleted(item.id)
                     vaultDao.deleteVaultItemById(item.id)
-                    LocalDeviceStorageManager.deleteVaultItemFromDisk(getApplication(), item)
+                    LocalDeviceStorageManager.deleteVaultItemFromDisk(app, item)
+                    if (candidateImages.isNotEmpty()) {
+                        val remainingVaultMeta = vaultDao.getAllVaultItemsOnce().mapNotNull {
+                            LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
+                        }
+                        NoteImageStorageManager.cleanupOrphanedImages(
+                            context = app,
+                            candidatePaths = candidateImages,
+                            remainingNotes = repository.getAllNotesOnce(),
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
                 }
                 currentUser.value?.uid?.let { uid ->
                     launch(Dispatchers.IO) {

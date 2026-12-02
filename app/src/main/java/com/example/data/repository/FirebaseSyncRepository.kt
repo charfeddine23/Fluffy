@@ -8,10 +8,12 @@ import androidx.credentials.CredentialManager
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.example.data.model.NoteEntity
+import com.example.data.model.NotePagesCodec
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
+import com.example.data.storage.NoteImageStorageManager
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -227,6 +229,9 @@ object FirebaseSyncRepository {
     // --- Cloud Firestore Notes Sync (users/{userId}/notes) ---
 
     suspend fun upsertNote(context: Context, userId: String, note: NoteEntity) {
+        // Rule: Notes (content + attached images) exceeding 900 KB are saved locally only and MUST NOT sync to cloud.
+        if (!NoteImageStorageManager.canSyncNoteToCloud(note)) return
+
         val db = getFirestoreOrNull(context) ?: return
         val syncKey = note.syncId.ifBlank { return }
         val allowAudioInCloud = AudioCloudPolicy.canStoreNoteAudioInCloud(note)
@@ -453,6 +458,8 @@ object FirebaseSyncRepository {
     suspend fun upsertVaultItemIfAbsent(context: Context, userId: String, item: VaultItemEntity) {
         // Rule: Audio recordings exceeding 900 MB MUST NOT be stored in the cloud.
         if (!AudioCloudPolicy.canStoreVaultItemInCloud(item)) return
+        val vaultMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(context, item.id)
+        if (vaultMeta != null && !NoteImageStorageManager.canSyncNoteToCloud(vaultMeta)) return
 
         val db = getFirestoreOrNull(context) ?: return
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT/${item.id}"
@@ -503,6 +510,8 @@ object FirebaseSyncRepository {
      */
     suspend fun upsertVaultItem(context: Context, userId: String, item: VaultItemEntity) {
         if (!AudioCloudPolicy.canStoreVaultItemInCloud(item)) return
+        val vaultMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(context, item.id)
+        if (vaultMeta != null && !NoteImageStorageManager.canSyncNoteToCloud(vaultMeta)) return
 
         val db = getFirestoreOrNull(context) ?: return
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT/${item.id}"

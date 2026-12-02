@@ -22,6 +22,7 @@ import java.util.Date
 import java.util.Locale
 
 enum class InsertFeatureType {
+    IMAGE,
     TABLE,
     TODO_CHECKBOX,
     CHECKLIST_CARD,
@@ -1904,7 +1905,8 @@ object RichTextCodec {
         alt: String = "Image"
     ): TextFieldValue {
         val cleanAlt = alt.replace("[", "").replace("]", "").replace("\n", " ").trim().ifEmpty { "Image" }
-        val markdown = "![$cleanAlt]($imagePath)"
+        val cleanPath = imagePath.replace("\n", "").replace("\r", "").trim()
+        val markdown = "![$cleanAlt]($cleanPath)"
         return insertTableAtSelection(text, selection, markdown)
     }
 

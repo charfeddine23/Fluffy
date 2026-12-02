@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextRange
@@ -316,31 +317,31 @@ class ProFeaturesRegressionTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("archive_card_10").assertIsDisplayed()
-        composeRule.onNodeWithTag("archive_card_10").performTouchInput { down(center) }
+        composeRule.onNodeWithTag("archive_note_card_10").assertIsDisplayed()
+        composeRule.onNodeWithTag("archive_note_card_10").performTouchInput { down(center) }
         ShadowSystemClock.advanceBy(Duration.ofMillis(560))
         composeRule.mainClock.advanceTimeBy(560L)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("archive_card_10").performTouchInput { up() }
+        composeRule.onNodeWithTag("archive_note_card_10").performTouchInput { up() }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("batch_selection_top_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("batch_archive_btn").performClick()
+        composeRule.onNodeWithTag("batch_archive_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, unarchivedBatchCount)
 
         showTrash.value = true
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("trash_card_20").assertIsDisplayed()
-        composeRule.onNodeWithTag("trash_card_20").performTouchInput { down(center) }
+        composeRule.onNodeWithTag("trash_note_card_20").assertIsDisplayed()
+        composeRule.onNodeWithTag("trash_note_card_20").performTouchInput { down(center) }
         ShadowSystemClock.advanceBy(Duration.ofMillis(560))
         composeRule.mainClock.advanceTimeBy(560L)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("trash_card_20").performTouchInput { up() }
+        composeRule.onNodeWithTag("trash_note_card_20").performTouchInput { up() }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("batch_selection_top_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("batch_restore_btn").performClick()
+        composeRule.onNodeWithTag("batch_restore_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, restoredBatchCount)
     }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
@@ -717,7 +718,7 @@ fun EditorOutlineBottomSheet(
 // ---------------------------------------------------------------------------
 
 enum class SlashCommandId {
-    H1, H2, H3, CHECKBOX, TOGGLE_BLOCK, TABLE, BULLET_LIST, NUMBERED_LIST,
+    ADD_IMAGE, H1, H2, H3, CHECKBOX, TOGGLE_BLOCK, TABLE, BULLET_LIST, NUMBERED_LIST,
     QUOTE, CALLOUT, CODE_BLOCK, DIVIDER, DATE_STAMP, TIME_STAMP, STATUS_BADGE, VOICE_MEMO, IMAGE_OCR
 }
 
@@ -731,6 +732,7 @@ data class SlashCommandItem(
 )
 
 private val slashCommandsCatalog = listOf(
+    SlashCommandItem(SlashCommandId.ADD_IMAGE, "image photo picture gallery add", "إضافة صورة", "Add Image", Icons.Default.AddPhotoAlternate, Color(0xFF38BDF8)),
     SlashCommandItem(SlashCommandId.H1, "h1 heading1 title", "عنوان 1", "Heading 1", Icons.Default.Title, Color(0xFF38BDF8)),
     SlashCommandItem(SlashCommandId.H2, "h2 heading2 subtitle", "عنوان 2", "Heading 2", Icons.Default.Title, Color(0xFF60A5FA)),
     SlashCommandItem(SlashCommandId.CHECKBOX, "todo task check checkbox", "مهمة", "Todo", Icons.Default.CheckBox, Color(0xFF10B981)),
@@ -746,7 +748,7 @@ private val slashCommandsCatalog = listOf(
     SlashCommandItem(SlashCommandId.TIME_STAMP, "time clock now", "الوقت", "Time", Icons.Default.Schedule, Color(0xFF14B8A6)),
     SlashCommandItem(SlashCommandId.STATUS_BADGE, "status badge tag", "شارة", "Status", Icons.Default.Label, Color(0xFFEC4899)),
     SlashCommandItem(SlashCommandId.VOICE_MEMO, "voice audio record mic", "صوتية", "Voice", Icons.Default.Mic, Color(0xFFF43F5E)),
-    SlashCommandItem(SlashCommandId.IMAGE_OCR, "image ocr scan photo", "صورة/مسح", "Image/OCR", Icons.Default.DocumentScanner, Color(0xFF0EA5E9))
+    SlashCommandItem(SlashCommandId.IMAGE_OCR, "ocr scan text", "مسح/OCR", "Scan/OCR", Icons.Default.DocumentScanner, Color(0xFF0EA5E9))
 )
 
 data class SlashQueryMatch(
@@ -890,6 +892,8 @@ fun EditorQuickMetaStrip(
     onOpenStyleSheet: () -> Unit,
     onToggleFind: () -> Unit,
     onOpenOutline: () -> Unit,
+    onAddImage: (() -> Unit)? = null,
+    imageCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -901,6 +905,24 @@ fun EditorQuickMetaStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        if (onAddImage != null) {
+            MetaActionChip(
+                label = if (imageCount > 0) {
+                    if (isArabic) "صورة ($imageCount)" else "Photo ($imageCount)"
+                } else {
+                    if (isArabic) "إضافة صورة" else "Add Photo"
+                },
+                icon = Icons.Default.AddPhotoAlternate,
+                isActive = imageCount > 0,
+                accentColor = accentColor,
+                textColor = textColor,
+                pillFill = pillFill,
+                isDark = isDark,
+                onClick = onAddImage,
+                testTag = "editor_add_image_chip"
+            )
+        }
+
         // Category pill
         val categoryText = category.ifBlank { if (isArabic) "بدون تصنيف" else "General" }
         MetaActionChip(

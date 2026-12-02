@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckBox
@@ -76,6 +77,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString as UiAnnotatedString
 import androidx.compose.material3.Button
@@ -146,9 +148,11 @@ import com.example.data.model.MarkdownTableData
 import com.example.data.model.RichBlock
 import com.example.data.model.RichFormatAction
 import com.example.data.model.RichTextCodec
+import com.example.data.storage.NoteImageStorageManager
 import java.io.File
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppFontOption
+import com.example.ui.theme.tr
 import kotlin.math.roundToInt
 
 /**
@@ -443,7 +447,17 @@ private data class InsertMenuDescriptor(
 )
 
 private val insertFeatureDescriptors: List<InsertMenuDescriptor> = listOf(
-    // 0: Interactive & Media (5 items)
+    // 0: Interactive & Media (6 items)
+    InsertMenuDescriptor(
+        type = InsertFeatureType.IMAGE,
+        categoryIdx = 0,
+        titleAr = "إضافة صورة",
+        titleEn = "Add Image",
+        subtitleAr = "إرفاق صورة من المعرض داخل الصفحة",
+        subtitleEn = "Attach a gallery photo into page",
+        icon = Icons.Default.AddPhotoAlternate,
+        tint = Color(0xFF38BDF8)
+    ),
     InsertMenuDescriptor(
         type = InsertFeatureType.TABLE,
         categoryIdx = 0,
@@ -452,7 +466,7 @@ private val insertFeatureDescriptors: List<InsertMenuDescriptor> = listOf(
         subtitleAr = "إنشاء جدول بصفوف وأعمدة مخصصة",
         subtitleEn = "Custom rows & columns grid",
         icon = Icons.Default.TableChart,
-        tint = Color(0xFF38BDF8)
+        tint = Color(0xFF0EA5E9)
     ),
     InsertMenuDescriptor(
         type = InsertFeatureType.TODO_CHECKBOX,
@@ -802,8 +816,55 @@ fun InsertFeaturesBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Featured Quick Insert Strip (Image/Scanner, Checklist, Voice Note, Divider)
+            // Featured Quick Insert Strip (Add Image + Image/Scanner, Checklist, Voice Note, Divider)
             if (searchQuery.isBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF38BDF8).copy(alpha = if (isDark) 0.16f else 0.11f))
+                        .border(
+                            width = 1.dp,
+                            color = Color(0xFF38BDF8).copy(alpha = if (isDark) 0.42f else 0.30f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = true)
+                        ) { onSelectFeature(InsertFeatureType.IMAGE) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .testTag("quick_insert_add_image"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AddPhotoAlternate,
+                        contentDescription = tr("إضافة صورة", "Ajouter image", "Add Image", "Rnu tawlaft"),
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("إضافة صورة إلى الملاحظة", "Ajouter une image", "Add Image to Note", "Rnu tawlaft ɣer tira"),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = textColor
+                        )
+                        Text(
+                            text = tr(
+                                "إذا تخطى الحجم 900 ك.ب تُحفظ محلياً في الهاتف",
+                                "Si > 900 Ko, sauvegardée localement",
+                                "Notes over 900 KB are saved locally on phone",
+                                "Ma tezri 900 KB, ad tettwasekles da kan"
+                            ),
+                            fontSize = 11.sp,
+                            color = metaColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2112,6 +2173,36 @@ fun insertTableInSegmentedPage(
     )
 }
 
+fun insertImageInSegmentedPage(
+    pageText: String,
+    preferredSegmentIndex: Int,
+    segmentSelections: Map<Int, TextRange>,
+    imagePath: String,
+    alt: String = "Image"
+): String {
+    val segments = RichTextCodec.splitPageIntoEditorSegments(pageText)
+    val (segIdx, seg) = resolveActiveTextSegment(segments, preferredSegmentIndex)
+    val localSel = (segmentSelections[segIdx] ?: TextRange(seg.text.length)).let {
+        TextRange(it.start.coerceIn(0, seg.text.length), it.end.coerceIn(0, seg.text.length))
+    }
+    val nextSegVal = RichTextCodec.insertImageAtSelection(
+        text = seg.text,
+        selection = localSel,
+        imagePath = imagePath,
+        alt = alt
+    )
+    val hasBlockBefore = segIdx > 0 && segments.getOrNull(segIdx - 1) !is EditorPageSegment.TextSegment
+    val hasBlockAfter = segIdx < segments.lastIndex && segments.getOrNull(segIdx + 1) !is EditorPageSegment.TextSegment
+    return RichTextCodec.replaceSegmentInPage(
+        rawText = pageText,
+        segStart = seg.startOffset,
+        segEnd = seg.endOffset,
+        newSegmentText = nextSegVal.text,
+        hasTableBefore = hasBlockBefore,
+        hasTableAfter = hasBlockAfter
+    )
+}
+
 /**
  * Segment-aware rich editor that splits raw Markdown Pipe Tables out of BasicTextField
  * so tables render purely as sleek interactive visual cards with ZERO raw `|` or `---` symbols.
@@ -2925,6 +3016,15 @@ private fun ToggleBlockViewCard(
                             textColor = textColor,
                             metaColor = metaColor
                         )
+                        is RichBlock.Image -> InlineMarkdownImageCard(
+                            alt = child.alt,
+                            path = child.path,
+                            isDark = isDark,
+                            isArabic = isArabic,
+                            accentColor = accentColor,
+                            metaColor = metaColor,
+                            onDelete = null
+                        )
                         else -> Unit
                     }
                 }
@@ -3044,6 +3144,7 @@ private fun InlineMarkdownImageCard(
     metaColor: Color,
     onDelete: (() -> Unit)? = null
 ) {
+    var showFullscreen by remember(path) { mutableStateOf(false) }
     val modelData = remember(path) {
         val trimmed = path.trim()
         if (trimmed.startsWith("/") || trimmed.startsWith("file:")) {
@@ -3053,6 +3154,11 @@ private fun InlineMarkdownImageCard(
             trimmed
         }
     }
+    val fileByteSize = remember(path) { NoteImageStorageManager.resolveLocalFileByteSize(path) }
+    val formattedFileSize = remember(fileByteSize, isArabic) {
+        if (fileByteSize > 0L) NoteImageStorageManager.formatByteSize(fileByteSize, isArabic) else ""
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -3060,13 +3166,18 @@ private fun InlineMarkdownImageCard(
             .clip(RoundedCornerShape(16.dp))
             .background(if (isDark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.03f))
             .border(1.dp, accentColor.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
-            .padding(8.dp),
+            .padding(8.dp)
+            .testTag("editor_inline_image_card"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true)
+                ) { showFullscreen = true }
         ) {
             SubcomposeAsyncImage(
                 model = modelData,
@@ -3115,15 +3226,43 @@ private fun InlineMarkdownImageCard(
                 }
             )
 
+            // File size & expand badge on top-start
+            if (formattedFileSize.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF0F172A).copy(alpha = 0.72f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ZoomIn,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = formattedFileSize,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+
             if (onDelete != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(32.dp)
+                        .padding(4.dp)
+                        .minimumInteractiveComponentSize()
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF0F172A).copy(alpha = 0.78f))
-                        .border(0.8.dp, Color(0xFFEF4444).copy(alpha = 0.65f), CircleShape)
+                        .background(Color(0xFF0F172A).copy(alpha = 0.80f))
+                        .border(0.9.dp, Color(0xFFEF4444).copy(alpha = 0.70f), CircleShape)
                         .clickable { onDelete() }
                         .testTag("editor_delete_image_button"),
                     contentAlignment = Alignment.Center
@@ -3132,7 +3271,7 @@ private fun InlineMarkdownImageCard(
                         imageVector = Icons.Default.DeleteOutline,
                         contentDescription = if (isArabic) "حذف الصورة" else "Delete Image",
                         tint = Color(0xFFEF4444),
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
             }
@@ -3148,6 +3287,73 @@ private fun InlineMarkdownImageCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+
+    if (showFullscreen) {
+        Dialog(
+            onDismissRequest = { showFullscreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF020617).copy(alpha = 0.94f))
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars))
+                    .padding(16.dp)
+            ) {
+                SubcomposeAsyncImage(
+                    model = modelData,
+                    contentDescription = alt.ifBlank { if (isArabic) "معاينة الصورة" else "Image Preview" },
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 48.dp)
+                )
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (formattedFileSize.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = formattedFileSize,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .clickable { showFullscreen = false }
+                            .testTag("image_lightbox_close_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = tr("إغلاق", "Fermer", "Close", "Mdel"),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

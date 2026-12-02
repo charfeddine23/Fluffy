@@ -131,7 +131,6 @@ fun FluffyHomeScreen(
     val selectedThemeId by viewModel.selectedThemeId.collectAsState()
     val isColoredBordersEnabled by viewModel.isColoredBordersEnabled.collectAsState()
     val isLiquidGlassButtonsEnabled by viewModel.isLiquidGlassButtonsEnabled.collectAsState()
-    val isSecondLiquidGlassEnabled by viewModel.isSecondLiquidGlassEnabled.collectAsState()
     val isFloatingGlassDockEnabled by viewModel.isFloatingGlassDockEnabled.collectAsState()
     val fabMenuStyle by viewModel.fabMenuStyle.collectAsState()
     val selectedFontId by viewModel.selectedFontId.collectAsState()
@@ -1518,8 +1517,6 @@ fun FluffyHomeScreen(
                 onToggleColoredBorders = { viewModel.setColoredBordersEnabled(it) },
                 isLiquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
                 onToggleLiquidGlassButtons = { viewModel.setLiquidGlassButtonsEnabled(it) },
-                isSecondLiquidGlassEnabled = isSecondLiquidGlassEnabled,
-                onToggleSecondLiquidGlass = { viewModel.setSecondLiquidGlassEnabled(it) },
                 isFloatingGlassDockEnabled = isFloatingGlassDockEnabled,
                 onToggleFloatingGlassDock = { viewModel.setFloatingGlassDockEnabled(it) },
                 fabMenuStyle = fabMenuStyle,

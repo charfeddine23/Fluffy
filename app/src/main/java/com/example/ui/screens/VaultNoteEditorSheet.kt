@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,10 +33,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
@@ -50,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +64,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +99,7 @@ import com.example.data.model.RichTextCodec
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.AudioStorageManager
+import com.example.data.storage.NoteImageStorageManager
 import com.example.ui.components.AudioPlayerCard
 import com.example.ui.components.DocumentStyleBottomSheet
 import com.example.ui.components.InsertFeaturesBottomSheet
@@ -102,6 +111,7 @@ import com.example.ui.components.TableEditorDialog
 import com.example.ui.components.VoiceRecorderDialog
 import com.example.ui.components.WritingFormattingBar
 import com.example.ui.components.applyActionToSegmentedPage
+import com.example.ui.components.insertImageInSegmentedPage
 import com.example.ui.components.insertSnippetInSegmentedPage
 import com.example.ui.components.insertTableInSegmentedPage
 import com.example.ui.components.resolveActiveTextSegment
@@ -109,6 +119,7 @@ import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
+import kotlinx.coroutines.launch
 
 @Composable
 fun VaultNoteEditorSheet(
@@ -247,8 +258,11 @@ fun VaultNoteEditorSheet(
         )
     }
 
+    val coroutineScope = rememberCoroutineScope()
     var showStyleSheet by remember { mutableStateOf(false) }
     var showVoiceRecorder by remember(existingItem?.id) { mutableStateOf(initialStartVoiceRecorder) }
+    var showLocalSize900KbWarningDialog by remember(existingItem?.id) { mutableStateOf(false) }
+    var warned900KbForCurrentVaultNote by remember(existingItem?.id) { mutableStateOf(false) }
 
     val audioPickLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -347,6 +361,72 @@ fun VaultNoteEditorSheet(
         )
         segmentCompositions["$pageIdx:${result.targetSegmentIndex}"] = null
         pendingStylesByPage.remove(pageIdx)
+    }
+
+    val vaultPagesSnap = pages.toList()
+    val vaultTitlesSnap = pageTitles.toList()
+    val vaultEncodedEntries = remember(vaultPagesSnap, vaultTitlesSnap) {
+        vaultPagesSnap.indices.map { idx ->
+            NotePagesCodec.encodePageEntry(vaultTitlesSnap.getOrElse(idx) { "" }, vaultPagesSnap[idx])
+        }
+    }
+    val totalVaultNoteBytes = remember(title, vaultEncodedEntries, checklist.toList()) {
+        NoteImageStorageManager.calculateTotalNoteBytes(title, vaultEncodedEntries, checklist.toList())
+    }
+    val isVaultOver900Kb = NoteImageStorageManager.isOverLocalThreshold(totalVaultNoteBytes)
+    var previousVaultOver900Kb by remember(existingItem?.id) {
+        mutableStateOf(existingMeta != null && NoteImageStorageManager.isNoteOverLocalLimit(existingMeta))
+    }
+    LaunchedEffect(existingItem?.id, isVaultOver900Kb) {
+        if (!isVaultOver900Kb) {
+            warned900KbForCurrentVaultNote = false
+        } else if (!previousVaultOver900Kb && !warned900KbForCurrentVaultNote) {
+            warned900KbForCurrentVaultNote = true
+            showLocalSize900KbWarningDialog = true
+        }
+        previousVaultOver900Kb = isVaultOver900Kb
+    }
+
+    val vaultImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val stored = NoteImageStorageManager.copyImageUriToInternalStorage(context, uri) ?: return@launch
+                if (safePageIdx in pages.indices) {
+                    val updatedPage = insertImageInSegmentedPage(
+                        pageText = pages[safePageIdx],
+                        preferredSegmentIndex = activeSegmentByPage[safePageIdx] ?: 0,
+                        segmentSelections = pageSegmentSelections(safePageIdx),
+                        imagePath = stored.filePath,
+                        alt = stored.displayName
+                    )
+                    pages[safePageIdx] = updatedPage
+                    clearPageSegments(safePageIdx)
+                    val latestSegs = RichTextCodec.splitPageIntoEditorSegments(updatedPage)
+                    val tailIdx = latestSegs.indexOfLast { it is EditorPageSegment.TextSegment }.coerceAtLeast(0)
+                    activeSegmentByPage[safePageIdx] = tailIdx
+                    segmentSelections["$safePageIdx:$tailIdx"] = TextRange(0)
+                    pendingStylesByPage.remove(safePageIdx)
+
+                    val updatedEncoded = pages.indices.map { idx ->
+                        NotePagesCodec.encodePageEntry(pageTitles.getOrElse(idx) { "" }, pages[idx])
+                    }
+                    val updatedBytes = NoteImageStorageManager.calculateTotalNoteBytes(title, updatedEncoded, checklist.toList())
+                    if (NoteImageStorageManager.isOverLocalThreshold(updatedBytes)) {
+                        warned900KbForCurrentVaultNote = true
+                        previousVaultOver900Kb = true
+                        showLocalSize900KbWarningDialog = true
+                    }
+                }
+            }
+        }
+    }
+
+    fun launchVaultAddImagePicker() {
+        vaultImagePickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
     }
 
     fun applyInsertFeatureToPage(pageIdx: Int, feature: InsertFeatureType) {
@@ -678,6 +758,64 @@ fun VaultNoteEditorSheet(
                                         }
                                     }
                                 }
+
+                                FluffyOutlinedButton(
+                                    onClick = { launchVaultAddImagePicker() },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("vault_editor_add_image_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = Color(0xFF0EA5E9),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = tr("إضافة صورة إلى الملاحظة", "Ajouter une image", "Add Photo to Note", "Rnu tugna"),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textColor
+                                    )
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = isVaultOver900Kb) {
+                            val formattedSize = NoteImageStorageManager.formatByteSize(totalVaultNoteBytes, isArabic)
+                            val warningTint = Color(0xFFF59E0B)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(warningTint.copy(alpha = if (effectiveDark) 0.18f else 0.13f))
+                                    .border(1.dp, warningTint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .testTag("vault_editor_local_size_warning_banner"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CloudOff,
+                                    contentDescription = tr("حفظ محلي فقط", "Local uniquement", "Local only", "Deg tilifun kan"),
+                                    tint = warningTint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = tr(
+                                        "الحجم ($formattedSize) تخطى 900 ك.ب — ستُحفظ هذه الملاحظة محلياً في هاتفك فقط.",
+                                        "Taille ($formattedSize) > 900 Ko — enregistrée localement sur votre téléphone uniquement.",
+                                        "Size ($formattedSize) exceeds 900 KB — saved locally on your phone only.",
+                                        "Tiddi ($formattedSize) tɛedda 900 KB — ad tettwaḥfeḍ deg tilifun-ik kan."
+                                    ),
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    color = if (effectiveDark) Color(0xFFFDE68A) else Color(0xFF92400E),
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
 
@@ -892,6 +1030,18 @@ fun VaultNoteEditorSheet(
                                         activeSegmentByPage[safePageIdx] = 0
                                         pendingStylesByPage.remove(safePageIdx)
                                     }
+                                },
+                                onDeleteImage = { imgSeg ->
+                                    if (safePageIdx in pages.indices) {
+                                        pages[safePageIdx] = RichTextCodec.deleteImageAtRange(
+                                            activePageText,
+                                            imgSeg.startOffset,
+                                            imgSeg.endOffset
+                                        )
+                                        clearPageSegments(safePageIdx)
+                                        activeSegmentByPage[safePageIdx] = 0
+                                        pendingStylesByPage.remove(safePageIdx)
+                                    }
                                 }
                             )
                         }
@@ -1067,6 +1217,7 @@ fun VaultNoteEditorSheet(
             onSelectFeature = { feature ->
                 showInsertSheet = false
                 when (feature) {
+                    InsertFeatureType.IMAGE -> launchVaultAddImagePicker()
                     InsertFeatureType.TABLE -> {
                         editingTableTarget = null
                         showTableDialog = true
@@ -1259,5 +1410,84 @@ fun VaultNoteEditorSheet(
                 showVoiceRecorder = false
             }
         )
+    }
+
+    if (showLocalSize900KbWarningDialog) {
+        val formattedSize = NoteImageStorageManager.formatByteSize(totalVaultNoteBytes, isArabic)
+        val warningTint = Color(0xFFF59E0B)
+        Dialog(onDismissRequest = { showLocalSize900KbWarningDialog = false }) {
+            LiquidGlassCard(
+                isDark = effectiveDark,
+                tint = selectedTint,
+                shape = RoundedCornerShape(26.dp),
+                borderWidth = 1.4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("vault_size_900kb_warning_dialog")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(warningTint.copy(alpha = 0.18f))
+                            .border(1.dp, warningTint.copy(alpha = 0.55f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = tr("حفظ محلي فقط", "Local uniquement", "Local only", "Deg tilifun kan"),
+                            tint = warningTint,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Text(
+                        text = tr(
+                            "تنبيه: الحجم تخطى 900 كيلوبايت",
+                            "Attention : taille > 900 Ko",
+                            "Warning: Note exceeds 900 KB",
+                            "Alɣu: Tiddi tɛedda 900 KB"
+                        ),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textColor,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = tr(
+                            "الحجم الحالي ($formattedSize). سيتم حفظ هذه الملاحظة محلياً في الهاتف فقط ولن تُرفع للسحابة.",
+                            "Taille actuelle ($formattedSize). Cette note sera enregistrée localement sur votre téléphone uniquement.",
+                            "Current size ($formattedSize). This note is saved locally on your phone only and won't sync to the cloud.",
+                            "Tiddi tura ($formattedSize). Ad tettwaḥfeḍ deg tilifun-ik kan."
+                        ),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        color = metaColor,
+                        textAlign = TextAlign.Center
+                    )
+                    FluffyButton(
+                        onClick = { showLocalSize900KbWarningDialog = false },
+                        shape = RoundedCornerShape(14.dp),
+                        accentTint = warningTint,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("vault_size_900kb_warning_dismiss_btn")
+                    ) {
+                        Text(
+                            text = tr("فهمت", "Compris", "Got it", "Fehmeɣ"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+        }
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
@@ -40,12 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteBackgroundCanvas
@@ -53,6 +56,7 @@ import com.example.data.model.NoteBackgroundCatalog
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
 import com.example.data.storage.AudioCloudPolicy
+import com.example.data.storage.NoteImageStorageManager
 import com.example.reminders.NoteReminderScheduler
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.tr
@@ -96,6 +100,15 @@ fun NoteCard(
 
     val checklistItems = remember(note.checklistJson) {
         ChecklistItem.jsonToList(note.checklistJson)
+    }
+    val attachedImageCount = remember(note.content, note.pagesJson) {
+        NoteImageStorageManager.countImages(note)
+    }
+    val firstImageFile = remember(note.content, note.pagesJson) {
+        NoteImageStorageManager.firstExistingImageFile(note)
+    }
+    val isOverLocalLimit = remember(note.title, note.content, note.pagesJson, note.checklistJson) {
+        NoteImageStorageManager.isNoteOverLocalLimit(note)
     }
 
     val titleColor = surfaceColors.titleColor
@@ -255,6 +268,35 @@ fun NoteCard(
                             }
                         }
                     }
+
+                    if (attachedImageCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .testTag("note_card_image_count_${note.id}")
+                                .clip(CircleShape)
+                                .background(Color(0xFF0EA5E9).copy(alpha = 0.2f))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Image,
+                                    contentDescription = tr("صور مرفقة", "Images", "Attached images", "Tugniwin"),
+                                    tint = Color(0xFF38BDF8),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "$attachedImageCount",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF38BDF8)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -367,6 +409,81 @@ fun NoteCard(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
+            if (firstImageFile != null) {
+                Box(
+                    modifier = Modifier
+                        .testTag("note_card_image_preview_${note.id}")
+                        .fillMaxWidth()
+                        .height(136.dp)
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(
+                            width = 0.8.dp,
+                            color = cardAccent.copy(alpha = if (surfaceColors.effectiveDark) 0.30f else 0.18f),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                ) {
+                    SubcomposeAsyncImage(
+                        model = firstImageFile,
+                        contentDescription = note.title.ifBlank { tr("صورة مرفقة", "Image jointe", "Attached photo", "Tugna") },
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (attachedImageCount > 1) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "+${attachedImageCount - 1}",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isOverLocalLimit) {
+                val warningTint = Color(0xFFF59E0B)
+                Row(
+                    modifier = Modifier
+                        .testTag("note_card_local_limit_${note.id}")
+                        .padding(bottom = 8.dp)
+                        .clip(CircleShape)
+                        .background(warningTint.copy(alpha = if (surfaceColors.effectiveDark) 0.22f else 0.13f))
+                        .border(1.dp, warningTint.copy(alpha = 0.45f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CloudOff,
+                        contentDescription = tr("محلي فقط", "Local uniquement", "Local only", "Deg tilifun kan"),
+                        tint = warningTint,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = tr(
+                            "محلي فقط (> 900 ك.ب)",
+                            "Local (> 900 Ko)",
+                            "Local only (> 900 KB)",
+                            "Tilifun kan (> 900 KB)"
+                        ),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = warningTint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             if (note.reminderAt > 0L) {
                 NoteReminderChipBadge(
                     reminderAt = note.reminderAt,
@@ -457,6 +574,10 @@ fun GalleryNoteCard(
     }
     val checklistItems = remember(note.checklistJson) { ChecklistItem.jsonToList(note.checklistJson) }
     val totalPages = remember(note.content, note.pagesJson) { NotePagesCodec.pageCount(note) }
+    val galleryFirstImage = remember(note.content, note.pagesJson) { NoteImageStorageManager.firstExistingImageFile(note) }
+    val galleryOverLocalLimit = remember(note.title, note.content, note.pagesJson, note.checklistJson) {
+        NoteImageStorageManager.isNoteOverLocalLimit(note)
+    }
     val cardAccent = surfaceColors.accentColor
     val titleColor = surfaceColors.titleColor
     val bodyColor = surfaceColors.bodyColor
@@ -480,7 +601,14 @@ fun GalleryNoteCard(
             .height(216.dp)
     ) {
         // Artwork / Gradient Header Backdrop
-        if (bgPreset != null) {
+        if (galleryFirstImage != null) {
+            SubcomposeAsyncImage(
+                model = galleryFirstImage,
+                contentDescription = note.title.ifBlank { tr("صورة مرفقة", "Image jointe", "Attached photo", "Tugna") },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        } else if (bgPreset != null) {
             NoteBackgroundCanvas(
                 preset = bgPreset,
                 isCompactCard = true,
@@ -580,6 +708,14 @@ fun GalleryNoteCard(
                             imageVector = Icons.Default.PushPin,
                             contentDescription = "Pinned",
                             tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    if (galleryOverLocalLimit) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = tr("محلي فقط (> 900 ك.ب)", "Local (> 900 Ko)", "Local only (> 900 KB)", "Tilifun kan"),
+                            tint = Color(0xFFF59E0B),
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -741,12 +877,22 @@ fun MagazineNoteCard(
         if (isLeadFeature) {
             // Featured Hero Issue Layout
             Column(modifier = Modifier.fillMaxWidth()) {
+                val magFirstImage = remember(note.content, note.pagesJson) {
+                    NoteImageStorageManager.firstExistingImageFile(note)
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(104.dp)
                 ) {
-                    if (bgPreset != null) {
+                    if (magFirstImage != null) {
+                        SubcomposeAsyncImage(
+                            model = magFirstImage,
+                            contentDescription = note.title.ifBlank { tr("صورة مرفقة", "Image jointe", "Attached photo", "Tugna") },
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize()
+                        )
+                    } else if (bgPreset != null) {
                         NoteBackgroundCanvas(
                             preset = bgPreset,
                             isCompactCard = true,

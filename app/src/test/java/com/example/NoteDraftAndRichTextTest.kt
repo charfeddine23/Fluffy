@@ -194,8 +194,9 @@ class NoteDraftAndRichTextTest {
     }
 
     @Test
-    fun `writing mode formatting toggles strikethrough highlight H3 and 19 insert features cleanly`() {
-        assertEquals(19, InsertFeatureType.entries.size)
+    fun `writing mode formatting toggles strikethrough highlight H3 and 21 insert features cleanly`() {
+        assertEquals(21, InsertFeatureType.entries.size)
+        assertTrue(InsertFeatureType.IMAGE in InsertFeatureType.entries)
 
         val strike = RichTextCodec.applyRichAction(
             TextFieldValue("تشطيب", TextRange(0, 5)),

@@ -14,11 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
@@ -92,14 +93,11 @@ class SecondLiquidGlassTest {
     }
 
     @Test
-    fun appearanceSettingsTogglesSecondLiquidGlassSwitch() {
-        var secondGlassEnabled by mutableStateOf(false)
-
+    fun appearanceSettingsDoesNotShowSecondLiquidGlassSwitch() {
         composeRule.setContent {
             FluffyTheme(
                 darkTheme = true,
-                themePreset = AppThemeRegistry.defaultDark,
-                secondLiquidGlassEnabled = secondGlassEnabled
+                themePreset = AppThemeRegistry.defaultDark
             ) {
                 SettingsDrawer(
                     isOpen = true,
@@ -112,20 +110,13 @@ class SecondLiquidGlassTest {
                     onLockAppNow = {},
                     onToggleTheme = {},
                     onToggleViewMode = {},
-                    isSecondLiquidGlassEnabled = secondGlassEnabled,
-                    onToggleSecondLiquidGlass = { secondGlassEnabled = it },
                     initialSubPage = "APPEARANCE"
                 )
             }
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("second_liquid_glass_switch")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .performClick()
-        composeRule.waitForIdle()
-        assertTrue(secondGlassEnabled)
+        composeRule.onAllNodesWithTag("second_liquid_glass_switch").assertCountEquals(0)
     }
 
     @Test

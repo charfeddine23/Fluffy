@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,8 @@ import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
@@ -129,12 +132,16 @@ fun StatsBottomSheet(
     val textColor = preset.onSurface
     val metaColor = preset.onSurfaceVariant
 
+    val currentLang = LocalAppLanguage.current
+    val resolvedLang = if (!isArabic && currentLang == AppLanguage.ARABIC) AppLanguage.ENGLISH else currentLang
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = if (isDark) Color(0xFF0A0F1D) else Color(0xFFFFFFFF),
         dragHandle = null
     ) {
+        CompositionLocalProvider(LocalAppLanguage provides resolvedLang) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -619,6 +626,7 @@ fun StatsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+        }
         }
     }
 }

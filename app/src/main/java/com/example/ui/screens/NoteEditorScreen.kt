@@ -63,9 +63,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.CircularProgressIndicator
@@ -134,6 +136,7 @@ import com.example.data.model.NotePagesCodec
 import com.example.data.model.RichFormatAction
 import com.example.data.model.RichTextCodec
 import com.example.data.storage.AudioCloudPolicy
+import com.example.data.storage.NoteImageStorageManager
 import com.example.ui.components.AudioPlayerCard
 import com.example.ui.components.DocumentStyleBottomSheet
 import com.example.ui.components.EditorFindReplaceBar
@@ -160,15 +163,20 @@ import com.example.ui.components.applyActionToSegmentedPage
 import com.example.ui.components.extractActiveSlashQuery
 import com.example.ui.components.filterSlashCommands
 import com.example.ui.components.findEditorMatches
+import com.example.ui.components.insertImageInSegmentedPage
 import com.example.ui.components.insertSnippetInSegmentedPage
 import com.example.ui.components.insertTableInSegmentedPage
 import com.example.ui.components.removeSlashQueryFromSegment
 import com.example.ui.components.replaceAllMatches
 import com.example.ui.components.replaceSingleMatch
 import com.example.ui.components.resolveActiveTextSegment
+import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.tr
+import com.example.ui.theme.translateText
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -295,6 +303,9 @@ fun NoteEditorScreen(
     var showStatusBadgeDialog by remember { mutableStateOf(false) }
     var showImageScanDialog by remember { mutableStateOf(false) }
     var isExtractingOcr by remember { mutableStateOf(false) }
+    var isAttachingImage by remember { mutableStateOf(false) }
+    var showLocalSize900KbWarningDialog by remember(noteIdentityKey) { mutableStateOf(false) }
+    var warned900KbForCurrentNote by remember(noteIdentityKey) { mutableStateOf(false) }
     var isFocusMode by remember { mutableStateOf(false) }
     var editorTextAlign by remember(noteIdentityKey) { mutableStateOf(initialTextAlign) }
     var editingTableTarget by remember { mutableStateOf<MarkdownTableData?>(null) }
@@ -343,11 +354,32 @@ fun NoteEditorScreen(
     }
     val page1Content = encodedPageEntries.firstOrNull().orEmpty()
     val encodedExtraPages = remember(encodedPageEntries) { NotePagesCodec.encodeExtraPages(encodedPageEntries) }
-    val totalNoteBytes = remember(title, encodedPageEntries, checklistItems.toList()) {
+    val textPayloadBytes = remember(title, encodedPageEntries, checklistItems.toList()) {
         NotePagesCodec.estimateNoteBytes(title, encodedPageEntries, checklistItems.toList())
     }
+    val attachedImagesCount = remember(encodedPageEntries) {
+        NoteImageStorageManager.countImages(encodedPageEntries)
+    }
+    val attachedImagesBytes = remember(encodedPageEntries) {
+        NoteImageStorageManager.calculateAttachedImagesBytes(encodedPageEntries)
+    }
+    val totalNoteSizeWithMediaBytes = textPayloadBytes + attachedImagesBytes
+    val isLocalOnlyOver900Kb = NoteImageStorageManager.isOverLocalThreshold(totalNoteSizeWithMediaBytes)
+    var previousIsOver900Kb by remember(noteIdentityKey) {
+        mutableStateOf(NoteImageStorageManager.isNoteOverLocalLimit(note))
+    }
+    LaunchedEffect(noteIdentityKey, isLocalOnlyOver900Kb, isEditMode) {
+        if (!isLocalOnlyOver900Kb) {
+            warned900KbForCurrentNote = false
+        } else if (isEditMode && !previousIsOver900Kb && !warned900KbForCurrentNote) {
+            warned900KbForCurrentNote = true
+            showLocalSize900KbWarningDialog = true
+        }
+        previousIsOver900Kb = isLocalOnlyOver900Kb
+    }
+
     val canAppendAnotherPage = pages.size < maxAllowedPages &&
-        totalNoteBytes + 8L <= NotePagesCodec.MAX_NOTE_BYTES
+        textPayloadBytes + 8L <= NotePagesCodec.MAX_NOTE_BYTES
 
     val pagerPageCount = if (isEditMode && canAppendAnotherPage) {
         pages.size + 1
@@ -442,7 +474,7 @@ fun NoteEditorScreen(
             triggerLimitWarning(isCountLimit = true)
             return
         }
-        if (totalNoteBytes + 8L > NotePagesCodec.MAX_NOTE_BYTES) {
+        if (textPayloadBytes + 8L > NotePagesCodec.MAX_NOTE_BYTES) {
             triggerLimitWarning(isCountLimit = false)
             return
         }
@@ -512,7 +544,7 @@ fun NoteEditorScreen(
     }
 
     fun updateTitleBounded(newTitle: String) {
-        val currentBytesWithoutTitle = totalNoteBytes - NotePagesCodec.utf8ByteLength(title)
+        val currentBytesWithoutTitle = textPayloadBytes - NotePagesCodec.utf8ByteLength(title)
         val budget = (NotePagesCodec.MAX_NOTE_BYTES - currentBytesWithoutTitle).coerceAtLeast(0L)
         val (fitted, truncated) = NotePagesCodec.fitWithinByteBudget(newTitle, budget)
         title = fitted
@@ -524,7 +556,7 @@ fun NoteEditorScreen(
         while (pageTitles.size < pages.size) pageTitles.add("")
         val cleanNew = newPageTitle.replace("\n", " ").replace("\r", "")
         val currentRaw = NotePagesCodec.encodePageEntry(pageTitles[pageIndex], pages[pageIndex])
-        val otherBytes = totalNoteBytes - NotePagesCodec.utf8ByteLength(currentRaw)
+        val otherBytes = textPayloadBytes - NotePagesCodec.utf8ByteLength(currentRaw)
         val safetyMargin = if (pageIndex > 0) 8L else 0L
         val candidateRaw = NotePagesCodec.encodePageEntry(cleanNew, pages[pageIndex])
         val budget = (NotePagesCodec.MAX_NOTE_BYTES - otherBytes - safetyMargin).coerceAtLeast(0L)
@@ -543,7 +575,7 @@ fun NoteEditorScreen(
         if (pageIndex !in pages.indices) return false
         val pTitle = pageTitles.getOrElse(pageIndex) { "" }
         val currentRaw = NotePagesCodec.encodePageEntry(pTitle, pages[pageIndex])
-        val otherBytes = totalNoteBytes - NotePagesCodec.utf8ByteLength(currentRaw)
+        val otherBytes = textPayloadBytes - NotePagesCodec.utf8ByteLength(currentRaw)
         val headerOverhead = if (pTitle.isBlank()) 0L else {
             NotePagesCodec.utf8ByteLength(NotePagesCodec.encodePageEntry(pTitle, ""))
         }
@@ -746,6 +778,92 @@ fun NoteEditorScreen(
         if (uri != null) {
             extractOcrFromUrisAndInsert(listOf(uri))
         }
+    }
+
+    val currentLang = LocalAppLanguage.current
+
+    fun attachImageUrisToActivePage(uris: List<Uri>) {
+        if (uris.isEmpty() || isAttachingImage) return
+        val targetPageIdx = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        coroutineScope.launch {
+            isAttachingImage = true
+            try {
+                val storedImages = uris.mapNotNull { uri ->
+                    NoteImageStorageManager.copyImageUriToInternalStorage(context, uri)
+                }
+                if (storedImages.isEmpty()) {
+                    justCopiedPage = false
+                    copyFeedbackMessage = translateText(
+                        currentLang,
+                        ar = "تعذّر إضافة الصورة المختارة",
+                        fr = "Impossible d'ajouter l'image",
+                        en = "Could not attach selected image",
+                        tzm = "Ur yezmir ad yernu tugna"
+                    )
+                    return@launch
+                }
+
+                undoRedoController.recordChange(
+                    EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), targetPageIdx)
+                )
+
+                var updatedPage = pages[targetPageIdx]
+                storedImages.forEach { stored ->
+                    updatedPage = insertImageInSegmentedPage(
+                        pageText = updatedPage,
+                        preferredSegmentIndex = activeSegmentByPage[targetPageIdx] ?: 0,
+                        segmentSelections = pageSegmentSelections(targetPageIdx),
+                        imagePath = stored.filePath,
+                        alt = stored.displayName
+                    )
+                }
+                pages[targetPageIdx] = updatedPage
+                clearPageSegments(targetPageIdx)
+                val latestSegments = RichTextCodec.splitPageIntoEditorSegments(updatedPage)
+                val tailIdx = latestSegments.indexOfLast { it is EditorPageSegment.TextSegment }.coerceAtLeast(0)
+                activeSegmentByPage[targetPageIdx] = tailIdx
+                segmentSelections["$targetPageIdx:$tailIdx"] = TextRange(0)
+                pendingStylesByPage.remove(targetPageIdx)
+
+                val updatedEncodedPages = pages.indices.map { idx ->
+                    NotePagesCodec.encodePageEntry(pageTitles.getOrElse(idx) { "" }, pages[idx])
+                }
+                val newTotalBytes = NoteImageStorageManager.calculateTotalNoteBytes(
+                    title = title,
+                    encodedPages = updatedEncodedPages,
+                    checklist = checklistItems.toList()
+                )
+                if (NoteImageStorageManager.isOverLocalThreshold(newTotalBytes)) {
+                    warned900KbForCurrentNote = true
+                    previousIsOver900Kb = true
+                    showLocalSize900KbWarningDialog = true
+                }
+                justCopiedPage = true
+                copyFeedbackMessage = translateText(
+                    currentLang,
+                    ar = "تمت إضافة الصورة إلى الصفحة ✓",
+                    fr = "Image ajoutée à la page ✓",
+                    en = "Image added to page ✓",
+                    tzm = "Tugna terna ɣer usebter ✓"
+                )
+            } finally {
+                isAttachingImage = false
+            }
+        }
+    }
+
+    val addImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            attachImageUrisToActivePage(listOf(uri))
+        }
+    }
+
+    fun launchAddImagePicker() {
+        addImagePickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
     }
 
     val mlKitScanLauncher = rememberLauncherForActivityResult(
@@ -1086,7 +1204,9 @@ fun NoteEditorScreen(
                 pages = pagesSnapshot,
                 currentPage = pagerState.currentPage,
                 canAppendAnotherPage = canAppendAnotherPage,
-                totalNoteBytes = totalNoteBytes,
+                totalNoteBytes = totalNoteSizeWithMediaBytes,
+                isLocalOnlyOverLimit = isLocalOnlyOver900Kb,
+                attachedImagesCount = attachedImagesCount,
                 isPremium = isPremium,
                 maxAllowedPages = maxAllowedPages,
                 pageChipListState = pageChipListState,
@@ -1136,6 +1256,8 @@ fun NoteEditorScreen(
                     },
                     onToggleFind = { showFindBar = !showFindBar },
                     onOpenOutline = { showOutlineSheet = true },
+                    onAddImage = if (isEditMode) ::launchAddImagePicker else null,
+                    imageCount = attachedImagesCount,
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
             }
@@ -1380,7 +1502,7 @@ fun NoteEditorScreen(
                                                         value = item.text,
                                                         onValueChange = { newText ->
                                                             val curItemBytes = NotePagesCodec.utf8ByteLength(item.text)
-                                                            val budget = (NotePagesCodec.MAX_NOTE_BYTES - (totalNoteBytes - curItemBytes) - 8L).coerceAtLeast(0L)
+                                                            val budget = (NotePagesCodec.MAX_NOTE_BYTES - (textPayloadBytes - curItemBytes) - 8L).coerceAtLeast(0L)
                                                             val (fitted, truncated) = NotePagesCodec.fitWithinByteBudget(newText, budget)
                                                             checklistItems[index] = item.copy(text = fitted)
                                                             if (truncated) triggerLimitWarning(isCountLimit = false)
@@ -1434,7 +1556,7 @@ fun NoteEditorScreen(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(10.dp))
                                                     .clickable {
-                                                        if (totalNoteBytes + 32L <= NotePagesCodec.MAX_NOTE_BYTES) {
+                                                        if (textPayloadBytes + 32L <= NotePagesCodec.MAX_NOTE_BYTES) {
                                                             checklistItems.add(ChecklistItem(text = "", isDone = false))
                                                         } else {
                                                             triggerLimitWarning(isCountLimit = false)
@@ -1558,6 +1680,20 @@ fun NoteEditorScreen(
                                             tbl.endOffset
                                         )
                                         updatePageTextBounded(pageIndex, updated)
+                                        clearPageSegments(pageIndex)
+                                        activeSegmentByPage[pageIndex] = 0
+                                        pendingStylesByPage.remove(pageIndex)
+                                    },
+                                    onDeleteImage = { imgSeg ->
+                                        undoRedoController.recordChange(
+                                            EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), pageIndex)
+                                        )
+                                        val updated = RichTextCodec.deleteImageAtRange(
+                                            pageText,
+                                            imgSeg.startOffset,
+                                            imgSeg.endOffset
+                                        )
+                                        pages[pageIndex] = updated
                                         clearPageSegments(pageIndex)
                                         activeSegmentByPage[pageIndex] = 0
                                         pendingStylesByPage.remove(pageIndex)
@@ -1781,6 +1917,7 @@ fun NoteEditorScreen(
                                     SlashCommandId.TIME_STAMP -> applyInsertFeatureToPage(activePageIdx, InsertFeatureType.TIME_STAMP)
                                     SlashCommandId.STATUS_BADGE -> showStatusBadgeDialog = true
                                     SlashCommandId.VOICE_MEMO -> showVoiceRecorderDialog = true
+                                    SlashCommandId.ADD_IMAGE -> launchAddImagePicker()
                                     SlashCommandId.IMAGE_OCR -> showImageScanDialog = true
                                 }
                             }
@@ -1846,12 +1983,14 @@ fun NoteEditorScreen(
                                 )
                                 Text(
                                     text = if (isArabic) {
-                                        "الحجم: ${NotePagesCodec.formatSizeKb(totalNoteBytes, true)} من 900 ك.ب"
+                                        "الحجم: ${NoteImageStorageManager.formatByteSize(totalNoteSizeWithMediaBytes, true)}" +
+                                            if (isLocalOnlyOver900Kb) " (محلي فقط)" else " من 900 ك.ب"
                                     } else {
-                                        "Size: ${NotePagesCodec.formatSizeKb(totalNoteBytes, false)} / 900 KB"
+                                        "Size: ${NoteImageStorageManager.formatByteSize(totalNoteSizeWithMediaBytes, false)}" +
+                                            if (isLocalOnlyOver900Kb) " (Local only)" else " / 900 KB"
                                     },
                                     fontSize = 12.sp,
-                                    color = metaColor
+                                    color = if (isLocalOnlyOver900Kb) Color(0xFFF59E0B) else metaColor
                                 )
                             }
                             if (isEditMode) {
@@ -1998,6 +2137,7 @@ fun NoteEditorScreen(
                 onSelectFeature = { feature ->
                     showInsertSheet = false
                     when (feature) {
+                        InsertFeatureType.IMAGE -> launchAddImagePicker()
                         InsertFeatureType.TABLE -> {
                             editingTableTarget = null
                             showTableDialog = true
@@ -2008,7 +2148,7 @@ fun NoteEditorScreen(
                         InsertFeatureType.VOICE_MEMO -> showVoiceRecorderDialog = true
                         InsertFeatureType.NEW_PAGE -> addPageAndNavigate()
                         InsertFeatureType.CHECKLIST_CARD -> {
-                            if (totalNoteBytes + 32L <= NotePagesCodec.MAX_NOTE_BYTES) {
+                            if (textPayloadBytes + 32L <= NotePagesCodec.MAX_NOTE_BYTES) {
                                 checklistItems.add(ChecklistItem(text = "", isDone = false))
                                 if (pagerState.currentPage != 0) {
                                     coroutineScope.launch { pagerState.animateScrollToPage(0) }
@@ -2062,6 +2202,52 @@ fun NoteEditorScreen(
                             fontSize = 12.sp,
                             color = metaColor
                         )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color(0xFF0EA5E9).copy(alpha = if (effectiveDark) 0.20f else 0.12f))
+                                .border(1.dp, Color(0xFF0EA5E9).copy(alpha = 0.42f), RoundedCornerShape(16.dp))
+                                .clickable {
+                                    showImageScanDialog = false
+                                    launchAddImagePicker()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 14.dp)
+                                .testTag("attach_image_to_note_option"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = null,
+                                tint = Color(0xFF0EA5E9),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr(
+                                        "إضافة صورة إلى الملاحظة",
+                                        "Ajouter une image à la note",
+                                        "Add Image to Note",
+                                        "Rnu tugna ɣer tezmilt"
+                                    ),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textColor
+                                )
+                                Text(
+                                    text = tr(
+                                        "إرفاق صورة مباشرة داخل الصفحة الحالية",
+                                        "Insérer la photo dans cette page",
+                                        "Embed photo directly inside this page",
+                                        "Sekcem tugna deg usebter-a"
+                                    ),
+                                    fontSize = 11.5.sp,
+                                    color = metaColor
+                                )
+                            }
+                        }
 
                         Row(
                             modifier = Modifier
@@ -2185,7 +2371,7 @@ fun NoteEditorScreen(
             }
         }
 
-        if (isExtractingOcr) {
+        if (isExtractingOcr || isAttachingImage) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2209,11 +2395,126 @@ fun NoteEditorScreen(
                             color = accentColor
                         )
                         Text(
-                            text = if (isArabic) "جاري استخراج النص..." else "Extracting text...",
+                            text = if (isAttachingImage) {
+                                tr(
+                                    "جاري حفظ الصورة في الملاحظة...",
+                                    "Ajout de l'image...",
+                                    "Adding image to note...",
+                                    "Asekcem n tugna..."
+                                )
+                            } else {
+                                if (isArabic) "جاري استخراج النص..." else "Extracting text..."
+                            },
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor
                         )
+                    }
+                }
+            }
+        }
+
+        if (showLocalSize900KbWarningDialog) {
+            val formattedSize = NoteImageStorageManager.formatByteSize(totalNoteSizeWithMediaBytes, isArabic)
+            val warningTint = Color(0xFFF59E0B)
+            Dialog(onDismissRequest = { showLocalSize900KbWarningDialog = false }) {
+                LiquidGlassCard(
+                    isDark = effectiveDark,
+                    tint = selectedTint,
+                    shape = RoundedCornerShape(26.dp),
+                    borderWidth = 1.4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("note_size_900kb_warning_dialog")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(warningTint.copy(alpha = 0.18f))
+                                .border(1.dp, warningTint.copy(alpha = 0.55f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudOff,
+                                contentDescription = tr(
+                                    "حفظ محلي فقط",
+                                    "Stockage local uniquement",
+                                    "Local storage only",
+                                    "Aḥfaḍ deg tilifun kan"
+                                ),
+                                tint = warningTint,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+
+                        Text(
+                            text = tr(
+                                "تنبيه: الحجم تخطى 900 كيلوبايت",
+                                "Attention : taille > 900 Ko",
+                                "Warning: Note exceeds 900 KB",
+                                "Alɣu: Tiddi tɛedda 900 KB"
+                            ),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textColor,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(warningTint.copy(alpha = 0.16f))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = tr(
+                                    "الحجم الحالي: $formattedSize",
+                                    "Taille actuelle : $formattedSize",
+                                    "Current size: $formattedSize",
+                                    "Tiddi tura: $formattedSize"
+                                ),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = warningTint
+                            )
+                        }
+
+                        Text(
+                            text = tr(
+                                "بسبب تخطي الملاحظة 900 كيلوبايت، سيتم حفظ هذه الملاحظة محلياً في الهاتف فقط ولن يتم نسخها إلى السحابة.",
+                                "Comme cette note dépasse 900 Ko, elle sera enregistrée localement sur votre téléphone uniquement et ne sera pas synchronisée dans le cloud.",
+                                "Because this note exceeds 900 KB, it will be saved locally on your phone only and will not be synced to the cloud.",
+                                "Imi tazmilt-a tɛedda 900 KB, ad tettwaḥfeḍ deg tilifun-ik kan war ma tettwazen ɣer usigna."
+                            ),
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = metaColor,
+                            textAlign = TextAlign.Center
+                        )
+
+                        FluffyButton(
+                            onClick = { showLocalSize900KbWarningDialog = false },
+                            shape = RoundedCornerShape(14.dp),
+                            accentTint = warningTint,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("note_size_900kb_warning_dismiss_btn")
+                        ) {
+                            Text(
+                                text = tr("فهمت", "Compris", "Got it", "Fehmeɣ"),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
                     }
                 }
             }

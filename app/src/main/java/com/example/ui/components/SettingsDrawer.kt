@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -198,8 +197,6 @@ fun SettingsDrawer(
     onToggleColoredBorders: (Boolean) -> Unit = {},
     isLiquidGlassButtonsEnabled: Boolean = false,
     onToggleLiquidGlassButtons: (Boolean) -> Unit = {},
-    isSecondLiquidGlassEnabled: Boolean = false,
-    onToggleSecondLiquidGlass: (Boolean) -> Unit = {},
     isFloatingGlassDockEnabled: Boolean = false,
     onToggleFloatingGlassDock: (Boolean) -> Unit = {},
     fabMenuStyle: FabMenuStyle = FabMenuStyle.VERTICAL_STACK,
@@ -2114,88 +2111,6 @@ fun SettingsDrawer(
                                                     checked = isLiquidGlassButtonsEnabled,
                                                     onCheckedChange = onToggleLiquidGlassButtons,
                                                     modifier = Modifier.testTag("liquid_glass_buttons_switch"),
-                                                    colors = SwitchDefaults.colors(
-                                                        checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
-                                                        checkedTrackColor = primaryAccent,
-                                                        uncheckedThumbColor = subTextColor,
-                                                        uncheckedTrackColor = activePreset.surfaceVariant
-                                                    )
-                                                )
-                                            }
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            // 6. Second Liquid Glass Toggle (Real Backdrop Blur + #26FFFFFF + 1dp #40FFFFFF)
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .defaultMinSize(minHeight = 58.dp)
-                                                    .clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = ripple(bounded = true)
-                                                    ) {
-                                                        onToggleSecondLiquidGlass(!isSecondLiquidGlassEnabled)
-                                                    }
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .padding(end = 10.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(36.dp)
-                                                            .clip(CircleShape)
-                                                            .background(primaryAccent.copy(alpha = 0.16f))
-                                                            .clickable {
-                                                                runCatching {
-                                                                    context.startActivity(
-                                                                        Intent(
-                                                                            context,
-                                                                            com.example.ui.glass.SecondLiquidGlassActivity::class.java
-                                                                        )
-                                                                    )
-                                                                }
-                                                            },
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.AutoAwesome,
-                                                            contentDescription = tr(
-                                                                "معاينة الزجاج السائل الثاني",
-                                                                "Aperçu Liquid Glass 2",
-                                                                "Preview Second Liquid Glass",
-                                                                "Askan n Liquid Glass wis sin"
-                                                            ),
-                                                            tint = primaryAccent,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Text(
-                                                        text = tr(
-                                                            "الزجاج السائل الثاني",
-                                                            "Liquid Glass 2",
-                                                            "Second Liquid Glass",
-                                                            "Liquid Glass wis sin"
-                                                        ),
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = textColor
-                                                    )
-                                                }
-
-                                                Switch(
-                                                    checked = isSecondLiquidGlassEnabled,
-                                                    onCheckedChange = onToggleSecondLiquidGlass,
-                                                    modifier = Modifier.testTag("second_liquid_glass_switch"),
                                                     colors = SwitchDefaults.colors(
                                                         checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
                                                         checkedTrackColor = primaryAccent,
