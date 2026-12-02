@@ -1,21 +1,29 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
@@ -25,16 +33,22 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,9 +56,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.AudioPlaybackController
 import com.example.data.model.GlassTint
+import com.example.data.storage.AudioBookmark
 import com.example.data.storage.AudioCloudPolicy
+import com.example.data.storage.LocalDeviceStorageManager
 import com.example.ui.glass.LiquidGlassCard
 import java.util.Locale
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.sin
 
 @Composable
 fun AudioPlayerCard(
@@ -60,6 +79,14 @@ fun AudioPlayerCard(
     canDelete: Boolean = false,
     onDelete: (() -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val storageKey = remember(trackId, filePathOrUri) {
+        filePathOrUri.ifBlank { trackId }
+    }
+    var bookmarks by remember(storageKey) {
+        mutableStateOf(LocalDeviceStorageManager.loadAudioBookmarks(context, storageKey))
+    }
+
     val isThisTrackActive = playbackController.activeTrackId == trackId
     val isPreparing = isThisTrackActive && playbackController.isPreparing
     val isPlaying = isThisTrackActive && playbackController.isPlaying
@@ -75,6 +102,28 @@ fun AudioPlayerCard(
     }
     val currentMs = if (isThisTrackActive) playbackController.currentPositionMs else 0L
     val progress = (currentMs.toFloat() / totalMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
+    // Deterministic natural waveform envelope seeded from audio track identity
+    val waveformBars = remember(storageKey, durationSec) {
+        val seed = (storageKey.hashCode() xor (durationSec * 31)).toLong()
+        List(36) { idx ->
+            val phase = idx * 0.42f + ((seed and 0xFF).toFloat() * 0.05f)
+            val harmonic = abs(sin(phase)) * 0.52f + abs(sin(phase * 1.9f + 1.1f)) * 0.34f
+            (0.20f + harmonic).coerceIn(0.20f, 1.0f)
+        }
+    }
+
+    fun seekToFraction(fraction: Float) {
+        val targetMs = (fraction.coerceIn(0f, 1f) * totalMs).toLong()
+        if (!isThisTrackActive && filePathOrUri.isNotBlank()) {
+            playbackController.playOrToggle(
+                trackId = trackId,
+                sourcePathOrUri = filePathOrUri,
+                fallbackDurationSec = durationSec
+            )
+        }
+        playbackController.seekTo(targetMs)
+    }
 
     LiquidGlassCard(
         isDark = isDark,
@@ -210,8 +259,38 @@ fun AudioPlayerCard(
                     }
                 }
 
-                // Speed Pill + Optional Delete Button
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Speed Pill + Bookmark Trigger + Optional Delete Button
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 34.dp, minHeight = 32.dp)
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = 0.14f))
+                            .clickable {
+                                val nextBm = AudioBookmark(
+                                    id = UUID.randomUUID().toString(),
+                                    positionMs = currentMs,
+                                    label = formatMillis(currentMs)
+                                )
+                                val updated = (bookmarks + nextBm).sortedBy { it.positionMs }
+                                bookmarks = updated
+                                LocalDeviceStorageManager.saveAudioBookmarks(context, storageKey, updated)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                            .testTag("audio_add_bookmark_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.BookmarkAdd,
+                            contentDescription = if (isArabic) "حفظ علامة زمنية" else "Add Timestamp Bookmark",
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
@@ -252,26 +331,66 @@ fun AudioPlayerCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Seek Slider & Elapsed / Total Time
-            Slider(
-                value = progress,
-                onValueChange = { fraction ->
-                    if (isThisTrackActive) {
-                        playbackController.seekTo((fraction * totalMs).toLong())
-                    }
-                },
-                enabled = isThisTrackActive && filePathOrUri.isNotBlank(),
-                colors = SliderDefaults.colors(
-                    thumbColor = accentColor,
-                    activeTrackColor = accentColor,
-                    inactiveTrackColor = metaColor.copy(alpha = 0.28f)
-                ),
+            // Interactive Scrubbable Waveform Canvas + Timestamp Bookmark Markers
+            val inactiveColor = metaColor.copy(alpha = 0.28f)
+            val bookmarkMarkerColor = Color(0xFFFBBF24)
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(26.dp)
-            )
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .pointerInput(storageKey, totalMs, isThisTrackActive) {
+                        detectTapGestures { offset ->
+                            if (size.width > 0) {
+                                seekToFraction(offset.x / size.width.toFloat())
+                            }
+                        }
+                    }
+                    .pointerInput(storageKey, totalMs, isThisTrackActive) {
+                        detectHorizontalDragGestures { change, _ ->
+                            if (size.width > 0) {
+                                change.consume()
+                                seekToFraction(change.position.x / size.width.toFloat())
+                            }
+                        }
+                    }
+                    .testTag("audio_waveform_canvas")
+            ) {
+                val count = waveformBars.size
+                val slotW = size.width / count.toFloat()
+                val barW = (slotW * 0.56f).coerceAtLeast(3.dp.toPx())
+                val maxBarH = size.height * 0.78f
+                val centerY = size.height * 0.46f
+
+                waveformBars.forEachIndexed { idx, amp ->
+                    val frac = idx.toFloat() / count.toFloat()
+                    val isPlayed = frac <= progress
+                    val barH = (maxBarH * amp).coerceAtLeast(4.dp.toPx())
+                    val leftX = idx * slotW + (slotW - barW) / 2f
+                    val topY = centerY - barH / 2f
+                    drawRoundRect(
+                        color = if (isPlayed) accentColor else inactiveColor,
+                        topLeft = Offset(leftX, topY),
+                        size = Size(barW, barH),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+
+                // Draw bookmark dots along bottom edge
+                bookmarks.forEach { bm ->
+                    val bmFrac = (bm.positionMs.toFloat() / totalMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                    val cx = bmFrac * size.width
+                    drawCircle(
+                        color = bookmarkMarkerColor,
+                        radius = 3.dp.toPx(),
+                        center = Offset(cx.coerceIn(4.dp.toPx(), size.width - 4.dp.toPx()), size.height - 3.dp.toPx())
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -287,6 +406,54 @@ fun AudioPlayerCard(
                     fontSize = 11.sp,
                     color = metaColor
                 )
+            }
+
+            // Timestamp Bookmark Chips Row
+            if (bookmarks.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    bookmarks.forEach { bm ->
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(bookmarkMarkerColor.copy(alpha = if (isDark) 0.18f else 0.14f))
+                                .border(0.8.dp, bookmarkMarkerColor.copy(alpha = 0.45f), CircleShape)
+                                .clickable {
+                                    seekToFraction(bm.positionMs.toFloat() / totalMs.coerceAtLeast(1L).toFloat())
+                                }
+                                .padding(start = 9.dp, end = 5.dp, top = 4.dp, bottom = 4.dp)
+                                .testTag("audio_bookmark_chip_${bm.id}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = bm.label.ifBlank { formatMillis(bm.positionMs) },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFFDE68A) else Color(0xFF92400E)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = if (isArabic) "حذف العلامة" else "Remove bookmark",
+                                tint = metaColor,
+                                modifier = Modifier
+                                    .size(13.dp)
+                                    .clickable {
+                                        val updated = bookmarks.filterNot { it.id == bm.id }
+                                        bookmarks = updated
+                                        LocalDeviceStorageManager.saveAudioBookmarks(context, storageKey, updated)
+                                    }
+                                    .testTag("audio_bookmark_delete_${bm.id}")
+                            )
+                        }
+                    }
+                }
             }
 
             val errMsg = playbackController.lastError

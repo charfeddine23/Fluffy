@@ -44,13 +44,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoAwesomeMosaic
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -58,10 +62,13 @@ import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -109,6 +116,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.LocalSecondLiquidGlassEnabled
@@ -146,12 +154,24 @@ fun FluffyTopBar(
     isGuestMode: Boolean = false,
     onOpenCloudAuth: () -> Unit = {},
     selectedNote: NoteEntity? = null,
+    selectedCount: Int = if (selectedNote != null) 1 else 0,
+    totalNotesCount: Int = 0,
+    sortOrder: NotesSortOrder = NotesSortOrder.CUSTOM,
+    onSelectSortOrder: (NotesSortOrder) -> Unit = {},
+    onOpenSpotlight: (() -> Unit)? = null,
     onClearSelection: () -> Unit = {},
+    onSelectAll: () -> Unit = {},
     onToggleSelectedPin: (NoteEntity) -> Unit = {},
     onReminderSelected: (NoteEntity) -> Unit = {},
     onMoveSelectedToVault: (NoteEntity) -> Unit = {},
     onArchiveSelected: (NoteEntity) -> Unit = {},
     onDeleteSelected: (NoteEntity) -> Unit = {},
+    onBatchPin: (() -> Unit)? = null,
+    onBatchFavorite: (() -> Unit)? = null,
+    onBatchCategory: ((String) -> Unit)? = null,
+    onBatchMoveToVault: (() -> Unit)? = null,
+    onBatchArchive: (() -> Unit)? = null,
+    onBatchDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
@@ -159,26 +179,51 @@ fun FluffyTopBar(
     val textColor = activePreset.onBackground
     val hintColor = activePreset.onSurfaceVariant
     var showViewModeMenu by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+
+    val selectionKey = when {
+        selectedCount > 1 -> 2
+        selectedNote != null -> 1
+        else -> 0
+    }
 
     AnimatedContent(
-        targetState = selectedNote,
+        targetState = selectionKey,
         transitionSpec = {
             (fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 8 }) togetherWith
                 (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 8 })
         },
-        contentKey = { it != null },
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         label = "fluffy_topbar_mode_swap"
-    ) { activeSelected ->
-        if (activeSelected != null) {
+    ) { modeKey ->
+        if (modeKey == 2) {
+            BatchSelectionTopBar(
+                selectedCount = selectedCount,
+                totalCount = totalNotesCount,
+                isDark = isDark,
+                isArabic = isArabic,
+                onClearSelection = onClearSelection,
+                onSelectAll = onSelectAll,
+                onPinSelected = onBatchPin,
+                onFavoriteSelected = onBatchFavorite,
+                onMoveCategorySelected = onBatchCategory,
+                onMoveVaultSelected = onBatchMoveToVault,
+                onArchiveSelected = onBatchArchive,
+                onDeleteSelected = onBatchDelete,
+                accentColor = activePreset.primary
+            )
+        } else if (modeKey == 1 && selectedNote != null) {
+            val activeSelected = selectedNote
             ContextualTopActionBar(
                 note = activeSelected,
                 isDark = isDark,
                 textColor = textColor,
                 hintColor = hintColor,
                 accentColor = activePreset.primary,
+                totalNotesCount = totalNotesCount,
+                onSelectAll = onSelectAll,
                 onDismiss = onClearSelection,
                 onTogglePin = {
                     onClearSelection()
@@ -353,6 +398,10 @@ fun FluffyTopBar(
                         NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
                         NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
                         NotesViewMode.TIMELINE -> Icons.Default.Timeline
+                        NotesViewMode.KANBAN -> Icons.Default.ViewKanban
+                        NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
+                        NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
+                        NotesViewMode.STACKS -> Icons.Default.Layers
                     }
                     GlassIconAction(
                         icon = activeModeIcon,
@@ -376,6 +425,10 @@ fun FluffyTopBar(
                                 NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
                                 NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
                                 NotesViewMode.TIMELINE -> Icons.Default.Timeline
+                                NotesViewMode.KANBAN -> Icons.Default.ViewKanban
+                                NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
+                                NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
+                                NotesViewMode.STACKS -> Icons.Default.Layers
                             }
                             val optionLabel = when (mode) {
                                 NotesViewMode.GRID -> tr("شبكة • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
@@ -384,6 +437,10 @@ fun FluffyTopBar(
                                 NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
                                 NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
                                 NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
+                                NotesViewMode.KANBAN -> tr("لوحة كانبان • Kanban Board", "Tableau Kanban", "Kanban Board", "Kanban Board")
+                                NotesViewMode.CALENDAR -> tr("تقويم وجدول • Calendar", "Calendrier", "Calendar & Agenda", "Awitay")
+                                NotesViewMode.FOCUS_DECK -> tr("بطاقات تركيز • Focus Deck", "Cartes Focus", "Focus Deck", "Focus Deck")
+                                NotesViewMode.STACKS -> tr("مجموعات ذكية • Smart Stacks", "Piles intelligentes", "Smart Stacks", "Smart Stacks")
                             }
                             DropdownMenuItem(
                                 modifier = Modifier.testTag("view_mode_option_${mode.id}"),
@@ -516,6 +573,92 @@ fun FluffyTopBar(
                     )
                 }
 
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // Sort Dropdown inside Search Bar
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (sortOrder != NotesSortOrder.CUSTOM) activePreset.primary.copy(alpha = 0.20f)
+                                else Color.Transparent
+                            )
+                            .clickable { showSortMenu = true }
+                            .testTag("notes_sort_toggle"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.SwapVert,
+                            contentDescription = tr("ترتيب الملاحظات", "Trier les notes", "Sort notes", "Smizzwer tira"),
+                            tint = if (sortOrder != NotesSortOrder.CUSTOM) activePreset.primary else hintColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        containerColor = activePreset.surface.copy(alpha = 0.98f)
+                    ) {
+                        NotesSortOrder.entries.forEach { order ->
+                            val isSelected = order == sortOrder
+                            val label = when (order) {
+                                NotesSortOrder.CUSTOM -> tr("الترتيب اليدوي", "Personnalisé", "Custom Order", "Amizzwer udmawan")
+                                NotesSortOrder.UPDATED_DESC -> tr("آخر تعديل", "Modifié récemment", "Recently Updated", "Tira tiniggura")
+                                NotesSortOrder.CREATED_DESC -> tr("الأحدث إنشاءً", "Plus récentes", "Newest First", "Amaynut d amezwaru")
+                                NotesSortOrder.OLDEST_FIRST -> tr("الأقدم أولاً", "Plus anciennes", "Oldest First", "Aqbur d amezwaru")
+                                NotesSortOrder.TITLE_ASC -> tr("أبجدي (أ - ي)", "Titre (A-Z)", "Title (A–Z)", "Azwel (A–Z)")
+                                NotesSortOrder.MOST_CHECKLISTS -> tr("الأكثر مهام", "Plus de tâches", "Most Checklists", "Ugar n tmahalin")
+                                NotesSortOrder.LARGEST_SIZE -> tr("الأكبر محتوى", "Plus grandes", "Largest Content", "Tira meqqren")
+                            }
+                            DropdownMenuItem(
+                                modifier = Modifier.testTag("notes_sort_option_${order.id}"),
+                                text = {
+                                    Text(
+                                        text = label,
+                                        color = if (isSelected) activePreset.primary else textColor,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 13.5.sp
+                                    )
+                                },
+                                trailingIcon = if (isSelected) {
+                                    {
+                                        Icon(Icons.Default.Check, null, tint = activePreset.primary, modifier = Modifier.size(16.dp))
+                                    }
+                                } else null,
+                                onClick = {
+                                    showSortMenu = false
+                                    onSelectSortOrder(order)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Spotlight quick command button
+                if (onOpenSpotlight != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(activePreset.primary.copy(alpha = 0.14f))
+                            .clickable(onClick = onOpenSpotlight)
+                            .testTag("spotlight_search_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = tr("البحث الشامل والأوامر", "Recherche Spotlight", "Spotlight & Quick Commands", "Spotlight"),
+                            tint = activePreset.primary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
                 if (searchQuery.isEmpty()) {
                     val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                     val useSecondGlass = LocalSecondLiquidGlassEnabled.current
@@ -602,6 +745,8 @@ private fun ContextualTopActionBar(
     textColor: Color,
     hintColor: Color,
     accentColor: Color,
+    totalNotesCount: Int = 0,
+    onSelectAll: () -> Unit = {},
     onDismiss: () -> Unit,
     onTogglePin: () -> Unit,
     onReminder: () -> Unit,
@@ -707,20 +852,43 @@ private fun ContextualTopActionBar(
                 }
             }
 
-            if (note.isPinned) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.22f else 0.14f))
-                        .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = tr("مثبّت", "Épinglé", "Pinned", "Yenteḍ"),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFBBF24)
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (totalNotesCount > 1) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(accentColor.copy(alpha = if (isDark) 0.22f else 0.14f))
+                            .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                            .clickable(onClick = onSelectAll)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .testTag("note_popup_select_all")
+                    ) {
+                        Text(
+                            text = tr("الكل", "Tout", "All", "Akk"),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor
+                        )
+                    }
+                }
+                if (note.isPinned) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.22f else 0.14f))
+                            .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = tr("مثبّت", "Épinglé", "Pinned", "Yenteḍ"),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFBBF24)
+                        )
+                    }
                 }
             }
         }

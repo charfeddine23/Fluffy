@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -77,6 +78,7 @@ import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Login
@@ -95,7 +97,9 @@ import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.ViewHeadline
+import androidx.compose.material.icons.rounded.ViewKanban
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
@@ -196,6 +200,8 @@ fun SettingsDrawer(
     onToggleLiquidGlassButtons: (Boolean) -> Unit = {},
     isSecondLiquidGlassEnabled: Boolean = false,
     onToggleSecondLiquidGlass: (Boolean) -> Unit = {},
+    isFloatingGlassDockEnabled: Boolean = false,
+    onToggleFloatingGlassDock: (Boolean) -> Unit = {},
     fabMenuStyle: FabMenuStyle = FabMenuStyle.VERTICAL_STACK,
     onSelectFabMenuStyle: (FabMenuStyle) -> Unit = {},
     onToggleCustomFabMenu: (Boolean) -> Unit = {},
@@ -1851,7 +1857,7 @@ fun SettingsDrawer(
                                                 modifier = Modifier.padding(horizontal = 16.dp)
                                             )
 
-                                            // 3. Notes Layout (Grid, List, Gallery View, Magazine View, Compact View, Timeline View)
+                                            // 3. Notes Layout (10 View Modes)
                                             val currentLayoutIcon = when (viewMode) {
                                                 NotesViewMode.GRID -> Icons.Rounded.GridView
                                                 NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
@@ -1859,6 +1865,10 @@ fun SettingsDrawer(
                                                 NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
                                                 NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
                                                 NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
+                                                NotesViewMode.KANBAN -> Icons.Rounded.ViewKanban
+                                                NotesViewMode.CALENDAR -> Icons.Rounded.CalendarMonth
+                                                NotesViewMode.FOCUS_DECK -> Icons.Rounded.ViewCarousel
+                                                NotesViewMode.STACKS -> Icons.Rounded.Layers
                                             }
                                             val currentLayoutLabel = when (viewMode) {
                                                 NotesViewMode.GRID -> tr("شبكة عمودين • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
@@ -1867,6 +1877,10 @@ fun SettingsDrawer(
                                                 NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
                                                 NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
                                                 NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
+                                                NotesViewMode.KANBAN -> tr("لوحة كانبان • Kanban Board", "Tableau Kanban", "Kanban Board", "Kanban Board")
+                                                NotesViewMode.CALENDAR -> tr("تقويم وجدول • Calendar", "Calendrier", "Calendar & Agenda", "Awitay")
+                                                NotesViewMode.FOCUS_DECK -> tr("بطاقات تركيز • Focus Deck", "Cartes Focus", "Focus Deck", "Focus Deck")
+                                                NotesViewMode.STACKS -> tr("مجموعات ذكية • Smart Stacks", "Piles intelligentes", "Smart Stacks", "Smart Stacks")
                                             }
                                             CalmSettingRow(
                                                 icon = currentLayoutIcon,
@@ -1878,7 +1892,7 @@ fun SettingsDrawer(
                                                 onClick = { onSelectViewMode(viewMode.next()) }
                                             )
 
-                                            // 3x2 Quick View Mode Picker Chips inside Appearance
+                                            // Quick View Mode Picker Chips inside Appearance
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -1900,6 +1914,10 @@ fun SettingsDrawer(
                                                                 NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
                                                                 NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
                                                                 NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
+                                                                NotesViewMode.KANBAN -> Icons.Rounded.ViewKanban
+                                                                NotesViewMode.CALENDAR -> Icons.Rounded.CalendarMonth
+                                                                NotesViewMode.FOCUS_DECK -> Icons.Rounded.ViewCarousel
+                                                                NotesViewMode.STACKS -> Icons.Rounded.Layers
                                                             }
                                                             val chipLabel = when (mode) {
                                                                 NotesViewMode.GRID -> tr("شبكة", "Grille", "Grid View", "Taferkit")
@@ -1908,6 +1926,10 @@ fun SettingsDrawer(
                                                                 NotesViewMode.MAGAZINE -> "Magazine View"
                                                                 NotesViewMode.COMPACT -> "Compact View"
                                                                 NotesViewMode.TIMELINE -> "Timeline View"
+                                                                NotesViewMode.KANBAN -> "Kanban"
+                                                                NotesViewMode.CALENDAR -> "Calendar"
+                                                                NotesViewMode.FOCUS_DECK -> "Focus Deck"
+                                                                NotesViewMode.STACKS -> "Stacks"
                                                             }
                                                             Row(
                                                                 modifier = Modifier
@@ -2174,6 +2196,73 @@ fun SettingsDrawer(
                                                     checked = isSecondLiquidGlassEnabled,
                                                     onCheckedChange = onToggleSecondLiquidGlass,
                                                     modifier = Modifier.testTag("second_liquid_glass_switch"),
+                                                    colors = SwitchDefaults.colors(
+                                                        checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
+                                                        checkedTrackColor = primaryAccent,
+                                                        uncheckedThumbColor = subTextColor,
+                                                        uncheckedTrackColor = activePreset.surfaceVariant
+                                                    )
+                                                )
+                                            }
+
+                                            HorizontalDivider(
+                                                color = dividerColor,
+                                                modifier = Modifier.padding(horizontal = 16.dp)
+                                            )
+
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onToggleFloatingGlassDock(!isFloatingGlassDockEnabled) }
+                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(36.dp)
+                                                            .clip(CircleShape)
+                                                            .background(secondaryAccent.copy(alpha = 0.16f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.ViewCarousel,
+                                                            contentDescription = null,
+                                                            tint = secondaryAccent,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Column {
+                                                        Text(
+                                                            text = tr(
+                                                                "شريط الزجاج العائم السفلي",
+                                                                "Dock flottant en verre",
+                                                                "Floating Glass Dock",
+                                                                "Dock n zzujaj"
+                                                            ),
+                                                            fontSize = 14.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = textColor
+                                                        )
+                                                        Text(
+                                                            text = tr(
+                                                                "تنقل سريع مع Spotlight و الخزنة",
+                                                                "Navigation rapide + Spotlight",
+                                                                "Quick capsule dock + Spotlight",
+                                                                "Anig arurad + Spotlight"
+                                                            ),
+                                                            fontSize = 11.5.sp,
+                                                            color = subTextColor
+                                                        )
+                                                    }
+                                                }
+
+                                                Switch(
+                                                    checked = isFloatingGlassDockEnabled,
+                                                    onCheckedChange = onToggleFloatingGlassDock,
+                                                    modifier = Modifier.testTag("floating_glass_dock_switch"),
                                                     colors = SwitchDefaults.colors(
                                                         checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
                                                         checkedTrackColor = primaryAccent,

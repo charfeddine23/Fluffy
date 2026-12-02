@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,17 +26,29 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoDelete
-import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.RestoreFromTrash
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +77,15 @@ import com.example.data.model.GlassTint
 import com.example.data.model.NoteBackgroundCanvas
 import com.example.data.model.NoteBackgroundCatalog
 import com.example.data.model.NoteEntity
+import com.example.data.model.NotePagesCodec
+import com.example.data.model.NotesSortOrder
+import com.example.data.model.NotesViewMode
+import com.example.data.model.sortNotesList
+import com.example.ui.components.BatchSelectionTopBar
+import com.example.ui.components.CompactNoteCard
+import com.example.ui.components.TimelineNoteRow
+import com.example.ui.components.TimelineSectionHeader
+import com.example.ui.components.groupChronologically
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
@@ -65,6 +94,7 @@ import com.example.ui.theme.tr
 import com.example.viewmodel.FluffyViewModel
 import kotlin.math.ceil
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrashScreen(
     trashedNotes: List<NoteEntity>,
@@ -72,16 +102,50 @@ fun TrashScreen(
     isArabic: Boolean,
     onRestoreNote: (NoteEntity) -> Unit,
     onDeletePermanently: (NoteEntity) -> Unit,
+    onRestoreBatch: ((List<NoteEntity>) -> Unit)? = null,
+    onDeleteForeverBatch: ((List<NoteEntity>) -> Unit)? = null,
     onEmptyTrash: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler { onBack() }
-
     val activePreset = LocalAppThemePreset.current
     val textColor = activePreset.onBackground
     val metaColor = activePreset.onSurfaceVariant
+    val haptic = LocalHapticFeedback.current
+
     var showEmptyConfirm by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortOrder by remember { mutableStateOf(NotesSortOrder.UPDATED_DESC) }
+    var trashViewMode by remember { mutableStateOf(NotesViewMode.LIST) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showViewMenu by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+    val displayedNotes = remember(trashedNotes, searchQuery, sortOrder) {
+        val q = searchQuery.trim().lowercase()
+        val filtered = if (q.isEmpty()) trashedNotes else trashedNotes.filter { note ->
+            note.title.lowercase().contains(q) ||
+                NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
+                note.category.lowercase().contains(q)
+        }
+        sortNotesList(filtered, sortOrder, respectPinnedFirst = false)
+    }
+
+    val selectedNotes = remember(displayedNotes, selectedIds) {
+        displayedNotes.filter { it.id in selectedIds }
+    }
+
+    BackHandler {
+        if (selectedIds.isNotEmpty()) {
+            selectedIds = emptySet()
+        } else {
+            onBack()
+        }
+    }
+
+    fun toggleSelection(note: NoteEntity) {
+        selectedIds = if (note.id in selectedIds) selectedIds - note.id else selectedIds + note.id
+    }
 
     FrostedBackdrop(isDark = isDark, modifier = modifier) {
         Column(
@@ -90,91 +154,221 @@ fun TrashScreen(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
         ) {
-            // Top Bar with Back, Title, and Empty Trash action button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+            if (selectedIds.isNotEmpty()) {
+                BatchSelectionTopBar(
+                    selectedCount = selectedIds.size,
+                    totalCount = displayedNotes.size,
+                    isDark = isDark,
+                    isArabic = isArabic,
+                    onClearSelection = { selectedIds = emptySet() },
+                    onSelectAll = {
+                        selectedIds = if (selectedIds.size >= displayedNotes.size) emptySet()
+                        else displayedNotes.map { it.id }.toSet()
+                    },
+                    onRestoreSelected = {
+                        val targets = selectedNotes
+                        selectedIds = emptySet()
+                        if (onRestoreBatch != null) onRestoreBatch(targets)
+                        else targets.forEach(onRestoreNote)
+                    },
+                    onDeleteSelected = {
+                        val targets = selectedNotes
+                        selectedIds = emptySet()
+                        if (onDeleteForeverBatch != null) onDeleteForeverBatch(targets)
+                        else targets.forEach(onDeletePermanently)
+                    },
+                    isPermanentDelete = true,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            } else {
+                // Top Bar with Back, Title, View Mode, Sort, and Empty Trash button
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("trash_back_button")
-                            .liquidGlass(
-                                isDark = isDark,
-                                tint = GlassTint.FROST,
-                                shape = CircleShape,
-                                borderWidth = 1.2.dp
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true),
-                                onClick = onBack
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = tr("رجوع", "Retour", "Back", "Uɣal"),
-                            tint = textColor,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-
-                    Column {
-                        Text(
-                            text = tr("سلة المهملات", "Corbeille", "Trash", "Taqecwalt"),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                color = textColor
-                            )
-                        )
-                        Text(
-                            text = tr(
-                                "${trashedNotes.size} عنصر",
-                                "${trashedNotes.size} éléments",
-                                "${trashedNotes.size} items",
-                                "${trashedNotes.size} n iferdisen"
-                            ),
-                            fontSize = 11.5.sp,
-                            color = metaColor
-                        )
-                    }
-                }
-
-                if (trashedNotes.isNotEmpty()) {
                     Row(
-                        modifier = Modifier
-                            .testTag("empty_trash_button")
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFEF4444).copy(alpha = 0.20f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true)
-                            ) { showEmptyConfirm = true }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteSweep,
-                            contentDescription = tr("تفريغ السلة", "Vider", "Empty Trash", "Sfeḍ taqecwalt"),
-                            tint = Color(0xFFEF4444),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = tr("تفريغ السلة", "Vider", "Empty Trash", "Sfeḍ"),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFEF4444)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("trash_back_button")
+                                .liquidGlass(
+                                    isDark = isDark,
+                                    tint = GlassTint.FROST,
+                                    shape = CircleShape,
+                                    borderWidth = 1.2.dp
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true),
+                                    onClick = onBack
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = tr("رجوع", "Retour", "Back", "Uɣal"),
+                                tint = textColor,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                text = tr("سلة المهملات", "Corbeille", "Trash", "Taqecwalt"),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = textColor
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = tr(
+                                    "${trashedNotes.size} عنصر",
+                                    "${trashedNotes.size} éléments",
+                                    "${trashedNotes.size} items",
+                                    "${trashedNotes.size} n iferdisen"
+                                ),
+                                fontSize = 11.5.sp,
+                                color = metaColor
+                            )
+                        }
+                    }
+
+                    // View mode toggle
+                    Box {
+                        val modeIcon = when (trashViewMode) {
+                            NotesViewMode.GRID -> Icons.Default.GridView
+                            NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
+                            NotesViewMode.TIMELINE -> Icons.Default.Timeline
+                            else -> Icons.Default.ViewAgenda
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("trash_view_mode_toggle")
+                                .liquidGlass(isDark = isDark, tint = GlassTint.FROST, shape = CircleShape, borderWidth = 1.dp)
+                                .clickable { showViewMenu = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(modeIcon, tr("طريقة العرض", "Affichage", "View Mode", "Timeẓri"), tint = textColor, modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showViewMenu,
+                            onDismissRequest = { showViewMenu = false },
+                            containerColor = activePreset.surface.copy(alpha = 0.98f)
+                        ) {
+                            listOf(NotesViewMode.LIST, NotesViewMode.GRID, NotesViewMode.COMPACT, NotesViewMode.TIMELINE).forEach { mode ->
+                                val selected = trashViewMode == mode
+                                DropdownMenuItem(
+                                    modifier = Modifier.testTag("trash_view_option_${mode.id}"),
+                                    text = {
+                                        Text(
+                                            text = when (mode) {
+                                                NotesViewMode.GRID -> tr("شبكة • Grid", "Grille", "Grid", "Taferkit")
+                                                NotesViewMode.COMPACT -> tr("مضغوط • Compact", "Compact", "Compact", "Compact")
+                                                NotesViewMode.TIMELINE -> tr("خط زمني • Timeline", "Chronologie", "Timeline", "Timeline")
+                                                else -> tr("قائمة • List", "Liste", "List", "Tabdart")
+                                            },
+                                            color = if (selected) activePreset.primary else textColor,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        { Icon(Icons.Default.Check, null, tint = activePreset.primary, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        showViewMenu = false
+                                        trashViewMode = mode
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Sort toggle
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("trash_sort_toggle")
+                                .liquidGlass(isDark = isDark, tint = GlassTint.FROST, shape = CircleShape, borderWidth = 1.dp)
+                                .clickable { showSortMenu = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.SwapVert, tr("ترتيب", "Trier", "Sort", "Smizzwer"), tint = activePreset.primary, modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false },
+                            containerColor = activePreset.surface.copy(alpha = 0.98f)
+                        ) {
+                            NotesSortOrder.entries.forEach { order ->
+                                val isSel = sortOrder == order
+                                val label = when (order) {
+                                    NotesSortOrder.CUSTOM -> tr("الافتراضي", "Par défaut", "Default", "Amezwar")
+                                    NotesSortOrder.UPDATED_DESC -> tr("آخر تعديل", "Modifié récemment", "Recently Updated", "Tira tiniggura")
+                                    NotesSortOrder.CREATED_DESC -> tr("الأحدث", "Plus récentes", "Newest", "Amaynut")
+                                    NotesSortOrder.OLDEST_FIRST -> tr("الأقدم", "Plus anciennes", "Oldest", "Aqbur")
+                                    NotesSortOrder.TITLE_ASC -> tr("أبجدي", "Titre (A-Z)", "Title (A–Z)", "Azwel (A–Z)")
+                                    NotesSortOrder.MOST_CHECKLISTS -> tr("الأكثر مهام", "Plus de tâches", "Most Tasks", "Timahalin")
+                                    NotesSortOrder.LARGEST_SIZE -> tr("الأكبر", "Plus grandes", "Largest", "Meqqren")
+                                }
+                                DropdownMenuItem(
+                                    modifier = Modifier.testTag("trash_sort_option_${order.id}"),
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            color = if (isSel) activePreset.primary else textColor,
+                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    },
+                                    trailingIcon = if (isSel) {
+                                        { Icon(Icons.Default.Check, null, tint = activePreset.primary, modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        showSortMenu = false
+                                        sortOrder = order
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (trashedNotes.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .testTag("empty_trash_button")
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFEF4444).copy(alpha = 0.20f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true)
+                                ) { showEmptyConfirm = true }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteSweep,
+                                contentDescription = tr("تفريغ السلة", "Vider", "Empty Trash", "Sfeḍ taqecwalt"),
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = tr("تفريغ", "Vider", "Empty", "Sfeḍ"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFEF4444)
+                            )
+                        }
                     }
                 }
             }
@@ -217,9 +411,67 @@ fun TrashScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            if (trashedNotes.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(42.dp)
+                        .liquidGlass(isDark = isDark, tint = GlassTint.FROST, shape = RoundedCornerShape(21.dp), borderWidth = 1.dp)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Search, null, tint = metaColor, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = tr("ابحث في المهملات...", "Rechercher dans la corbeille...", "Search trash...", "Nadi deg tqecwalt..."),
+                                fontSize = 13.sp,
+                                color = metaColor
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(fontSize = 13.sp, color = textColor),
+                            cursorBrush = SolidColor(activePreset.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("trash_search_field")
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Clear",
+                            tint = metaColor,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { searchQuery = "" }
+                        )
+                    }
+                }
+                if (selectedIds.isEmpty()) {
+                    Text(
+                        text = tr(
+                            "اضغط أو مطولاً لتحديد العناصر واستعادتها أو حذفها نهائياً",
+                            "Appuyez pour sélectionner et restaurer ou supprimer",
+                            "Tap or hold items to restore or delete permanently",
+                            "Senned i tririt neɣ tukksa"
+                        ),
+                        fontSize = 11.sp,
+                        color = metaColor.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                    )
+                }
+            }
 
-            if (trashedNotes.isEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (displayedNotes.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -238,181 +490,172 @@ fun TrashScreen(
                             modifier = Modifier.size(56.dp)
                         )
                         Text(
-                            text = tr("سلة المهملات فارغة", "La corbeille est vide", "Trash is empty", "Taqecwalt d tilemt"),
+                            text = if (trashedNotes.isEmpty()) {
+                                tr("سلة المهملات فارغة", "La corbeille est vide", "Trash is empty", "Taqecwalt d tilemt")
+                            } else {
+                                tr("لا توجد نتائج مطابقة", "Aucun résultat", "No matching items", "Ulac tira")
+                            },
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor
                         )
-                        Text(
-                            text = tr(
-                                "أي ملاحظة تقوم بحذفها ستظهر هنا لمدة 30 يوماً قبل المسح النهائي.",
-                                "Les notes supprimées restent ici pendant 30 jours avant suppression définitive.",
-                                "Deleted notes stay here for 30 days before permanent removal.",
-                                "Tira yettwakksen ttaqqiment dagi 30 n wussan send tukksa n lebda."
-                            ),
-                            fontSize = 12.5.sp,
-                            color = metaColor,
-                            textAlign = TextAlign.Center
-                        )
+                        if (trashedNotes.isEmpty()) {
+                            Text(
+                                text = tr(
+                                    "أي ملاحظة تقوم بحذفها ستظهر هنا لمدة 30 يوماً قبل المسح النهائي.",
+                                    "Les notes supprimées restent ici pendant 30 jours avant suppression définitive.",
+                                    "Deleted notes stay here for 30 days before permanent removal.",
+                                    "Tira yettwakksen ttaqqiment dagi 30 n wussan send tukksa n lebda."
+                                ),
+                                fontSize = 12.5.sp,
+                                color = metaColor,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("trash_notes_list"),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 4.dp,
-                        bottom = 28.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(trashedNotes, key = { it.id }) { note ->
-                        val now = System.currentTimeMillis()
-                        val remainingMs = ((note.deletedAt + FluffyViewModel.TRASH_RETENTION_MILLIS) - now)
-                            .coerceAtLeast(0L)
-                        val daysLeft = ceil(remainingMs.toDouble() / (24.0 * 60.0 * 60.0 * 1000.0))
-                            .toInt()
-                            .coerceIn(0, 30)
-
-                        val cardTint = GlassTint.fromId(note.colorPreset)
-                        val cardBg = NoteBackgroundCatalog.findById(note.backgroundId)
-                        val cardFill = if (note.customColorArgb != 0L) {
-                            Color(note.customColorArgb.toInt()).copy(alpha = if (isDark) 0.90f else 0.95f)
-                        } else null
-                        val cardSurface = NoteBackgroundCatalog.resolveSurfaceColors(
-                            themeIsDark = isDark,
-                            tint = cardTint,
-                            customColorArgb = note.customColorArgb,
-                            backgroundId = note.backgroundId
-                        )
-
-                        LiquidGlassCard(
-                            isDark = cardSurface.effectiveDark,
-                            tint = cardTint,
-                            shape = RoundedCornerShape(20.dp),
-                            borderWidth = 1.2.dp,
-                            customFill = if (cardBg != null) Color.Transparent else cardFill,
-                            testTag = "trash_note_card_${note.id}",
-                            modifier = Modifier.fillMaxWidth()
+                when (trashViewMode) {
+                    NotesViewMode.GRID -> {
+                        LazyVerticalStaggeredGrid(
+                            columns = StaggeredGridCells.Fixed(2),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("trash_notes_list"),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalItemSpacing = 12.dp
                         ) {
-                            if (cardBg != null) {
-                                NoteBackgroundCanvas(
-                                    preset = cardBg,
-                                    isCompactCard = true,
-                                    modifier = Modifier.matchParentSize()
+                            staggeredItems(displayedNotes, key = { it.id }) { note ->
+                                CleanTrashCard(
+                                    note = note,
+                                    isDark = isDark,
+                                    isArabic = isArabic,
+                                    isSelected = note.id in selectedIds,
+                                    onClick = { toggleSelection(note) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedIds = selectedIds + note.id
+                                    }
                                 )
                             }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                        }
+                    }
+                    NotesViewMode.COMPACT -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("trash_notes_list"),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(displayedNotes, key = { it.id }) { note ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .combinedClickable(
+                                            onClick = { toggleSelection(note) },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedIds = selectedIds + note.id
+                                            }
+                                        )
+                                        .testTag("trash_note_card_${note.id}")
                                 ) {
-                                    Text(
-                                        text = note.category,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = cardSurface.accentColor
+                                    CompactNoteCard(
+                                        note = note,
+                                        isDark = isDark,
+                                        isArabic = isArabic,
+                                        isSelected = note.id in selectedIds,
+                                        onClick = { toggleSelection(note) }
                                     )
+                                }
+                            }
+                        }
+                    }
+                    NotesViewMode.TIMELINE -> {
+                        val todayLabel = tr("اليوم", "Aujourd'hui", "Today", "Ass-a")
+                        val yesterdayLabel = tr("أمس", "Hier", "Yesterday", "Iḍelli")
+                        val thisWeekLabel = tr("هذا الأسبوع", "Cette semaine", "This Week", "Imalas-a")
+                        val buckets = remember(displayedNotes, isArabic, todayLabel, yesterdayLabel, thisWeekLabel) {
+                            groupChronologically(
+                                items = displayedNotes,
+                                isArabic = isArabic,
+                                todayLabel = todayLabel,
+                                yesterdayLabel = yesterdayLabel,
+                                thisWeekLabel = thisWeekLabel,
+                                timestampOf = { it.deletedAt.takeIf { d -> d > 0L } ?: it.updatedAt }
+                            )
+                        }
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("trash_notes_list"),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp)
+                        ) {
+                            buckets.forEach { bucket ->
+                                item(key = "trash_tl_${bucket.key}") {
+                                    TimelineSectionHeader(
+                                        label = bucket.label,
+                                        count = bucket.items.size,
+                                        accentColor = activePreset.primary,
+                                        isDark = isDark,
+                                        sectionKey = "trash_${bucket.key}"
+                                    )
+                                }
+                                items(bucket.items, key = { it.id }) { note ->
                                     Box(
                                         modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(Color(0xFFF59E0B).copy(alpha = 0.18f))
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                            .fillMaxWidth()
+                                            .combinedClickable(
+                                                onClick = { toggleSelection(note) },
+                                                onLongClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    selectedIds = selectedIds + note.id
+                                                }
+                                            )
+                                            .testTag("trash_note_card_${note.id}")
                                     ) {
-                                        Text(
-                                            text = if (isArabic) "متبقي $daysLeft يوم" else "${daysLeft}d left",
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFF59E0B)
+                                        TimelineNoteRow(
+                                            note = note,
+                                            isDark = isDark,
+                                            isArabic = isArabic,
+                                            isRecentDayBucket = bucket.isRecentDayBucket,
+                                            showTopConnector = note != bucket.items.firstOrNull(),
+                                            showBottomConnector = note != bucket.items.lastOrNull(),
+                                            isSelected = note.id in selectedIds,
+                                            onClick = { toggleSelection(note) }
                                         )
                                     }
                                 }
-
-                                if (note.title.isNotBlank()) {
-                                    Text(
-                                        text = note.title,
-                                        fontSize = 15.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = cardSurface.titleColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                if (note.content.isNotBlank()) {
-                                    Text(
-                                        text = note.content,
-                                        fontSize = 13.sp,
-                                        color = metaColor,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(activePreset.primary.copy(alpha = 0.16f))
-                                            .clickable { onRestoreNote(note) }
-                                            .padding(vertical = 9.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.RestoreFromTrash,
-                                            contentDescription = null,
-                                            tint = activePreset.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isArabic) "استعادة" else "Restore",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = activePreset.primary
-                                        )
+                            }
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("trash_notes_list"),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(displayedNotes, key = { it.id }) { note ->
+                                CleanTrashCard(
+                                    note = note,
+                                    isDark = isDark,
+                                    isArabic = isArabic,
+                                    isSelected = note.id in selectedIds,
+                                    onClick = { toggleSelection(note) },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedIds = selectedIds + note.id
                                     }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color(0xFFEF4444).copy(alpha = 0.15f))
-                                            .clickable { onDeletePermanently(note) }
-                                            .padding(vertical = 9.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.DeleteForever,
-                                            contentDescription = null,
-                                            tint = Color(0xFFEF4444),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isArabic) "حذف نهائي" else "Delete",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFEF4444)
-                                        )
-                                    }
-                                }
+                                )
                             }
                         }
                     }
@@ -463,6 +706,124 @@ fun TrashScreen(
                     }
                 }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CleanTrashCard(
+    note: NoteEntity,
+    isDark: Boolean,
+    isArabic: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val now = System.currentTimeMillis()
+    val remainingMs = ((note.deletedAt + FluffyViewModel.TRASH_RETENTION_MILLIS) - now).coerceAtLeast(0L)
+    val daysLeft = ceil(remainingMs.toDouble() / (24.0 * 60.0 * 60.0 * 1000.0)).toInt().coerceIn(0, 30)
+
+    val cardTint = GlassTint.fromId(note.colorPreset)
+    val cardBg = NoteBackgroundCatalog.findById(note.backgroundId)
+    val cardFill = if (note.customColorArgb != 0L) {
+        Color(note.customColorArgb.toInt()).copy(alpha = if (isDark) 0.90f else 0.95f)
+    } else null
+    val cardSurface = NoteBackgroundCatalog.resolveSurfaceColors(
+        themeIsDark = isDark,
+        tint = cardTint,
+        customColorArgb = note.customColorArgb,
+        backgroundId = note.backgroundId
+    )
+    val snippet = remember(note.content, note.pagesJson) { NotePagesCodec.plainTextSnippet(note) }
+
+    LiquidGlassCard(
+        isDark = cardSurface.effectiveDark,
+        tint = cardTint,
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = if (isSelected) 2.5.dp else 1.2.dp,
+        customFill = if (cardBg != null) Color.Transparent else cardFill,
+        testTag = "trash_note_card_${note.id}",
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 64.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .then(
+                if (isSelected) Modifier.border(2.dp, cardSurface.accentColor, RoundedCornerShape(20.dp))
+                else Modifier
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        if (cardBg != null) {
+            NoteBackgroundCanvas(
+                preset = cardBg,
+                isCompactCard = true,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = note.category,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cardSurface.accentColor
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isSelected) {
+                        Icon(Icons.Default.Check, "Selected", tint = cardSurface.accentColor, modifier = Modifier.size(16.dp))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFF59E0B).copy(alpha = 0.18f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "متبقي $daysLeft يوم" else "${daysLeft}d left",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF59E0B)
+                        )
+                    }
+                }
+            }
+
+            if (note.title.isNotBlank()) {
+                Text(
+                    text = note.title,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cardSurface.titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (snippet.isNotBlank()) {
+                Text(
+                    text = snippet,
+                    fontSize = 13.sp,
+                    color = cardSurface.metaColor,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

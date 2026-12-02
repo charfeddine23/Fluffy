@@ -37,6 +37,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesomeMosaic
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -46,15 +48,19 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -83,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
+import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
@@ -109,7 +116,13 @@ fun VaultTopBar(
     selectedItem: VaultItemEntity? = null,
     selectedItemMeta: NoteEntity? = null,
     selectedItemEditable: Boolean = false,
+    selectedCount: Int = if (selectedItem != null) 1 else 0,
+    totalItemsCount: Int = itemCount,
+    sortOrder: NotesSortOrder = NotesSortOrder.CUSTOM,
+    onSelectSortOrder: (NotesSortOrder) -> Unit = {},
+    onOpenSpotlight: (() -> Unit)? = null,
     onClearSelection: () -> Unit = {},
+    onSelectAll: () -> Unit = {},
     onToggleSelectedPin: (VaultItemEntity) -> Unit = {},
     onToggleSelectedFavorite: (VaultItemEntity) -> Unit = {},
     onReminderSelected: (VaultItemEntity) -> Unit = {},
@@ -117,6 +130,11 @@ fun VaultTopBar(
     onEditSelected: (VaultItemEntity) -> Unit = {},
     onExportSelected: (VaultItemEntity) -> Unit = {},
     onDeleteSelected: (VaultItemEntity) -> Unit = {},
+    onBatchPin: (() -> Unit)? = null,
+    onBatchFavorite: (() -> Unit)? = null,
+    onBatchCategory: ((String) -> Unit)? = null,
+    onBatchMoveToNotes: (() -> Unit)? = null,
+    onBatchDelete: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
@@ -124,20 +142,44 @@ fun VaultTopBar(
     val textColor = activePreset.onBackground
     val hintColor = activePreset.onSurfaceVariant
     var showViewModeMenu by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+
+    val selectionKey = when {
+        selectedCount > 1 -> 2
+        selectedItem != null -> 1
+        else -> 0
+    }
 
     AnimatedContent(
-        targetState = selectedItem,
+        targetState = selectionKey,
         transitionSpec = {
             (fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 8 }) togetherWith
                 (fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 8 })
         },
-        contentKey = { it != null },
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         label = "vault_topbar_mode_swap"
-    ) { activeSelected ->
-        if (activeSelected != null) {
+    ) { modeKey ->
+        if (modeKey == 2) {
+            BatchSelectionTopBar(
+                selectedCount = selectedCount,
+                totalCount = totalItemsCount,
+                isDark = isDark,
+                isArabic = isArabic,
+                onClearSelection = onClearSelection,
+                onSelectAll = onSelectAll,
+                onPinSelected = onBatchPin,
+                onFavoriteSelected = onBatchFavorite,
+                onMoveCategorySelected = onBatchCategory,
+                onMoveVaultSelected = onBatchMoveToNotes,
+                moveVaultLabel = tr("للمسودات", "Notes", "To Notes", "Ɣer tazmilt"),
+                moveVaultToNotes = true,
+                onDeleteSelected = onBatchDelete,
+                accentColor = Color(0xFFC084FC)
+            )
+        } else if (modeKey == 1 && selectedItem != null) {
+            val activeSelected = selectedItem
             VaultContextualTopActionBar(
                 item = activeSelected,
                 metaNote = selectedItemMeta,
@@ -145,6 +187,8 @@ fun VaultTopBar(
                 isEditable = selectedItemEditable,
                 isDark = isDark,
                 textColor = textColor,
+                totalItemsCount = totalItemsCount,
+                onSelectAll = onSelectAll,
                 onDismiss = onClearSelection,
                 onTogglePin = {
                     onClearSelection()
@@ -310,6 +354,10 @@ fun VaultTopBar(
                                 NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
                                 NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
                                 NotesViewMode.TIMELINE -> Icons.Default.Timeline
+                                NotesViewMode.KANBAN -> Icons.Default.ViewKanban
+                                NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
+                                NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
+                                NotesViewMode.STACKS -> Icons.Default.Layers
                             }
                             VaultGlassIconAction(
                                 icon = activeModeIcon,
@@ -333,6 +381,10 @@ fun VaultTopBar(
                                         NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
                                         NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
                                         NotesViewMode.TIMELINE -> Icons.Default.Timeline
+                                        NotesViewMode.KANBAN -> Icons.Default.ViewKanban
+                                        NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
+                                        NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
+                                        NotesViewMode.STACKS -> Icons.Default.Layers
                                     }
                                     val optionLabel = when (mode) {
                                         NotesViewMode.GRID -> tr("شبكة • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
@@ -341,6 +393,10 @@ fun VaultTopBar(
                                         NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
                                         NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
                                         NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
+                                        NotesViewMode.KANBAN -> tr("لوحة كانبان • Kanban Board", "Tableau Kanban", "Kanban Board", "Kanban Board")
+                                        NotesViewMode.CALENDAR -> tr("تقويم وجدول • Calendar", "Calendrier", "Calendar & Agenda", "Awitay")
+                                        NotesViewMode.FOCUS_DECK -> tr("بطاقات تركيز • Focus Deck", "Cartes Focus", "Focus Deck", "Focus Deck")
+                                        NotesViewMode.STACKS -> tr("مجموعات ذكية • Smart Stacks", "Piles intelligentes", "Smart Stacks", "Smart Stacks")
                                     }
                                     DropdownMenuItem(
                                         modifier = Modifier.testTag("vault_view_mode_option_${mode.id}"),
@@ -450,6 +506,86 @@ fun VaultTopBar(
                             )
                         }
 
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (sortOrder != NotesSortOrder.CUSTOM) Color(0xFFC084FC).copy(alpha = 0.22f)
+                                        else Color.Transparent
+                                    )
+                                    .clickable { showSortMenu = true }
+                                    .testTag("vault_sort_toggle"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.SwapVert,
+                                    contentDescription = tr("ترتيب عناصر الخزنة", "Trier le coffre", "Sort vault items", "Smizzwer Vault"),
+                                    tint = if (sortOrder != NotesSortOrder.CUSTOM) Color(0xFFC084FC) else hintColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false },
+                                containerColor = activePreset.surface.copy(alpha = 0.98f)
+                            ) {
+                                NotesSortOrder.entries.forEach { order ->
+                                    val isSelected = order == sortOrder
+                                    val label = when (order) {
+                                        NotesSortOrder.CUSTOM -> tr("الترتيب اليدوي", "Personnalisé", "Custom Order", "Amizzwer udmawan")
+                                        NotesSortOrder.UPDATED_DESC -> tr("آخر تعديل", "Modifié récemment", "Recently Updated", "Tira tiniggura")
+                                        NotesSortOrder.CREATED_DESC -> tr("الأحدث إنشاءً", "Plus récentes", "Newest First", "Amaynut d amezwaru")
+                                        NotesSortOrder.OLDEST_FIRST -> tr("الأقدم أولاً", "Plus anciennes", "Oldest First", "Aqbur d amezwaru")
+                                        NotesSortOrder.TITLE_ASC -> tr("أبجدي (أ - ي)", "Titre (A-Z)", "Title (A–Z)", "Azwel (A–Z)")
+                                        NotesSortOrder.MOST_CHECKLISTS -> tr("الأكثر مهام", "Plus de tâches", "Most Checklists", "Ugar n tmahalin")
+                                        NotesSortOrder.LARGEST_SIZE -> tr("الأكبر حجماً", "Plus grandes", "Largest Size", "Meqqren")
+                                    }
+                                    DropdownMenuItem(
+                                        modifier = Modifier.testTag("vault_sort_option_${order.id}"),
+                                        text = {
+                                            Text(
+                                                text = label,
+                                                color = if (isSelected) Color(0xFFC084FC) else textColor,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = 13.5.sp
+                                            )
+                                        },
+                                        trailingIcon = if (isSelected) {
+                                            { Icon(Icons.Default.Check, null, tint = Color(0xFFC084FC), modifier = Modifier.size(16.dp)) }
+                                        } else null,
+                                        onClick = {
+                                            showSortMenu = false
+                                            onSelectSortOrder(order)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (onOpenSpotlight != null) {
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFC084FC).copy(alpha = 0.16f))
+                                    .clickable(onClick = onOpenSpotlight)
+                                    .testTag("vault_spotlight_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Bolt,
+                                    contentDescription = tr("بحث سريع", "Spotlight", "Spotlight", "Spotlight"),
+                                    tint = Color(0xFFC084FC),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+
                         AnimatedVisibility(
                             visible = searchQuery.isNotEmpty(),
                             enter = fadeIn(),
@@ -457,6 +593,7 @@ fun VaultTopBar(
                         ) {
                             Box(
                                 modifier = Modifier
+                                    .padding(start = 6.dp)
                                     .size(24.dp)
                                     .testTag("vault_search_clear")
                                     .clip(CircleShape)
@@ -487,6 +624,8 @@ private fun VaultContextualTopActionBar(
     isEditable: Boolean,
     isDark: Boolean,
     textColor: Color,
+    totalItemsCount: Int = 0,
+    onSelectAll: () -> Unit = {},
     onDismiss: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -599,20 +738,43 @@ private fun VaultContextualTopActionBar(
                 }
             }
 
-            if (isPinned) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.22f else 0.14f))
-                        .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        text = tr("مثبّت", "Épinglé", "Pinned", "Yenteḍ"),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFFBBF24)
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (totalItemsCount > 1) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFC084FC).copy(alpha = if (isDark) 0.22f else 0.14f))
+                            .border(1.dp, Color(0xFFC084FC).copy(alpha = 0.45f), CircleShape)
+                            .clickable(onClick = onSelectAll)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .testTag("vault_popup_select_all")
+                    ) {
+                        Text(
+                            text = tr("الكل", "Tout", "All", "Akk"),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFC084FC)
+                        )
+                    }
+                }
+                if (isPinned) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.22f else 0.14f))
+                            .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = tr("مثبّت", "Épinglé", "Pinned", "Yenteḍ"),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFBBF24)
+                        )
+                    }
                 }
             }
         }

@@ -35,6 +35,8 @@ import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoStories
@@ -42,19 +44,21 @@ import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.IosShare
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreVert
@@ -62,6 +66,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Toc
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -131,6 +136,13 @@ fun EditorTopAppBar(
     onToggleFavorite: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit,
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
+    isFindOpen: Boolean = false,
+    onToggleFind: () -> Unit = {},
+    onOpenOutline: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -142,14 +154,14 @@ fun EditorTopAppBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Start group: Back button + optional Focus Mode exit chip
+        // Start group: Back button + Undo/Redo (Edit mode) + optional Focus Mode exit chip
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .testTag("editor_back_button")
                     .liquidGlass(
                         isDark = isDark,
@@ -168,8 +180,62 @@ fun EditorTopAppBar(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = if (isArabic) "رجوع" else "Back",
                     tint = textColor,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
+            }
+
+            if (isEditMode && !isFocusMode) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("editor_undo_button")
+                        .liquidGlass(
+                            isDark = isDark,
+                            tint = GlassTint.FROST,
+                            shape = CircleShape,
+                            borderWidth = 0.9.dp,
+                            customFill = pillFill.copy(alpha = if (isDark) 0.45f else 0.65f)
+                        )
+                        .clickable(
+                            enabled = canUndo,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = true)
+                        ) { onUndo() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = if (isArabic) "تراجع" else "Undo",
+                        tint = if (canUndo) textColor else metaColor.copy(alpha = 0.35f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .testTag("editor_redo_button")
+                        .liquidGlass(
+                            isDark = isDark,
+                            tint = GlassTint.FROST,
+                            shape = CircleShape,
+                            borderWidth = 0.9.dp,
+                            customFill = pillFill.copy(alpha = if (isDark) 0.45f else 0.65f)
+                        )
+                        .clickable(
+                            enabled = canRedo,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = true)
+                        ) { onRedo() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = if (isArabic) "إعادة" else "Redo",
+                        tint = if (canRedo) textColor else metaColor.copy(alpha = 0.35f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             AnimatedVisibility(visible = isFocusMode) {
@@ -211,7 +277,7 @@ fun EditorTopAppBar(
         // End group: Reminder, Pin, Save/Done (or Edit), and single Overflow Menu (⋮)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             // Reminder Toggle / Picker
             val hasActiveReminder = reminderAt > 0L
@@ -223,8 +289,7 @@ fun EditorTopAppBar(
             }
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(44.dp)
+                    .size(42.dp)
                     .testTag("editor_reminder_button")
                     .liquidGlass(
                         isDark = isDark,
@@ -254,8 +319,7 @@ fun EditorTopAppBar(
             // Pin Toggle
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(44.dp)
+                    .size(42.dp)
                     .testTag("editor_pin_toggle")
                     .liquidGlass(
                         isDark = isDark,
@@ -282,7 +346,7 @@ fun EditorTopAppBar(
             val actionTag = if (isEditMode) "editor_save_button" else "editor_edit_button"
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .testTag(actionTag)
                     .liquidGlass(
                         isDark = isDark,
@@ -305,7 +369,7 @@ fun EditorTopAppBar(
                         if (isArabic) "تعديل" else "Edit"
                     },
                     tint = if (isEditMode && isDark) Color(0xFFE0F2FE) else textColor,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -314,7 +378,7 @@ fun EditorTopAppBar(
                 val overflowTag = if (isEditMode) "editor_more_button" else "editor_view_more_button"
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .testTag(overflowTag)
                         .liquidGlass(
                             isDark = isDark,
@@ -488,6 +552,54 @@ fun EditorTopAppBar(
                         onClick = {
                             showOverflowMenu = false
                             onOpenReminder()
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        modifier = Modifier.testTag("editor_menu_find"),
+                        text = {
+                            Text(
+                                text = if (isFindOpen) {
+                                    if (isArabic) "إخفاء البحث والاستبدال" else "Hide Find & Replace"
+                                } else {
+                                    if (isArabic) "بحث واستبدال" else "Find & Replace"
+                                },
+                                color = if (isFindOpen) accentColor else textColor,
+                                fontWeight = FontWeight.Medium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.FindReplace,
+                                contentDescription = null,
+                                tint = accentColor
+                            )
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onToggleFind()
+                        }
+                    )
+
+                    DropdownMenuItem(
+                        modifier = Modifier.testTag("editor_menu_outline"),
+                        text = {
+                            Text(
+                                text = if (isArabic) "فهرس المستند" else "Document Outline",
+                                color = textColor,
+                                fontWeight = FontWeight.Medium
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Toc,
+                                contentDescription = null,
+                                tint = accentColor
+                            )
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenOutline()
                         }
                     )
 
@@ -1355,6 +1467,18 @@ fun UnifiedWritingBottomBar(
                 isDark = isDark,
                 onClick = { onFormatAction(RichFormatAction.CHECKBOX) },
                 testTag = "editor_fmt_checkbox"
+            )
+
+            ToolbarIconToggle(
+                icon = Icons.Default.ExpandMore,
+                contentDescription = if (isArabic) "قسم قابل للطي" else "Toggle Section",
+                isActive = false,
+                accentColor = accentColor,
+                textColor = textColor,
+                pillFill = pillFill,
+                isDark = isDark,
+                onClick = { onFormatAction(RichFormatAction.TOGGLE_BLOCK) },
+                testTag = "editor_fmt_toggle_block"
             )
 
             // Alignment Toggle (Start -> Center -> End)

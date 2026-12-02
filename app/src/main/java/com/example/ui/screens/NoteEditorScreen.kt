@@ -136,22 +136,35 @@ import com.example.data.model.RichTextCodec
 import com.example.data.storage.AudioCloudPolicy
 import com.example.ui.components.AudioPlayerCard
 import com.example.ui.components.DocumentStyleBottomSheet
+import com.example.ui.components.EditorFindReplaceBar
 import com.example.ui.components.EditorNoteHeader
+import com.example.ui.components.EditorOutlineBottomSheet
+import com.example.ui.components.EditorPageSnapshot
 import com.example.ui.components.EditorPageTitleField
+import com.example.ui.components.EditorQuickMetaStrip
 import com.example.ui.components.EditorTopAppBar
+import com.example.ui.components.EditorUndoRedoController
 import com.example.ui.components.InsertFeaturesBottomSheet
 import com.example.ui.components.NoteReminderDialog
 import com.example.ui.components.ProgressBarPickerDialog
 import com.example.ui.components.RichContentView
 import com.example.ui.components.SegmentedRichPageEditor
+import com.example.ui.components.SlashCommandId
+import com.example.ui.components.SlashCommandPalette
 import com.example.ui.components.StarRatingPickerDialog
 import com.example.ui.components.StatusBadgePickerDialog
 import com.example.ui.components.TableEditorDialog
 import com.example.ui.components.UnifiedWritingBottomBar
 import com.example.ui.components.VoiceRecorderDialog
 import com.example.ui.components.applyActionToSegmentedPage
+import com.example.ui.components.extractActiveSlashQuery
+import com.example.ui.components.filterSlashCommands
+import com.example.ui.components.findEditorMatches
 import com.example.ui.components.insertSnippetInSegmentedPage
 import com.example.ui.components.insertTableInSegmentedPage
+import com.example.ui.components.removeSlashQueryFromSegment
+import com.example.ui.components.replaceAllMatches
+import com.example.ui.components.replaceSingleMatch
 import com.example.ui.components.resolveActiveTextSegment
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
@@ -296,6 +309,23 @@ fun NoteEditorScreen(
         mutableFloatStateOf(initialFontSizeSp.coerceIn(12f, 32f))
     }
     var skipAutoSaveOnExit by remember(noteIdentityKey) { mutableStateOf(false) }
+
+    val undoRedoController = remember(noteIdentityKey) {
+        EditorUndoRedoController(
+            initial = EditorPageSnapshot(
+                title = note.title,
+                pages = initialDraftPages.map { it.body }.ifEmpty { listOf("") },
+                pageTitles = initialDraftPages.map { it.title }.ifEmpty { listOf("") },
+                activePageIndex = 0
+            )
+        )
+    }
+    var isApplyingUndoRedo by remember(noteIdentityKey) { mutableStateOf(false) }
+    var showFindBar by remember(noteIdentityKey) { mutableStateOf(false) }
+    var findQuery by remember(noteIdentityKey) { mutableStateOf("") }
+    var replaceText by remember(noteIdentityKey) { mutableStateOf("") }
+    var activeFindMatchIdx by remember(noteIdentityKey) { mutableIntStateOf(0) }
+    var showOutlineSheet by remember(noteIdentityKey) { mutableStateOf(false) }
 
     val checklistItems = remember(noteIdentityKey) {
         mutableStateListOf<ChecklistItem>().apply {
@@ -613,6 +643,38 @@ fun NoteEditorScreen(
         applySnippetToPage(pageIndex, snippet, needNewLine)
     }
 
+    fun applyEditorSnapshot(snapshot: EditorPageSnapshot) {
+        isApplyingUndoRedo = true
+        title = snapshot.title
+        pages.clear()
+        pages.addAll(snapshot.pages.ifEmpty { listOf("") })
+        pageTitles.clear()
+        pageTitles.addAll(snapshot.pageTitles.ifEmpty { List(pages.size) { "" } })
+        while (pageTitles.size < pages.size) pageTitles.add("")
+        segmentSelections.clear()
+        segmentCompositions.clear()
+        activeSegmentByPage.clear()
+        pendingStylesByPage.clear()
+        coroutineScope.launch {
+            val target = snapshot.activePageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+            if (pagerState.currentPage != target) {
+                pagerState.animateScrollToPage(target)
+            }
+            kotlinx.coroutines.delay(80)
+            isApplyingUndoRedo = false
+        }
+    }
+
+    fun performUndo() {
+        val current = EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), pagerState.currentPage)
+        undoRedoController.recordChange(current)
+        undoRedoController.undo()?.let { applyEditorSnapshot(it) }
+    }
+
+    fun performRedo() {
+        undoRedoController.redo()?.let { applyEditorSnapshot(it) }
+    }
+
     fun triggerImmediateSaveIfViewMode() {
         if (!isEditMode) {
             onAutoSave?.invoke(
@@ -725,6 +787,22 @@ fun NoteEditorScreen(
                 kotlinx.coroutines.delay(150)
                 onFontSizeChanged(sizeSp)
             }
+    }
+
+    // Record multi-step Undo/Redo snapshots cleanly during writing bursts
+    LaunchedEffect(isEditMode, title, pagesSnapshot, pageTitlesSnapshot, isApplyingUndoRedo) {
+        if (!isEditMode || isApplyingUndoRedo) return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        if (!isApplyingUndoRedo) {
+            undoRedoController.recordChange(
+                EditorPageSnapshot(
+                    title = title,
+                    pages = pagesSnapshot,
+                    pageTitles = pageTitlesSnapshot,
+                    activePageIndex = pagerState.currentPage.coerceIn(0, (pagesSnapshot.size - 1).coerceAtLeast(0))
+                )
+            )
+        }
     }
 
     // Real-time automatic background save with 500ms debounce (active only in Writing/Edit mode)
@@ -860,13 +938,24 @@ fun NoteEditorScreen(
         val density = LocalDensity.current
         val isImeVisible = WindowInsets.ime.getBottom(density) > WindowInsets.navigationBars.getBottom(density)
 
+        val findMatches = remember(pagesSnapshot, findQuery) {
+            findEditorMatches(pagesSnapshot, findQuery)
+        }
+        val clampedMatchIdx = if (findMatches.isEmpty()) 0 else activeFindMatchIdx.coerceIn(0, findMatches.lastIndex)
+        val hasPendingSnapshotChange = isEditMode && (
+            title != undoRedoController.present.title ||
+                pagesSnapshot != undoRedoController.present.pages ||
+                pageTitlesSnapshot != undoRedoController.present.pageTitles
+            )
+        val canUndoNow = undoRedoController.canUndo || hasPendingSnapshotChange
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
         ) {
-            // 1. Clean Top App Bar: Back on start; Pin + Save/Done (or Edit) + Single Overflow Menu (⋮) on end
+            // 1. Clean Top App Bar: Back + Undo/Redo on start; Pin + Save/Done (or Edit) + Overflow Menu on end
             EditorTopAppBar(
                 isEditMode = isEditMode,
                 isPinned = isPinned,
@@ -883,6 +972,13 @@ fun NoteEditorScreen(
                 textColor = textColor,
                 metaColor = metaColor,
                 pillFill = pillFill,
+                canUndo = canUndoNow,
+                canRedo = undoRedoController.canRedo,
+                onUndo = { performUndo() },
+                onRedo = { performRedo() },
+                isFindOpen = showFindBar,
+                onToggleFind = { showFindBar = !showFindBar },
+                onOpenOutline = { showOutlineSheet = true },
                 onBack = {
                     playbackController.stop()
                     if (isEditMode) {
@@ -1017,6 +1113,111 @@ fun NoteEditorScreen(
                 onAddPage = { addPageAndNavigate() },
                 onRequestPremiumUpgrade = onRequestPremiumUpgrade
             )
+
+            AnimatedVisibility(visible = !isFocusMode) {
+                val wordCount = remember(encodedPageEntries) {
+                    NotePagesCodec.countWords(encodedPageEntries)
+                }
+                EditorQuickMetaStrip(
+                    category = category,
+                    selectedTint = selectedTint,
+                    wordCount = wordCount,
+                    audioDurationSec = audioDurationSec,
+                    isFindOpen = showFindBar,
+                    isDark = effectiveDark,
+                    isArabic = isArabic,
+                    accentColor = accentColor,
+                    textColor = textColor,
+                    metaColor = metaColor,
+                    pillFill = pillFill,
+                    onOpenStyleSheet = {
+                        styleSheetInitialTab = if (activeBgPreset != null) 1 else 0
+                        showStyleSheet = true
+                    },
+                    onToggleFind = { showFindBar = !showFindBar },
+                    onOpenOutline = { showOutlineSheet = true },
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = showFindBar) {
+                EditorFindReplaceBar(
+                    query = findQuery,
+                    replaceText = replaceText,
+                    matchCount = findMatches.size,
+                    activeMatchIndex = clampedMatchIdx,
+                    isEditMode = isEditMode,
+                    isDark = effectiveDark,
+                    isArabic = isArabic,
+                    accentColor = accentColor,
+                    textColor = textColor,
+                    metaColor = metaColor,
+                    onQueryChange = { q ->
+                        findQuery = q
+                        activeFindMatchIdx = 0
+                        val nextMatches = findEditorMatches(pagesSnapshot, q)
+                        if (nextMatches.isNotEmpty()) {
+                            val targetPage = nextMatches.first().pageIndex
+                            if (pagerState.currentPage != targetPage) {
+                                coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
+                            }
+                        }
+                    },
+                    onReplaceTextChange = { replaceText = it },
+                    onFindPrev = {
+                        if (findMatches.isNotEmpty()) {
+                            val prevIdx = if (clampedMatchIdx <= 0) findMatches.lastIndex else clampedMatchIdx - 1
+                            activeFindMatchIdx = prevIdx
+                            val targetPage = findMatches[prevIdx].pageIndex
+                            coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
+                        }
+                    },
+                    onFindNext = {
+                        if (findMatches.isNotEmpty()) {
+                            val nextIdx = (clampedMatchIdx + 1) % findMatches.size
+                            activeFindMatchIdx = nextIdx
+                            val targetPage = findMatches[nextIdx].pageIndex
+                            coroutineScope.launch { pagerState.animateScrollToPage(targetPage) }
+                        }
+                    },
+                    onReplaceOne = {
+                        val hit = findMatches.getOrNull(clampedMatchIdx)
+                        if (hit != null && isEditMode) {
+                            undoRedoController.recordChange(
+                                EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), pagerState.currentPage)
+                            )
+                            val updatedList = replaceSingleMatch(pages.toList(), hit, replaceText)
+                            updatedList.getOrNull(hit.pageIndex)?.let { newText ->
+                                updatePageTextBounded(hit.pageIndex, newText)
+                                clearPageSegments(hit.pageIndex)
+                            }
+                        }
+                    },
+                    onReplaceAll = {
+                        if (findQuery.isNotEmpty() && isEditMode) {
+                            undoRedoController.recordChange(
+                                EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), pagerState.currentPage)
+                            )
+                            val (updatedList, count) = replaceAllMatches(pages.toList(), findQuery, replaceText)
+                            updatedList.forEachIndexed { idx, newText ->
+                                if (pages.getOrNull(idx) != newText) {
+                                    updatePageTextBounded(idx, newText)
+                                    clearPageSegments(idx)
+                                }
+                            }
+                            if (count > 0) {
+                                justCopiedPage = true
+                                copyFeedbackMessage = if (isArabic) {
+                                    "تم استبدال $count موضع ✓"
+                                } else {
+                                    "Replaced $count occurrences ✓"
+                                }
+                            }
+                        }
+                    },
+                    onClose = { showFindBar = false }
+                )
+            }
 
             HorizontalPager(
                 state = pagerState,
@@ -1530,6 +1731,59 @@ fun NoteEditorScreen(
                         HorizontalDivider(
                             thickness = 0.8.dp,
                             color = accentColor.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
+                        )
+                    }
+                    val activeSlashQuery = extractActiveSlashQuery(resolvedSeg.text, activeSegSel.max)
+                    val matchingSlashCmds = remember(activeSlashQuery?.query, isArabic) {
+                        if (activeSlashQuery == null) emptyList()
+                        else filterSlashCommands(activeSlashQuery.query, isArabic)
+                    }
+                    if (activeSlashQuery != null && matchingSlashCmds.isNotEmpty()) {
+                        SlashCommandPalette(
+                            commands = matchingSlashCmds,
+                            isDark = effectiveDark,
+                            isArabic = isArabic,
+                            accentColor = accentColor,
+                            textColor = textColor,
+                            onSelectCommand = { cmd ->
+                                val stripped = removeSlashQueryFromSegment(
+                                    pageText = pages[activePageIdx],
+                                    preferredSegmentIndex = resolvedSegIdx,
+                                    segmentSelections = pageSegmentSelections(activePageIdx),
+                                    slashQuery = activeSlashQuery
+                                )
+                                updatePageTextBounded(activePageIdx, stripped.updatedPageText)
+                                val latestSegs = RichTextCodec.splitPageIntoEditorSegments(pages[activePageIdx])
+                                val (_, updatedSeg) = resolveActiveTextSegment(latestSegs, stripped.targetSegmentIndex)
+                                activeSegmentByPage[activePageIdx] = stripped.targetSegmentIndex
+                                segmentSelections["$activePageIdx:${stripped.targetSegmentIndex}"] = TextRange(
+                                    stripped.updatedSelection.start.coerceIn(0, updatedSeg.text.length),
+                                    stripped.updatedSelection.end.coerceIn(0, updatedSeg.text.length)
+                                )
+                                segmentCompositions["$activePageIdx:${stripped.targetSegmentIndex}"] = null
+                                when (cmd.id) {
+                                    SlashCommandId.H1 -> applyFormatActionToPage(activePageIdx, RichFormatAction.H1)
+                                    SlashCommandId.H2 -> applyFormatActionToPage(activePageIdx, RichFormatAction.H2)
+                                    SlashCommandId.H3 -> applyFormatActionToPage(activePageIdx, RichFormatAction.H3)
+                                    SlashCommandId.CHECKBOX -> applyFormatActionToPage(activePageIdx, RichFormatAction.CHECKBOX)
+                                    SlashCommandId.TOGGLE_BLOCK -> applyFormatActionToPage(activePageIdx, RichFormatAction.TOGGLE_BLOCK)
+                                    SlashCommandId.BULLET_LIST -> applyFormatActionToPage(activePageIdx, RichFormatAction.BULLET_LIST)
+                                    SlashCommandId.NUMBERED_LIST -> applyFormatActionToPage(activePageIdx, RichFormatAction.NUMBERED_LIST)
+                                    SlashCommandId.QUOTE -> applyFormatActionToPage(activePageIdx, RichFormatAction.QUOTE)
+                                    SlashCommandId.CALLOUT -> applyFormatActionToPage(activePageIdx, RichFormatAction.CALLOUT)
+                                    SlashCommandId.CODE_BLOCK -> applyFormatActionToPage(activePageIdx, RichFormatAction.CODE_BLOCK)
+                                    SlashCommandId.DIVIDER -> applyFormatActionToPage(activePageIdx, RichFormatAction.DIVIDER)
+                                    SlashCommandId.TABLE -> {
+                                        editingTableTarget = null
+                                        showTableDialog = true
+                                    }
+                                    SlashCommandId.DATE_STAMP -> applyInsertFeatureToPage(activePageIdx, InsertFeatureType.DATE_STAMP)
+                                    SlashCommandId.TIME_STAMP -> applyInsertFeatureToPage(activePageIdx, InsertFeatureType.TIME_STAMP)
+                                    SlashCommandId.STATUS_BADGE -> showStatusBadgeDialog = true
+                                    SlashCommandId.VOICE_MEMO -> showVoiceRecorderDialog = true
+                                    SlashCommandId.IMAGE_OCR -> showImageScanDialog = true
+                                }
+                            }
                         )
                     }
                     UnifiedWritingBottomBar(
@@ -2170,6 +2424,23 @@ fun NoteEditorScreen(
                 },
                 onPermissionDenied = onReminderPermissionDenied,
                 onDismiss = { showReminderDialog = false }
+            )
+        }
+
+        if (showOutlineSheet) {
+            EditorOutlineBottomSheet(
+                pages = pagesSnapshot,
+                pageTitles = pageTitlesSnapshot,
+                currentPage = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
+                isDark = effectiveDark,
+                isArabic = isArabic,
+                accentColor = accentColor,
+                textColor = textColor,
+                metaColor = metaColor,
+                onJumpToPage = { idx ->
+                    coroutineScope.launch { pagerState.animateScrollToPage(idx) }
+                },
+                onDismiss = { showOutlineSheet = false }
             )
         }
     }

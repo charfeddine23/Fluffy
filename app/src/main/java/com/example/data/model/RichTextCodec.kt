@@ -40,7 +40,8 @@ enum class InsertFeatureType {
     STAR_RATING,
     PROGRESS_BAR,
     STATUS_BADGE,
-    MEETING_TEMPLATE
+    MEETING_TEMPLATE,
+    TOGGLE_BLOCK
 }
 
 enum class RichFormatAction {
@@ -61,6 +62,7 @@ enum class RichFormatAction {
     CALLOUT,
     CODE_BLOCK,
     DIVIDER,
+    TOGGLE_BLOCK,
     CLEAR_FORMATTING
 }
 
@@ -123,6 +125,12 @@ sealed interface RichBlock {
     data object Divider : RichBlock
     data class Table(val data: MarkdownTableData) : RichBlock
     data class Image(val alt: String, val path: String, val startOffset: Int) : RichBlock
+    data class ToggleBlock(
+        val title: AnnotatedString,
+        val rawTitle: String,
+        val bodyBlocks: List<RichBlock>,
+        val startOffset: Int
+    ) : RichBlock
 }
 
 /**
@@ -160,6 +168,7 @@ object RichTextCodec {
             RichFormatAction.CALLOUT -> applyLinePrefix(value, targetPrefix = "> 💡 ", toggleOffIfSame = true)
             RichFormatAction.CODE_BLOCK -> applyCodeBlock(value)
             RichFormatAction.DIVIDER -> insertDivider(value)
+            RichFormatAction.TOGGLE_BLOCK -> applyToggleBlock(value)
             RichFormatAction.CLEAR_FORMATTING -> clearFormattingAtSelection(value)
         }
     }
@@ -262,6 +271,11 @@ object RichTextCodec {
                 - **Key Points:** 
                 - [ ] Action items
                 """.trimIndent() + "\n"
+            }
+            InsertFeatureType.TOGGLE_BLOCK -> if (isArabic) {
+                ">>> عنوان القسم القابل للطي\nاكتب التفاصيل هنا...\n<<<\n"
+            } else {
+                ">>> Collapsible Section\nWrite details here...\n<<<\n"
             }
             else -> ""
         }
@@ -1553,6 +1567,25 @@ object RichTextCodec {
         return TextFieldValue(updated, TextRange((cursor + insert.length).coerceIn(0, updated.length)))
     }
 
+    private fun applyToggleBlock(value: TextFieldValue): TextFieldValue {
+        val text = value.text
+        val rawSel = value.selection
+        val start = rawSel.min.coerceIn(0, text.length)
+        val end = rawSel.max.coerceIn(0, text.length)
+        val selected = text.substring(start, end)
+        val prefix = if (start > 0 && text[start - 1] != '\n') "\n" else ""
+        return if (selected.isEmpty()) {
+            val insert = "$prefix>>> Section Title\nDetails...\n<<<\n"
+            val updated = text.substring(0, start) + insert + text.substring(end)
+            TextFieldValue(updated, TextRange(start + prefix.length + 4, start + prefix.length + 17))
+        } else {
+            val wrap = "$prefix>>> $selected\nDetails...\n<<<\n"
+            val updated = text.substring(0, start) + wrap + text.substring(end)
+            val bodyStart = start + prefix.length + 4 + selected.length + 1
+            TextFieldValue(updated, TextRange(bodyStart, bodyStart + 10))
+        }
+    }
+
     private fun clearFormattingAtSelection(value: TextFieldValue): TextFieldValue {
         val text = value.text
         val rawSel = value.selection
@@ -1637,6 +1670,8 @@ object RichTextCodec {
                 continue
             }
             val cleanedLine = when {
+                trimmed.startsWith(">>> ") -> "▾ " + stripInlineTokens(trimmed.drop(4))
+                trimmed == "<<<" -> ""
                 trimmed.startsWith("- [x] ", ignoreCase = true) -> "☑ " + stripInlineTokens(trimmed.drop(6))
                 trimmed.startsWith("- [ ] ") -> "☐ " + stripInlineTokens(trimmed.drop(6))
                 trimmed.startsWith("> 💡 ") -> "💡 " + stripInlineTokens(trimmed.drop(5))
@@ -1647,7 +1682,9 @@ object RichTextCodec {
                 trimmed.startsWith("- ") -> "• " + stripInlineTokens(trimmed.drop(2))
                 else -> stripInlineTokens(lines[i])
             }
-            out.add(cleanedLine)
+            if (cleanedLine.isNotEmpty() || trimmed != "<<<") {
+                out.add(cleanedLine)
+            }
             i++
         }
         return out.joinToString("\n").trim()
@@ -2525,6 +2562,32 @@ object RichTextCodec {
                             )
                         )
                     }
+                    line.startsWith(">>> ") -> {
+                        emitMappedReplacement(
+                            lineStart,
+                            lineStart + 4,
+                            "▾ ",
+                            SpanStyle(color = accentColor, fontWeight = FontWeight.ExtraBold)
+                        )
+                        emitInlineWithOffsets(
+                            lineStart + 4,
+                            lineEnd,
+                            SpanStyle(
+                                fontFamily = activeFontFamily,
+                                fontSynthesis = FontSynthesis.All,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            )
+                        )
+                    }
+                    line.trim() == "<<<" -> {
+                        emitMappedReplacement(
+                            lineStart,
+                            lineEnd,
+                            "▴",
+                            SpanStyle(color = metaColor.copy(alpha = 0.45f), fontSize = 11.sp)
+                        )
+                    }
                     line.trim() == "---" || line.trim() == "***" -> {
                         emitMappedReplacement(
                             lineStart,
@@ -2605,6 +2668,34 @@ object RichTextCodec {
         while (i < lines.size) {
             val rawLine = lines[i]
             val trimmed = rawLine.trim()
+
+            // Collapsible Toggle Block (>>> Title ... <<<)
+            if (rawLine.startsWith(">>> ")) {
+                val toggleTitleRaw = rawLine.drop(4).trim()
+                val toggleStart = lineStarts[i]
+                val bodyLines = mutableListOf<String>()
+                var j = i + 1
+                while (j < lines.size && lines[j].trim() != "<<<") {
+                    bodyLines.add(lines[j])
+                    j++
+                }
+                val bodyText = bodyLines.joinToString("\n")
+                val nestedBlocks = if (bodyText.isNotBlank()) {
+                    parseRichBlocks(bodyText, accentColor, isDark, fontOption)
+                } else {
+                    emptyList()
+                }
+                blocks.add(
+                    RichBlock.ToggleBlock(
+                        title = renderInlineRichAnnotatedString(toggleTitleRaw, accentColor, isDark, fontOption = fontOption),
+                        rawTitle = toggleTitleRaw,
+                        bodyBlocks = nestedBlocks,
+                        startOffset = toggleStart
+                    )
+                )
+                i = if (j < lines.size) j + 1 else j
+                continue
+            }
 
             // Code block
             if (trimmed.startsWith("```")) {

@@ -46,7 +46,15 @@ data class FluffySettingsSnapshot(
     val profileLastName: String = "",
     val profileAvatarChoice: String = "",
     val liquidGlassButtonsEnabled: Boolean = false,
-    val secondLiquidGlassEnabled: Boolean = false
+    val secondLiquidGlassEnabled: Boolean = false,
+    val notesSortOrder: String = "custom",
+    val floatingGlassDockEnabled: Boolean = false
+)
+
+data class AudioBookmark(
+    val id: String,
+    val positionMs: Long,
+    val label: String
 )
 
 data class FluffyBackupBundle(
@@ -139,6 +147,46 @@ object LocalDeviceStorageManager {
             if (!file.exists()) return null
             jsonToSettings(JSONObject(file.readText(Charsets.UTF_8)))
         }.getOrNull()
+    }
+
+    fun loadAudioBookmarks(context: Context, trackId: String): List<AudioBookmark> {
+        if (trackId.isBlank()) return emptyList()
+        return runCatching {
+            val prefs = context.applicationContext.getSharedPreferences("fluffy_audio_bookmarks", Context.MODE_PRIVATE)
+            val raw = prefs.getString("bm_$trackId", "") ?: return emptyList()
+            if (raw.isBlank()) return emptyList()
+            val arr = JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    add(
+                        AudioBookmark(
+                            id = obj.optString("id", UUID.randomUUID().toString()),
+                            positionMs = obj.optLong("positionMs", 0L).coerceAtLeast(0L),
+                            label = obj.optString("label", "")
+                        )
+                    )
+                }
+            }.sortedBy { it.positionMs }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAudioBookmarks(context: Context, trackId: String, bookmarks: List<AudioBookmark>) {
+        if (trackId.isBlank()) return
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences("fluffy_audio_bookmarks", Context.MODE_PRIVATE)
+            val arr = JSONArray()
+            bookmarks.sortedBy { it.positionMs }.forEach { bm ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", bm.id)
+                        put("positionMs", bm.positionMs)
+                        put("label", bm.label)
+                    }
+                )
+            }
+            prefs.edit().putString("bm_$trackId", arr.toString()).apply()
+        }
     }
 
     fun saveNotesLiteralSnapshot(context: Context, notes: List<NoteEntity>) {
@@ -1120,6 +1168,8 @@ object LocalDeviceStorageManager {
         put("profileAvatarChoice", s.profileAvatarChoice)
         put("liquidGlassButtonsEnabled", s.liquidGlassButtonsEnabled)
         put("secondLiquidGlassEnabled", s.secondLiquidGlassEnabled)
+        put("notesSortOrder", s.notesSortOrder)
+        put("floatingGlassDockEnabled", s.floatingGlassDockEnabled)
     }
 
     private fun jsonToSettings(obj: JSONObject): FluffySettingsSnapshot {
@@ -1165,7 +1215,9 @@ object LocalDeviceStorageManager {
             profileLastName = obj.optString("profileLastName", ""),
             profileAvatarChoice = obj.optString("profileAvatarChoice", ""),
             liquidGlassButtonsEnabled = obj.optBoolean("liquidGlassButtonsEnabled", false),
-            secondLiquidGlassEnabled = obj.optBoolean("secondLiquidGlassEnabled", false)
+            secondLiquidGlassEnabled = obj.optBoolean("secondLiquidGlassEnabled", false),
+            notesSortOrder = obj.optString("notesSortOrder", "custom"),
+            floatingGlassDockEnabled = obj.optBoolean("floatingGlassDockEnabled", false)
         )
     }
 

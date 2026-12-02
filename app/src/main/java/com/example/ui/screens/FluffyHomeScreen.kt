@@ -75,18 +75,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
+import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotesViewMode
+import com.example.ui.components.CalendarAgendaView
 import com.example.ui.components.CategoryChips
 import com.example.ui.components.FluffyBottomBar
+import com.example.ui.components.FloatingGlassDock
+import com.example.ui.components.FocusDeckView
 import com.example.ui.components.CompactNoteCard
 import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.GalleryNoteCard
+import com.example.ui.components.KanbanBoardView
 import com.example.ui.components.MagazineNoteCard
 import com.example.ui.components.NoteCard
 import com.example.ui.components.NoteReminderDialog
 import com.example.ui.components.SettingsDrawer
+import com.example.ui.components.SmartStacksView
+import com.example.ui.components.SpotlightCommandSheet
 import com.example.ui.components.StatsBottomSheet
 import com.example.ui.components.TimelineNoteRow
 import com.example.ui.components.TimelineSectionHeader
@@ -111,6 +118,9 @@ import kotlin.math.abs
 fun FluffyHomeScreen(
     viewModel: FluffyViewModel,
     onToggleBiometricAuth: (Boolean) -> Unit,
+    scannedDocuments: List<ScannedDocumentEntity> = emptyList(),
+    onOpenScannedDocument: (ScannedDocumentEntity) -> Unit = {},
+    onOpenPdfStudio: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -122,6 +132,7 @@ fun FluffyHomeScreen(
     val isColoredBordersEnabled by viewModel.isColoredBordersEnabled.collectAsState()
     val isLiquidGlassButtonsEnabled by viewModel.isLiquidGlassButtonsEnabled.collectAsState()
     val isSecondLiquidGlassEnabled by viewModel.isSecondLiquidGlassEnabled.collectAsState()
+    val isFloatingGlassDockEnabled by viewModel.isFloatingGlassDockEnabled.collectAsState()
     val fabMenuStyle by viewModel.fabMenuStyle.collectAsState()
     val selectedFontId by viewModel.selectedFontId.collectAsState()
     val isBiometricEnabled by viewModel.isBiometricEnabled.collectAsState()
@@ -132,7 +143,10 @@ fun FluffyHomeScreen(
     val requestedSettingsPage by viewModel.requestedSettingsPage.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
+    val notesSortOrder by viewModel.notesSortOrder.collectAsState()
     val notes by viewModel.filteredNotes.collectAsState()
+    val vaultItems by viewModel.vaultItems.collectAsState()
+    val isVaultUnlocked by viewModel.isVaultUnlockedForSession.collectAsState()
     val showStats by viewModel.showStatsSheet.collectAsState()
     val showVoiceRecorder by viewModel.showVoiceRecorder.collectAsState()
     val snackbarMsg by viewModel.snackbarMessage.collectAsState()
@@ -157,8 +171,9 @@ fun FluffyHomeScreen(
 
     var displayedNotes by remember { mutableStateOf(notes) }
     var draggedNoteId by remember { mutableStateOf<Long?>(null) }
-    var selectedActionNote by remember { mutableStateOf<NoteEntity?>(null) }
+    var selectedNoteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var reminderTargetNote by remember { mutableStateOf<NoteEntity?>(null) }
+    var showSpotlightSheet by remember { mutableStateOf(false) }
     var currentPointerPos by remember { mutableStateOf(Offset.Zero) }
     var grabOffsetInsideCard by remember { mutableStateOf(Offset.Zero) }
     var pendingCommitOrderIds by remember { mutableStateOf<List<Long>?>(null) }
@@ -175,11 +190,26 @@ fun FluffyHomeScreen(
     val currentDisplayedNotes by rememberUpdatedState(displayedNotes)
     val currentViewMode by rememberUpdatedState(viewMode)
     val currentNotes by rememberUpdatedState(notes)
+    val currentSelectedNoteIds by rememberUpdatedState(selectedNoteIds)
+
+    val selectedNotesList = remember(displayedNotes, notes, selectedNoteIds) {
+        if (selectedNoteIds.isEmpty()) emptyList()
+        else (displayedNotes + notes).distinctBy { it.id }.filter { it.id in selectedNoteIds }
+    }
+    val selectedActionNote = if (selectedNoteIds.size == 1) selectedNotesList.firstOrNull() else null
+
+    fun toggleNoteSelection(note: NoteEntity) {
+        selectedNoteIds = if (note.id in selectedNoteIds) {
+            selectedNoteIds - note.id
+        } else {
+            selectedNoteIds + note.id
+        }
+    }
 
     val swapHysteresisPx = with(density) { 28.dp.toPx() }
 
-    BackHandler(enabled = selectedActionNote != null) {
-        selectedActionNote = null
+    BackHandler(enabled = selectedNoteIds.isNotEmpty()) {
+        selectedNoteIds = emptySet()
     }
 
     LaunchedEffect(notes, draggedNoteId, pendingCommitOrderIds) {
@@ -190,9 +220,9 @@ fun FluffyHomeScreen(
                 pendingCommitOrderIds = null
             }
         }
-        selectedActionNote?.let { currentSel ->
-            val latest = notes.firstOrNull { it.id == currentSel.id }
-            selectedActionNote = latest
+        val availableIds = notes.map { it.id }.toSet()
+        if (selectedNoteIds.any { it !in availableIds }) {
+            selectedNoteIds = selectedNoteIds.intersect(availableIds)
         }
     }
 
@@ -212,6 +242,7 @@ fun FluffyHomeScreen(
             NotesViewMode.GALLERY -> galleryState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? Long }
             NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
                 listState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? Long }
+            NotesViewMode.KANBAN, NotesViewMode.CALENDAR, NotesViewMode.FOCUS_DECK, NotesViewMode.STACKS -> emptySet()
         }
     }
 
@@ -220,6 +251,7 @@ fun FluffyHomeScreen(
             NotesViewMode.GRID -> gridPhysicalRects
             NotesViewMode.GALLERY -> galleryPhysicalRects
             NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE -> listPhysicalRects
+            NotesViewMode.KANBAN, NotesViewMode.CALENDAR, NotesViewMode.FOCUS_DECK, NotesViewMode.STACKS -> listPhysicalRects
         }
     }
 
@@ -277,6 +309,7 @@ fun FluffyHomeScreen(
                 NotesViewMode.GALLERY -> galleryState.layoutInfo.viewportSize.height.toFloat()
                 NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
                     listState.layoutInfo.viewportSize.height.toFloat()
+                NotesViewMode.KANBAN, NotesViewMode.CALENDAR, NotesViewMode.FOCUS_DECK, NotesViewMode.STACKS -> 0f
             }
 
             val y = currentPointerPos.y
@@ -293,6 +326,7 @@ fun FluffyHomeScreen(
                     NotesViewMode.GALLERY -> galleryState.scrollBy(scrollDelta)
                     NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
                         listState.scrollBy(scrollDelta)
+                    NotesViewMode.KANBAN, NotesViewMode.CALENDAR, NotesViewMode.FOCUS_DECK, NotesViewMode.STACKS -> Unit
                 }
                 trySwapDraggedNote(currentPointerPos, activeDragId, activeMode)
             }
@@ -460,26 +494,70 @@ fun FluffyHomeScreen(
                         isGuestMode = isGuestMode,
                         onOpenCloudAuth = { viewModel.openAccountScreen() },
                         selectedNote = selectedActionNote,
-                        onClearSelection = { selectedActionNote = null },
+                        selectedCount = selectedNoteIds.size,
+                        totalNotesCount = displayedNotes.size,
+                        sortOrder = notesSortOrder,
+                        onSelectSortOrder = { viewModel.setNotesSortOrder(it) },
+                        onOpenSpotlight = { showSpotlightSheet = true },
+                        onClearSelection = { selectedNoteIds = emptySet() },
+                        onSelectAll = {
+                            selectedNoteIds = if (selectedNoteIds.size >= displayedNotes.size) {
+                                emptySet()
+                            } else {
+                                displayedNotes.map { it.id }.toSet()
+                            }
+                        },
                         onToggleSelectedPin = { target ->
-                            selectedActionNote = null
+                            selectedNoteIds = emptySet()
                             viewModel.togglePin(target)
                         },
                         onReminderSelected = { target ->
-                            selectedActionNote = null
+                            selectedNoteIds = emptySet()
                             reminderTargetNote = target
                         },
                         onMoveSelectedToVault = { target ->
-                            selectedActionNote = null
+                            selectedNoteIds = emptySet()
                             viewModel.moveNoteToVault(target)
                         },
                         onArchiveSelected = { target ->
-                            selectedActionNote = null
+                            selectedNoteIds = emptySet()
                             viewModel.toggleArchive(target)
                         },
                         onDeleteSelected = { target ->
-                            selectedActionNote = null
+                            selectedNoteIds = emptySet()
                             viewModel.deleteNoteDirectly(target)
+                        },
+                        onBatchPin = {
+                            val targets = selectedNotesList
+                            val nextPinned = targets.any { !it.isPinned }
+                            selectedNoteIds = emptySet()
+                            viewModel.pinNotesBatch(targets, pinned = nextPinned)
+                        },
+                        onBatchFavorite = {
+                            val targets = selectedNotesList
+                            val nextFavorite = targets.any { !it.isFavorite }
+                            selectedNoteIds = emptySet()
+                            viewModel.favoriteNotesBatch(targets, favorite = nextFavorite)
+                        },
+                        onBatchCategory = { category ->
+                            val targets = selectedNotesList
+                            selectedNoteIds = emptySet()
+                            viewModel.changeNotesCategoryBatch(targets, category)
+                        },
+                        onBatchMoveToVault = {
+                            val targets = selectedNotesList
+                            selectedNoteIds = emptySet()
+                            viewModel.moveNotesToVaultBatch(targets)
+                        },
+                        onBatchArchive = {
+                            val targets = selectedNotesList
+                            selectedNoteIds = emptySet()
+                            viewModel.archiveNotesBatch(targets, archived = true)
+                        },
+                        onBatchDelete = {
+                            val targets = selectedNotesList
+                            selectedNoteIds = emptySet()
+                            viewModel.deleteNotesBatch(targets)
                         }
                     )
 
@@ -586,11 +664,20 @@ fun FluffyHomeScreen(
                                     val (hitNoteId, cardOrigin) = hit
                                     val listSnapshot = currentDisplayedNotes
                                     val hitNote = listSnapshot.firstOrNull { it.id == hitNoteId } ?: return@awaitEachGesture
-                                    val canReorderInGroup = currentViewMode != NotesViewMode.TIMELINE &&
-                                        listSnapshot.count { it.isPinned == hitNote.isPinned } > 1
+                                    val canReorderInGroup = currentViewMode in setOf(
+                                        NotesViewMode.GRID,
+                                        NotesViewMode.LIST,
+                                        NotesViewMode.GALLERY,
+                                        NotesViewMode.MAGAZINE,
+                                        NotesViewMode.COMPACT
+                                    ) && listSnapshot.count { it.isPinned == hitNote.isPinned } > 1
 
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    selectedActionNote = hitNote
+                                    selectedNoteIds = if (currentSelectedNoteIds.isNotEmpty()) {
+                                        currentSelectedNoteIds + hitNote.id
+                                    } else {
+                                        setOf(hitNote.id)
+                                    }
 
                                     val grabRootPos = containerCoords?.takeIf { it.isAttached }?.localToRoot(latestPos) ?: latestPos
                                     val dragStartSlop = maxOf(touchSlop * 1.35f, with(density) { 12.dp.toPx() })
@@ -621,7 +708,7 @@ fun FluffyHomeScreen(
                                         val freshOriginRoot = containerCoords?.takeIf { it.isAttached }?.localToRoot(freshOrigin) ?: freshOrigin
                                         val computedGrabOffset = grabRootPos - freshOriginRoot
 
-                                        selectedActionNote = null
+                                        selectedNoteIds = emptySet()
                                         draggedNoteId = hitNoteId
                                         grabOffsetInsideCard = computedGrabOffset
                                         currentPointerPos = latestPos
@@ -737,7 +824,7 @@ fun FluffyHomeScreen(
                                     }
 
                                     Box(modifier = outerSlotModifier) {
-                                        val isNoteSelected = selectedActionNote?.id == note.id
+                                        val isNoteSelected = note.id in selectedNoteIds
                                         NoteCard(
                                             note = note,
                                             isDark = isDark,
@@ -745,8 +832,8 @@ fun FluffyHomeScreen(
                                             isDragging = isDragging,
                                             isSelected = isNoteSelected,
                                             onClick = {
-                                                if (selectedActionNote != null) {
-                                                    selectedActionNote = if (isNoteSelected) null else note
+                                                if (selectedNoteIds.isNotEmpty()) {
+                                                    toggleNoteSelection(note)
                                                 } else {
                                                     viewModel.openExistingNote(note)
                                                 }
@@ -838,7 +925,7 @@ fun FluffyHomeScreen(
                                         }
 
                                         Box(modifier = outerSlotModifier) {
-                                            val isNoteSelected = selectedActionNote?.id == note.id
+                                            val isNoteSelected = note.id in selectedNoteIds
                                             NoteCard(
                                                 note = note,
                                                 isDark = isDark,
@@ -846,8 +933,8 @@ fun FluffyHomeScreen(
                                                 isDragging = isDragging,
                                                 isSelected = isNoteSelected,
                                                 onClick = {
-                                                    if (selectedActionNote != null) {
-                                                        selectedActionNote = if (isNoteSelected) null else note
+                                                    if (selectedNoteIds.isNotEmpty()) {
+                                                        toggleNoteSelection(note)
                                                     } else {
                                                         viewModel.openExistingNote(note)
                                                     }
@@ -942,7 +1029,7 @@ fun FluffyHomeScreen(
                                         }
 
                                         Box(modifier = outerSlotModifier) {
-                                            val isNoteSelected = selectedActionNote?.id == note.id
+                                            val isNoteSelected = note.id in selectedNoteIds
                                             GalleryNoteCard(
                                                 note = note,
                                                 isDark = isDark,
@@ -950,8 +1037,8 @@ fun FluffyHomeScreen(
                                                 isDragging = isDragging,
                                                 isSelected = isNoteSelected,
                                                 onClick = {
-                                                    if (selectedActionNote != null) {
-                                                        selectedActionNote = if (isNoteSelected) null else note
+                                                    if (selectedNoteIds.isNotEmpty()) {
+                                                        toggleNoteSelection(note)
                                                     } else {
                                                         viewModel.openExistingNote(note)
                                                     }
@@ -1041,7 +1128,7 @@ fun FluffyHomeScreen(
                                         }
 
                                         Box(modifier = outerSlotModifier) {
-                                            val isNoteSelected = selectedActionNote?.id == note.id
+                                            val isNoteSelected = note.id in selectedNoteIds
                                             MagazineNoteCard(
                                                 note = note,
                                                 issueIndex = index,
@@ -1051,8 +1138,8 @@ fun FluffyHomeScreen(
                                                 isDragging = isDragging,
                                                 isSelected = isNoteSelected,
                                                 onClick = {
-                                                    if (selectedActionNote != null) {
-                                                        selectedActionNote = if (isNoteSelected) null else note
+                                                    if (selectedNoteIds.isNotEmpty()) {
+                                                        toggleNoteSelection(note)
                                                     } else {
                                                         viewModel.openExistingNote(note)
                                                     }
@@ -1142,7 +1229,7 @@ fun FluffyHomeScreen(
                                         }
 
                                         Box(modifier = outerSlotModifier) {
-                                            val isNoteSelected = selectedActionNote?.id == note.id
+                                            val isNoteSelected = note.id in selectedNoteIds
                                             CompactNoteCard(
                                                 note = note,
                                                 isDark = isDark,
@@ -1150,8 +1237,8 @@ fun FluffyHomeScreen(
                                                 isDragging = isDragging,
                                                 isSelected = isNoteSelected,
                                                 onClick = {
-                                                    if (selectedActionNote != null) {
-                                                        selectedActionNote = if (isNoteSelected) null else note
+                                                    if (selectedNoteIds.isNotEmpty()) {
+                                                        toggleNoteSelection(note)
                                                     } else {
                                                         viewModel.openExistingNote(note)
                                                     }
@@ -1219,7 +1306,7 @@ fun FluffyHomeScreen(
                                                     }
                                                 }
                                             Box(modifier = slotModifier) {
-                                                val isNoteSelected = selectedActionNote?.id == note.id
+                                                val isNoteSelected = note.id in selectedNoteIds
                                                 TimelineNoteRow(
                                                     note = note,
                                                     isDark = isDark,
@@ -1229,8 +1316,8 @@ fun FluffyHomeScreen(
                                                     showBottomConnector = idx < bucket.items.lastIndex,
                                                     isSelected = isNoteSelected,
                                                     onClick = {
-                                                        if (selectedActionNote != null) {
-                                                            selectedActionNote = if (isNoteSelected) null else note
+                                                        if (selectedNoteIds.isNotEmpty()) {
+                                                            toggleNoteSelection(note)
                                                         } else {
                                                             viewModel.openExistingNote(note)
                                                         }
@@ -1240,6 +1327,81 @@ fun FluffyHomeScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            NotesViewMode.KANBAN -> {
+                                KanbanBoardView(
+                                    notes = displayedNotes,
+                                    selectedNoteIds = selectedNoteIds,
+                                    isDark = isDark,
+                                    isArabic = isArabic,
+                                    topPadding = listTopPadding,
+                                    onNoteClick = { note ->
+                                        if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
+                                        else viewModel.openExistingNote(note)
+                                    },
+                                    onNoteLongPress = { note ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedNoteIds = selectedNoteIds + note.id
+                                    },
+                                    onChangeCategory = { note, cat ->
+                                        viewModel.changeNoteCategory(note, cat)
+                                    }
+                                )
+                            }
+
+                            NotesViewMode.CALENDAR -> {
+                                CalendarAgendaView(
+                                    notes = displayedNotes,
+                                    selectedNoteIds = selectedNoteIds,
+                                    isDark = isDark,
+                                    isArabic = isArabic,
+                                    topPadding = listTopPadding,
+                                    onNoteClick = { note ->
+                                        if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
+                                        else viewModel.openExistingNote(note)
+                                    },
+                                    onNoteLongPress = { note ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedNoteIds = selectedNoteIds + note.id
+                                    }
+                                )
+                            }
+
+                            NotesViewMode.FOCUS_DECK -> {
+                                FocusDeckView(
+                                    notes = displayedNotes,
+                                    selectedNoteIds = selectedNoteIds,
+                                    isDark = isDark,
+                                    isArabic = isArabic,
+                                    topPadding = listTopPadding,
+                                    onNoteClick = { note ->
+                                        if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
+                                        else viewModel.openExistingNote(note)
+                                    },
+                                    onNoteLongPress = { note ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedNoteIds = selectedNoteIds + note.id
+                                    }
+                                )
+                            }
+
+                            NotesViewMode.STACKS -> {
+                                SmartStacksView(
+                                    notes = displayedNotes,
+                                    selectedNoteIds = selectedNoteIds,
+                                    isDark = isDark,
+                                    isArabic = isArabic,
+                                    topPadding = listTopPadding,
+                                    onNoteClick = { note ->
+                                        if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
+                                        else viewModel.openExistingNote(note)
+                                    },
+                                    onNoteLongPress = { note ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        selectedNoteIds = selectedNoteIds + note.id
+                                    }
+                                )
                             }
                     }
                 }
@@ -1276,17 +1438,34 @@ fun FluffyHomeScreen(
                 }
             }
 
-            // Floating Glass Bottom Bar & Expanding Action Sheet
-            FluffyBottomBar(
-                isDark = isDark,
-                isArabic = isArabic,
-                onNewNote = { viewModel.openNewNote() },
-                onNewChecklist = { viewModel.openNewNote(startWithChecklist = true) },
-                onNewVoiceNote = { viewModel.showVoiceRecorder.value = true },
-                onOpenScanner = { viewModel.openScannerHub() },
-                fabMenuStyle = fabMenuStyle,
-                modifier = Modifier.fillMaxSize()
-            )
+            // Floating Glass Bottom Bar or Optional Floating Glass Dock
+            if (isFloatingGlassDockEnabled) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloatingGlassDock(
+                        isDark = isDark,
+                        isArabic = isArabic,
+                        onNotes = { viewModel.selectCategory("ALL") },
+                        onScanner = { viewModel.openScannerHub() },
+                        onSpotlight = { showSpotlightSheet = true },
+                        onVault = { viewModel.openVault() },
+                        onAddNote = { viewModel.openNewNote() },
+                        onAddChecklist = { viewModel.openNewNote(startWithChecklist = true) },
+                        onAddVoice = { viewModel.showVoiceRecorder.value = true },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            } else {
+                FluffyBottomBar(
+                    isDark = isDark,
+                    isArabic = isArabic,
+                    onNewNote = { viewModel.openNewNote() },
+                    onNewChecklist = { viewModel.openNewNote(startWithChecklist = true) },
+                    onNewVoiceNote = { viewModel.showVoiceRecorder.value = true },
+                    onOpenScanner = { viewModel.openScannerHub() },
+                    fabMenuStyle = fabMenuStyle,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             // Custom Frosted Glass Snackbar Host
             SnackbarHost(
@@ -1341,6 +1520,8 @@ fun FluffyHomeScreen(
                 onToggleLiquidGlassButtons = { viewModel.setLiquidGlassButtonsEnabled(it) },
                 isSecondLiquidGlassEnabled = isSecondLiquidGlassEnabled,
                 onToggleSecondLiquidGlass = { viewModel.setSecondLiquidGlassEnabled(it) },
+                isFloatingGlassDockEnabled = isFloatingGlassDockEnabled,
+                onToggleFloatingGlassDock = { viewModel.setFloatingGlassDockEnabled(it) },
                 fabMenuStyle = fabMenuStyle,
                 onSelectFabMenuStyle = { viewModel.setFabMenuStyle(it) },
                 onToggleCustomFabMenu = { viewModel.setCustomFabMenuEnabled(it) },
@@ -1397,7 +1578,37 @@ fun FluffyHomeScreen(
                 notes = notes,
                 isDark = isDark,
                 isArabic = isArabic,
+                vaultItemCount = vaultItems.size,
+                onSelectCategoryFilter = { category ->
+                    viewModel.selectCategory(category)
+                    viewModel.showStatsSheet.value = false
+                },
                 onDismiss = { viewModel.showStatsSheet.value = false }
+            )
+        }
+
+        // Spotlight Quick Command & Cross-App Search Sheet
+        if (showSpotlightSheet) {
+            SpotlightCommandSheet(
+                isDark = isDark,
+                isArabic = isArabic,
+                notes = notes,
+                archivedNotes = archivedNotes,
+                vaultItems = vaultItems,
+                vaultUnlocked = isVaultUnlocked,
+                scannedDocuments = scannedDocuments,
+                onDismiss = { showSpotlightSheet = false },
+                onOpenNote = { note -> viewModel.openExistingNote(note) },
+                onOpenVaultItem = { _ -> viewModel.openVault() },
+                onOpenScannedDocument = { doc -> onOpenScannedDocument(doc) },
+                onNewNote = { viewModel.openNewNote() },
+                onNewChecklist = { viewModel.openNewNote(startWithChecklist = true) },
+                onNewVoiceMemo = { viewModel.showVoiceRecorder.value = true },
+                onOpenScanner = { viewModel.openScannerHub() },
+                onOpenPdfStudio = onOpenPdfStudio,
+                onOpenVault = { viewModel.openVault() },
+                onOpenStats = { viewModel.showStatsSheet.value = true },
+                onOpenThemes = { viewModel.openThemesScreen(fromSettings = false) }
             )
         }
 

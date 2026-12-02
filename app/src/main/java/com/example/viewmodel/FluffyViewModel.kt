@@ -10,8 +10,11 @@ import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
+import com.example.data.model.sortNotesList
+import com.example.data.model.sortVaultItemsList
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.FirebaseUserInfo
@@ -91,6 +94,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val isColoredBordersEnabled = MutableStateFlow(prefs.getBoolean("colored_container_borders", true))
     val isLiquidGlassButtonsEnabled = MutableStateFlow(prefs.getBoolean("liquid_glass_buttons_enabled", false))
     val isSecondLiquidGlassEnabled = MutableStateFlow(prefs.getBoolean("second_liquid_glass_enabled", false))
+    val isFloatingGlassDockEnabled = MutableStateFlow(prefs.getBoolean("floating_glass_dock_enabled", false))
+    val notesSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("notes_sort_order", NotesSortOrder.CUSTOM.id)))
+    val vaultSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("vault_sort_order", NotesSortOrder.CUSTOM.id)))
     val fabMenuStyle = MutableStateFlow(
         FabMenuStyle.fromId(prefs.getString("fab_menu_style", FabMenuStyle.VERTICAL_STACK.id))
     )
@@ -219,18 +225,22 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val vaultItems: StateFlow<List<VaultItemEntity>> = combine(
         rawVaultItems,
         vaultNoteMetaMap,
-        vaultSortOrderIds
-    ) { items, metaMap, orderIds ->
-        val orderIndex = HashMap<String, Int>(orderIds.size)
-        orderIds.forEachIndexed { idx, id -> orderIndex[id] = idx }
-        val sortedByCustomOrder = items.sortedWith(
-            compareBy<VaultItemEntity>(
-                { !(metaMap[it.id]?.isPinned == true) },
-                { orderIndex[it.id] ?: -1 },
-                { -it.createdAt }
+        vaultSortOrderIds,
+        vaultSortOrder
+    ) { items, metaMap, orderIds, sortMode ->
+        if (sortMode != NotesSortOrder.CUSTOM) {
+            sortVaultItemsList(items, metaMap, sortMode)
+        } else {
+            val orderIndex = HashMap<String, Int>(orderIds.size)
+            orderIds.forEachIndexed { idx, id -> orderIndex[id] = idx }
+            items.sortedWith(
+                compareBy<VaultItemEntity>(
+                    { !(metaMap[it.id]?.isPinned == true) },
+                    { orderIndex[it.id] ?: -1 },
+                    { -it.createdAt }
+                )
             )
-        )
-        sortedByCustomOrder
+        }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -586,8 +596,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val filteredNotes: StateFlow<List<NoteEntity>> = combine(
         repository.allNotes,
         searchQuery,
-        selectedCategory
-    ) { notes, query, category ->
+        selectedCategory,
+        notesSortOrder
+    ) { notes, query, category, sortMode ->
         var list = notes
 
         if (query.isNotBlank()) {
@@ -599,13 +610,18 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        when (category) {
+        val categoryFiltered = when (category) {
             "ALL" -> list
             "PINNED" -> list.filter { it.isPinned }
             "FAVORITES" -> list.filter { it.isFavorite }
             "TODO" -> list.filter { it.checklistJson.isNotBlank() }
             "REMINDERS" -> list.filter { it.reminderAt > 0L }.sortedBy { it.reminderAt }
             else -> list.filter { it.category.equals(category, ignoreCase = true) }
+        }
+        if (category == "REMINDERS" || sortMode == NotesSortOrder.CUSTOM) {
+            categoryFiltered
+        } else {
+            sortNotesList(categoryFiltered, sortMode, respectPinnedFirst = true)
         }
     }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
@@ -659,6 +675,23 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         isSecondLiquidGlassEnabled.value = enabled
         commitPrefs { putBoolean("second_liquid_glass_enabled", enabled) }
         persistSettingsSnapshot(syncToCloud = true)
+    }
+
+    fun setFloatingGlassDockEnabled(enabled: Boolean) {
+        isFloatingGlassDockEnabled.value = enabled
+        commitPrefs { putBoolean("floating_glass_dock_enabled", enabled) }
+        persistSettingsSnapshot(syncToCloud = true)
+    }
+
+    fun setNotesSortOrder(order: NotesSortOrder) {
+        notesSortOrder.value = order
+        commitPrefs { putString("notes_sort_order", order.id) }
+        persistSettingsSnapshot(syncToCloud = true)
+    }
+
+    fun setVaultSortOrder(order: NotesSortOrder) {
+        vaultSortOrder.value = order
+        commitPrefs { putString("vault_sort_order", order.id) }
     }
 
     fun setFabMenuStyle(style: FabMenuStyle) {
@@ -1050,7 +1083,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         profileLastName = profileLastName.value,
         profileAvatarChoice = profileAvatarChoice.value,
         liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled.value,
-        secondLiquidGlassEnabled = isSecondLiquidGlassEnabled.value
+        secondLiquidGlassEnabled = isSecondLiquidGlassEnabled.value,
+        notesSortOrder = notesSortOrder.value.id,
+        floatingGlassDockEnabled = isFloatingGlassDockEnabled.value
     )
 
     private fun persistSettingsSnapshot(syncToCloud: Boolean = true) {
@@ -1113,6 +1148,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         isColoredBordersEnabled.value = s.coloredContainerBorders
         isLiquidGlassButtonsEnabled.value = s.liquidGlassButtonsEnabled
         isSecondLiquidGlassEnabled.value = s.secondLiquidGlassEnabled
+        isFloatingGlassDockEnabled.value = s.floatingGlassDockEnabled
+        notesSortOrder.value = NotesSortOrder.fromId(s.notesSortOrder)
         selectedCategory.value = s.selectedCategory
         selectedThemeId.value = resolvedTheme.id
         isPremium.value = resolvedPremium
@@ -1145,6 +1182,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean("colored_container_borders", s.coloredContainerBorders)
             putBoolean("liquid_glass_buttons_enabled", s.liquidGlassButtonsEnabled)
             putBoolean("second_liquid_glass_enabled", s.secondLiquidGlassEnabled)
+            putBoolean("floating_glass_dock_enabled", s.floatingGlassDockEnabled)
+            putString("notes_sort_order", NotesSortOrder.fromId(s.notesSortOrder).id)
             putString("selected_category", s.selectedCategory)
             putString("selected_theme_id", resolvedTheme.id)
             putBoolean("is_premium", resolvedPremium)
@@ -1708,6 +1747,198 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 syncNoteUpsertIfSignedIn(updated)
             }
         }
+    }
+
+    fun changeNoteCategory(note: NoteEntity, category: String) {
+        val cleanCategory = category.trim().ifBlank { return }
+        if (note.category.equals(cleanCategory, ignoreCase = false)) return
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                val next = note.copy(
+                    category = cleanCategory,
+                    updatedAt = System.currentTimeMillis(),
+                    syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                )
+                repository.insertOrUpdate(next)
+                next
+            }
+            syncNoteUpsertIfSignedIn(updated)
+        }
+    }
+
+    fun pinNotesBatch(notes: List<NoteEntity>, pinned: Boolean) {
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val updatedList = withContext(Dispatchers.IO) {
+                notes.map { note ->
+                    val next = note.copy(
+                        isPinned = pinned,
+                        updatedAt = now,
+                        syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                    )
+                    repository.insertOrUpdate(next)
+                    next
+                }
+            }
+            updatedList.forEach { syncNoteUpsertIfSignedIn(it) }
+            showSnackbar(
+                if (pinned) {
+                    if (isArabic.value) "تم تثبيت ${notes.size} عناصر 📌" else "Pinned ${notes.size} notes 📌"
+                } else {
+                    if (isArabic.value) "تم إلغاء تثبيت ${notes.size} عناصر" else "Unpinned ${notes.size} notes"
+                }
+            )
+        }
+    }
+
+    fun favoriteNotesBatch(notes: List<NoteEntity>, favorite: Boolean) {
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val updatedList = withContext(Dispatchers.IO) {
+                notes.map { note ->
+                    val next = note.copy(
+                        isFavorite = favorite,
+                        updatedAt = now,
+                        syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                    )
+                    repository.insertOrUpdate(next)
+                    next
+                }
+            }
+            updatedList.forEach { syncNoteUpsertIfSignedIn(it) }
+            showSnackbar(
+                if (favorite) {
+                    if (isArabic.value) "تمت إضافة ${notes.size} إلى المفضلة ⭐" else "Added ${notes.size} to favorites ⭐"
+                } else {
+                    if (isArabic.value) "تمت إزالة ${notes.size} من المفضلة" else "Removed ${notes.size} from favorites"
+                }
+            )
+        }
+    }
+
+    fun changeNotesCategoryBatch(notes: List<NoteEntity>, category: String) {
+        val clean = category.trim().ifBlank { return }
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val updatedList = withContext(Dispatchers.IO) {
+                notes.map { note ->
+                    val next = note.copy(
+                        category = clean,
+                        updatedAt = now,
+                        syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                    )
+                    repository.insertOrUpdate(next)
+                    next
+                }
+            }
+            updatedList.forEach { syncNoteUpsertIfSignedIn(it) }
+            showSnackbar(
+                if (isArabic.value) "تم نقل ${notes.size} إلى تصنيف $clean" else "Moved ${notes.size} to $clean"
+            )
+        }
+    }
+
+    fun archiveNotesBatch(notes: List<NoteEntity>, archived: Boolean) {
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val updatedList = withContext(Dispatchers.IO) {
+                notes.map { note ->
+                    val next = note.copy(
+                        isArchived = archived,
+                        isDeleted = false,
+                        deletedAt = 0L,
+                        isPinned = if (archived) false else note.isPinned,
+                        updatedAt = now,
+                        syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                    )
+                    repository.insertOrUpdate(next)
+                    next
+                }
+            }
+            updatedList.forEach { syncNoteUpsertIfSignedIn(it) }
+            showSnackbar(
+                if (archived) {
+                    if (isArabic.value) "تمت أرشفة ${notes.size} عناصر 📦" else "Archived ${notes.size} notes 📦"
+                } else {
+                    if (isArabic.value) "تمت استعادة ${notes.size} من الأرشيف ✨" else "Unarchived ${notes.size} notes ✨"
+                }
+            )
+        }
+    }
+
+    fun deleteNotesBatch(notes: List<NoteEntity>) {
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val trashedList = withContext(Dispatchers.IO) {
+                notes.map { note ->
+                    NoteReminderScheduler.cancelReminder(getApplication(), note.id)
+                    val next = note.copy(
+                        isDeleted = true,
+                        deletedAt = now,
+                        isArchived = false,
+                        isPinned = false,
+                        reminderAt = 0L,
+                        updatedAt = now,
+                        syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                    )
+                    repository.insertOrUpdate(next)
+                    next
+                }
+            }
+            trashedList.forEach { syncNoteUpsertIfSignedIn(it) }
+            showSnackbar(
+                if (isArabic.value) "تم نقل ${notes.size} إلى سلة المهملات 🗑️" else "Moved ${notes.size} notes to Trash 🗑️"
+            )
+        }
+    }
+
+    fun restoreNotesBatch(notes: List<NoteEntity>) {
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val restoredList = withContext(Dispatchers.IO) {
+                notes.map { note ->
+                    val next = note.copy(
+                        isDeleted = false,
+                        deletedAt = 0L,
+                        updatedAt = now,
+                        syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                    )
+                    repository.insertOrUpdate(next)
+                    next
+                }
+            }
+            restoredList.forEach { syncNoteUpsertIfSignedIn(it) }
+            showSnackbar(
+                if (isArabic.value) "تمت استعادة ${notes.size} عناصر ✨" else "Restored ${notes.size} notes ✨"
+            )
+        }
+    }
+
+    fun deleteNotesForeverBatch(notes: List<NoteEntity>) {
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                notes.forEach { note ->
+                    NoteReminderScheduler.cancelReminder(getApplication(), note.id)
+                    repository.deleteNote(note)
+                }
+            }
+            notes.forEach { syncNoteDeleteIfSignedIn(it.syncId) }
+            showSnackbar(
+                if (isArabic.value) "تم الحذف النهائي لـ ${notes.size} عناصر" else "Permanently deleted ${notes.size} notes"
+            )
+        }
+    }
+
+    fun moveNotesToVaultBatch(notes: List<NoteEntity>) {
+        if (notes.isEmpty()) return
+        notes.forEach { moveNoteToVault(it) }
     }
 
     private fun syncNoteUpsertIfSignedIn(note: NoteEntity) {
@@ -2286,6 +2517,38 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleVaultItemFavorite(item: VaultItemEntity) {
         updateVaultItemQuickFields(item, transform = { it.copy(isFavorite = !it.isFavorite) })
+    }
+
+    fun changeVaultItemCategory(item: VaultItemEntity, category: String) {
+        val clean = category.trim().ifBlank { return }
+        updateVaultItemQuickFields(item, transform = { it.copy(category = clean) })
+    }
+
+    fun pinVaultItemsBatch(items: List<VaultItemEntity>, pinned: Boolean) {
+        items.forEach { item ->
+            updateVaultItemQuickFields(item, transform = { it.copy(isPinned = pinned) })
+        }
+    }
+
+    fun favoriteVaultItemsBatch(items: List<VaultItemEntity>, favorite: Boolean) {
+        items.forEach { item ->
+            updateVaultItemQuickFields(item, transform = { it.copy(isFavorite = favorite) })
+        }
+    }
+
+    fun changeVaultItemsCategoryBatch(items: List<VaultItemEntity>, category: String) {
+        val clean = category.trim().ifBlank { return }
+        items.forEach { item ->
+            updateVaultItemQuickFields(item, transform = { it.copy(category = clean) })
+        }
+    }
+
+    fun deleteVaultItemsBatch(items: List<VaultItemEntity>) {
+        items.forEach { deleteVaultItem(it) }
+    }
+
+    fun moveVaultItemsToNotesBatch(items: List<VaultItemEntity>) {
+        items.forEach { moveVaultItemToNotes(it) }
     }
 
     fun toggleVaultChecklistItem(item: VaultItemEntity, itemIndex: Int) {

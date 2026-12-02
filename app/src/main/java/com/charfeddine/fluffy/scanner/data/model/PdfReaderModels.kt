@@ -23,7 +23,8 @@ enum class PdfReaderThemeMode(val id: String, val labelEn: String, val labelAr: 
 
 enum class PdfScrollMode(val id: String, val labelEn: String, val labelAr: String) {
     VERTICAL_CONTINUOUS("vertical", "Vertical", "عمودي"),
-    HORIZONTAL_PAGER("horizontal", "Page Flip", "تقليب");
+    HORIZONTAL_PAGER("horizontal", "Page Flip", "تقليب"),
+    TWO_PAGE("two_page", "2-Page Spread", "صفحتان");
 
     companion object {
         fun fromId(id: String?): PdfScrollMode =

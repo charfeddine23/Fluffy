@@ -6,7 +6,11 @@ enum class NotesViewMode(val id: String) {
     GALLERY("gallery"),
     MAGAZINE("magazine"),
     COMPACT("compact"),
-    TIMELINE("timeline");
+    TIMELINE("timeline"),
+    KANBAN("kanban"),
+    CALENDAR("calendar"),
+    FOCUS_DECK("focus_deck"),
+    STACKS("stacks");
 
     val isGridLike: Boolean
         get() = this == GRID || this == GALLERY
@@ -17,7 +21,11 @@ enum class NotesViewMode(val id: String) {
         GALLERY -> MAGAZINE
         MAGAZINE -> COMPACT
         COMPACT -> TIMELINE
-        TIMELINE -> GRID
+        TIMELINE -> KANBAN
+        KANBAN -> CALENDAR
+        CALENDAR -> FOCUS_DECK
+        FOCUS_DECK -> STACKS
+        STACKS -> GRID
     }
 
     companion object {

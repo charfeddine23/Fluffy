@@ -168,6 +168,8 @@ class MainActivity : FragmentActivity() {
             val useGoogleAccountName by viewModel.useGoogleAccountName.collectAsState()
             val editorFontSizeSp by viewModel.editorFontSizeSp.collectAsState()
             val editorTextAlign by viewModel.editorTextAlign.collectAsState()
+            val vaultSortOrder by viewModel.vaultSortOrder.collectAsState()
+            val scannedDocs by scannerViewModel.allActiveDocs.collectAsState()
             val snackbarMessage by viewModel.snackbarMessage.collectAsState()
 
             val activeThemePreset = remember(selectedThemeId, isDark) {
@@ -381,6 +383,8 @@ class MainActivity : FragmentActivity() {
                                                 isArabic = isArabic,
                                                 onRestoreNote = { note -> viewModel.restoreFromTrash(note) },
                                                 onDeletePermanently = { note -> viewModel.deletePermanentlyFromTrash(note) },
+                                                onRestoreBatch = { notes -> viewModel.restoreNotesBatch(notes) },
+                                                onDeleteForeverBatch = { notes -> viewModel.deleteNotesForeverBatch(notes) },
                                                 onEmptyTrash = { viewModel.emptyTrash() },
                                                 onBack = { viewModel.closeTrashScreen() }
                                             )
@@ -394,6 +398,9 @@ class MainActivity : FragmentActivity() {
                                                 onUnarchiveNote = { note -> viewModel.toggleArchive(note) },
                                                 onMoveToVault = { note -> viewModel.moveNoteToVault(note) },
                                                 onMoveToTrash = { note -> viewModel.deleteNoteDirectly(note) },
+                                                onUnarchiveBatch = { notes -> viewModel.archiveNotesBatch(notes, archived = false) },
+                                                onMoveToVaultBatch = { notes -> viewModel.moveNotesToVaultBatch(notes) },
+                                                onMoveToTrashBatch = { notes -> viewModel.deleteNotesBatch(notes) },
                                                 onBack = { viewModel.closeArchiveScreen() }
                                             )
                                         }
@@ -550,6 +557,24 @@ class MainActivity : FragmentActivity() {
                                                 },
                                                 onDeleteItem = { item ->
                                                     viewModel.deleteVaultItem(item)
+                                                },
+                                                sortOrder = vaultSortOrder,
+                                                onSelectSortOrder = { order -> viewModel.setVaultSortOrder(order) },
+                                                onBatchPin = { items, pinned -> viewModel.pinVaultItemsBatch(items, pinned) },
+                                                onBatchFavorite = { items, fav -> viewModel.favoriteVaultItemsBatch(items, fav) },
+                                                onBatchCategory = { items, cat -> viewModel.changeVaultItemsCategoryBatch(items, cat) },
+                                                onBatchMoveToNotes = { items -> viewModel.moveVaultItemsToNotesBatch(items) },
+                                                onBatchDelete = { items -> viewModel.deleteVaultItemsBatch(items) },
+                                                scannedDocuments = scannedDocs,
+                                                onOpenScannedDocument = { doc ->
+                                                    viewModel.closeVault()
+                                                    viewModel.openScannerHub()
+                                                    scannerViewModel.openDocumentDetail(doc.id)
+                                                },
+                                                onOpenPdfStudio = {
+                                                    viewModel.closeVault()
+                                                    viewModel.openScannerHub()
+                                                    scannerViewModel.openPdfLibrary()
                                                 },
                                                 onBack = {
                                                     biometricAuthManager.cancelPrompt(tag = "vault")
@@ -740,6 +765,15 @@ class MainActivity : FragmentActivity() {
                                                             }
                                                         )
                                                     }
+                                                },
+                                                scannedDocuments = scannedDocs,
+                                                onOpenScannedDocument = { doc ->
+                                                    viewModel.openScannerHub()
+                                                    scannerViewModel.openDocumentDetail(doc.id)
+                                                },
+                                                onOpenPdfStudio = {
+                                                    viewModel.openScannerHub()
+                                                    scannerViewModel.openPdfLibrary()
                                                 }
                                             )
                                         }

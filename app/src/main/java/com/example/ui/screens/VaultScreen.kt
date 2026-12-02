@@ -73,20 +73,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
+import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import com.example.audio.rememberAudioPlaybackController
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
+import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
+import com.example.data.model.sortVaultItemsList
 import com.example.ui.components.CategoryChips
 import com.example.ui.components.NoteReminderDialog
+import com.example.ui.components.SpotlightCommandSheet
 import com.example.ui.components.StatsBottomSheet
 import com.example.ui.components.TimelineSectionHeader
+import com.example.ui.components.VaultCalendarAgendaView
 import com.example.ui.components.VaultCompactCard
+import com.example.ui.components.VaultFocusDeckView
 import com.example.ui.components.VaultGalleryCard
+import com.example.ui.components.VaultKanbanBoardView
 import com.example.ui.components.VaultMagazineCard
 import com.example.ui.components.VaultNoteStyleCard
+import com.example.ui.components.VaultSmartStacksView
 import com.example.ui.components.VaultTimelineRow
 import com.example.ui.components.VaultTopBar
 import com.example.ui.components.groupChronologically
@@ -182,6 +190,16 @@ fun VaultScreen(
     onMoveToNotes: (VaultItemEntity) -> Unit = {},
     onMoveOutOfVaultWithEdits: ((VaultItemEntity, NoteEntity) -> Unit)? = null,
     onDeleteItem: (VaultItemEntity) -> Unit = {},
+    sortOrder: NotesSortOrder = NotesSortOrder.CUSTOM,
+    onSelectSortOrder: (NotesSortOrder) -> Unit = {},
+    onBatchPin: (List<VaultItemEntity>, Boolean) -> Unit = { _, _ -> },
+    onBatchFavorite: (List<VaultItemEntity>, Boolean) -> Unit = { _, _ -> },
+    onBatchCategory: (List<VaultItemEntity>, String) -> Unit = { _, _ -> },
+    onBatchMoveToNotes: (List<VaultItemEntity>) -> Unit = {},
+    onBatchDelete: (List<VaultItemEntity>) -> Unit = {},
+    scannedDocuments: List<ScannedDocumentEntity> = emptyList(),
+    onOpenScannedDocument: (ScannedDocumentEntity) -> Unit = {},
+    onOpenPdfStudio: () -> Unit = {},
     onBack: () -> Unit,
     isVaultLockEnabled: Boolean = false,
     isVaultUnlocked: Boolean = true,
@@ -222,26 +240,46 @@ fun VaultScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("ALL") }
     var showStatsSheet by remember { mutableStateOf(false) }
+    var showSpotlightSheet by remember { mutableStateOf(false) }
 
     var pendingExportItem by remember { mutableStateOf<VaultItemEntity?>(null) }
     var pendingDeleteItem by remember { mutableStateOf<VaultItemEntity?>(null) }
     var previewBinaryItem by remember { mutableStateOf<VaultItemEntity?>(null) }
     var activeEditorState by remember { mutableStateOf<VaultEditorTarget?>(null) }
-    var selectedActionItem by remember { mutableStateOf<VaultItemEntity?>(null) }
+    var selectedItemIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var reminderTargetItem by remember { mutableStateOf<VaultItemEntity?>(null) }
 
     var passkeyAttempt by remember { mutableStateOf("") }
     var passkeyError by remember { mutableStateOf(false) }
     var promptedSessionId by rememberSaveable { mutableLongStateOf(-1L) }
 
-    val filteredItems = remember(vaultItems, vaultNoteMetaMap, searchQuery, selectedCategory, isArabic) {
-        filterVaultItems(
+    val filteredItems = remember(vaultItems, vaultNoteMetaMap, searchQuery, selectedCategory, isArabic, sortOrder) {
+        val base = filterVaultItems(
             items = vaultItems,
             metaMap = vaultNoteMetaMap,
             searchQuery = searchQuery,
             selectedCategory = selectedCategory,
             isArabic = isArabic
         )
+        sortVaultItemsList(base, vaultNoteMetaMap, sortOrder)
+    }
+
+    val selectedActionItem = remember(selectedItemIds, filteredItems) {
+        if (selectedItemIds.size == 1) {
+            val targetId = selectedItemIds.first()
+            filteredItems.firstOrNull { it.id == targetId }
+        } else null
+    }
+    val selectedItemsList = remember(selectedItemIds, filteredItems) {
+        filteredItems.filter { it.id in selectedItemIds }
+    }
+
+    fun toggleItemSelection(item: VaultItemEntity) {
+        selectedItemIds = if (item.id in selectedItemIds) {
+            selectedItemIds - item.id
+        } else {
+            selectedItemIds + item.id
+        }
     }
 
     var displayedItems by remember { mutableStateOf(filteredItems) }
@@ -263,6 +301,7 @@ fun VaultScreen(
     val currentViewMode by rememberUpdatedState(viewMode)
     val currentFilteredItems by rememberUpdatedState(filteredItems)
     val currentMetaMap by rememberUpdatedState(vaultNoteMetaMap)
+    val currentSelectedItemIds by rememberUpdatedState(selectedItemIds)
     val swapHysteresisPx = with(density) { 28.dp.toPx() }
 
     fun performQuickMetaUpdate(
@@ -343,9 +382,10 @@ fun VaultScreen(
             activeEditorState = null
             previewBinaryItem = null
             pendingDeleteItem = null
-            selectedActionItem = null
+            selectedItemIds = emptySet()
             reminderTargetItem = null
             showStatsSheet = false
+            showSpotlightSheet = false
         }
     }
 
@@ -357,8 +397,9 @@ fun VaultScreen(
                 pendingCommitOrderIds = null
             }
         }
-        selectedActionItem?.let { currentSel ->
-            selectedActionItem = filteredItems.firstOrNull { it.id == currentSel.id }
+        val activeIds = filteredItems.map { it.id }.toHashSet()
+        if (selectedItemIds.any { it !in activeIds }) {
+            selectedItemIds = selectedItemIds.intersect(activeIds)
         }
     }
 
@@ -376,7 +417,14 @@ fun VaultScreen(
         return when (mode) {
             NotesViewMode.GRID -> gridState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? String }
             NotesViewMode.GALLERY -> galleryState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? String }
-            NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
+            NotesViewMode.LIST,
+            NotesViewMode.MAGAZINE,
+            NotesViewMode.COMPACT,
+            NotesViewMode.TIMELINE,
+            NotesViewMode.KANBAN,
+            NotesViewMode.CALENDAR,
+            NotesViewMode.FOCUS_DECK,
+            NotesViewMode.STACKS ->
                 listState.layoutInfo.visibleItemsInfo.mapNotNullTo(HashSet()) { it.key as? String }
         }
     }
@@ -385,7 +433,14 @@ fun VaultScreen(
         return when (mode) {
             NotesViewMode.GRID -> gridPhysicalRects
             NotesViewMode.GALLERY -> galleryPhysicalRects
-            NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE -> listPhysicalRects
+            NotesViewMode.LIST,
+            NotesViewMode.MAGAZINE,
+            NotesViewMode.COMPACT,
+            NotesViewMode.TIMELINE,
+            NotesViewMode.KANBAN,
+            NotesViewMode.CALENDAR,
+            NotesViewMode.FOCUS_DECK,
+            NotesViewMode.STACKS -> listPhysicalRects
         }
     }
 
@@ -442,7 +497,14 @@ fun VaultScreen(
             val viewportHeight = when (activeMode) {
                 NotesViewMode.GRID -> gridState.layoutInfo.viewportSize.height.toFloat()
                 NotesViewMode.GALLERY -> galleryState.layoutInfo.viewportSize.height.toFloat()
-                NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
+                NotesViewMode.LIST,
+                NotesViewMode.MAGAZINE,
+                NotesViewMode.COMPACT,
+                NotesViewMode.TIMELINE,
+                NotesViewMode.KANBAN,
+                NotesViewMode.CALENDAR,
+                NotesViewMode.FOCUS_DECK,
+                NotesViewMode.STACKS ->
                     listState.layoutInfo.viewportSize.height.toFloat()
             }
 
@@ -458,7 +520,14 @@ fun VaultScreen(
                 when (activeMode) {
                     NotesViewMode.GRID -> gridState.scrollBy(scrollDelta)
                     NotesViewMode.GALLERY -> galleryState.scrollBy(scrollDelta)
-                    NotesViewMode.LIST, NotesViewMode.MAGAZINE, NotesViewMode.COMPACT, NotesViewMode.TIMELINE ->
+                    NotesViewMode.LIST,
+                    NotesViewMode.MAGAZINE,
+                    NotesViewMode.COMPACT,
+                    NotesViewMode.TIMELINE,
+                    NotesViewMode.KANBAN,
+                    NotesViewMode.CALENDAR,
+                    NotesViewMode.FOCUS_DECK,
+                    NotesViewMode.STACKS ->
                         listState.scrollBy(scrollDelta)
                 }
                 trySwapDraggedItem(currentPointerPos, activeDragId, activeMode)
@@ -470,13 +539,14 @@ fun VaultScreen(
     val noOverlayOpen = activeEditorState == null &&
         previewBinaryItem == null &&
         pendingDeleteItem == null &&
-        reminderTargetItem == null
+        reminderTargetItem == null &&
+        !showSpotlightSheet
 
-    BackHandler(enabled = noOverlayOpen && selectedActionItem != null) {
-        selectedActionItem = null
+    BackHandler(enabled = noOverlayOpen && selectedItemIds.isNotEmpty()) {
+        selectedItemIds = emptySet()
     }
 
-    BackHandler(enabled = noOverlayOpen && selectedActionItem == null) {
+    BackHandler(enabled = noOverlayOpen && selectedItemIds.isEmpty()) {
         playbackController.stop()
         onBack()
     }
@@ -671,29 +741,41 @@ fun VaultScreen(
                                 selectedItem = selectedActionItem,
                                 selectedItemMeta = selectedMeta,
                                 selectedItemEditable = selectedEditable,
-                                onClearSelection = { selectedActionItem = null },
+                                selectedCount = selectedItemIds.size,
+                                totalItemsCount = displayedItems.size,
+                                sortOrder = sortOrder,
+                                onSelectSortOrder = onSelectSortOrder,
+                                onOpenSpotlight = { showSpotlightSheet = true },
+                                onClearSelection = { selectedItemIds = emptySet() },
+                                onSelectAll = {
+                                    selectedItemIds = if (selectedItemIds.size >= displayedItems.size) {
+                                        emptySet()
+                                    } else {
+                                        displayedItems.map { it.id }.toSet()
+                                    }
+                                },
                                 onToggleSelectedPin = { target ->
-                                    selectedActionItem = null
+                                    selectedItemIds = emptySet()
                                     performTogglePin(target)
                                 },
                                 onToggleSelectedFavorite = { target ->
-                                    selectedActionItem = null
+                                    selectedItemIds = emptySet()
                                     performToggleFavorite(target)
                                 },
                                 onReminderSelected = { target ->
-                                    selectedActionItem = null
+                                    selectedItemIds = emptySet()
                                     reminderTargetItem = target
                                 },
                                 onMoveSelectedToNotes = { target ->
-                                    selectedActionItem = null
+                                    selectedItemIds = emptySet()
                                     onMoveToNotes(target)
                                 },
                                 onEditSelected = { target ->
-                                    selectedActionItem = null
+                                    selectedItemIds = emptySet()
                                     openVaultItem(target, initialEditMode = true)
                                 },
                                 onExportSelected = { target ->
-                                    selectedActionItem = null
+                                    selectedItemIds = emptySet()
                                     val exportName = target.fileName.ifBlank {
                                         target.title.ifBlank { "vault_note" } + ".txt"
                                     }
@@ -701,8 +783,35 @@ fun VaultScreen(
                                     exportFileLauncher.launch(exportName)
                                 },
                                 onDeleteSelected = { target ->
-                                    selectedActionItem = null
+                                    selectedItemIds = emptySet()
                                     pendingDeleteItem = target
+                                },
+                                onBatchPin = {
+                                    val targets = selectedItemsList
+                                    val nextPinned = targets.any { vaultNoteMetaMap[it.id]?.isPinned != true }
+                                    selectedItemIds = emptySet()
+                                    onBatchPin(targets, nextPinned)
+                                },
+                                onBatchFavorite = {
+                                    val targets = selectedItemsList
+                                    val nextFav = targets.any { vaultNoteMetaMap[it.id]?.isFavorite != true }
+                                    selectedItemIds = emptySet()
+                                    onBatchFavorite(targets, nextFav)
+                                },
+                                onBatchCategory = { cat ->
+                                    val targets = selectedItemsList
+                                    selectedItemIds = emptySet()
+                                    onBatchCategory(targets, cat)
+                                },
+                                onBatchMoveToNotes = {
+                                    val targets = selectedItemsList
+                                    selectedItemIds = emptySet()
+                                    onBatchMoveToNotes(targets)
+                                },
+                                onBatchDelete = {
+                                    val targets = selectedItemsList
+                                    selectedItemIds = emptySet()
+                                    onBatchDelete(targets)
                                 }
                             )
 
@@ -817,13 +926,24 @@ fun VaultScreen(
                                                 ?: return@awaitEachGesture
                                             val metaSnapshot = currentMetaMap
                                             val hitPinned = metaSnapshot[hitItem.id]?.isPinned == true
-                                            val canReorderInGroup = currentViewMode != NotesViewMode.TIMELINE &&
+                                            val canReorderInGroup = sortOrder == NotesSortOrder.CUSTOM &&
+                                                currentViewMode in setOf(
+                                                    NotesViewMode.GRID,
+                                                    NotesViewMode.LIST,
+                                                    NotesViewMode.GALLERY,
+                                                    NotesViewMode.MAGAZINE,
+                                                    NotesViewMode.COMPACT
+                                                ) &&
                                                 listSnapshot.count {
                                                     (metaSnapshot[it.id]?.isPinned == true) == hitPinned
                                                 } > 1
 
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            selectedActionItem = hitItem
+                                            selectedItemIds = if (currentSelectedItemIds.isNotEmpty()) {
+                                                currentSelectedItemIds + hitItem.id
+                                            } else {
+                                                setOf(hitItem.id)
+                                            }
 
                                             val grabRootPos = containerCoords?.takeIf { it.isAttached }
                                                 ?.localToRoot(latestPos) ?: latestPos
@@ -858,7 +978,7 @@ fun VaultScreen(
                                                     ?.localToRoot(freshOrigin) ?: freshOrigin
                                                 val computedGrabOffset = grabRootPos - freshOriginRoot
 
-                                                selectedActionItem = null
+                                                selectedItemIds = emptySet()
                                                 draggedItemId = hitItemId
                                                 grabOffsetInsideCard = computedGrabOffset
                                                 currentPointerPos = latestPos
@@ -918,7 +1038,7 @@ fun VaultScreen(
                                             staggeredItems(displayedItems, key = { it.id }) { item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
                                                 val isDragging = draggedItemId == item.id
-                                                val isSelected = selectedActionItem?.id == item.id
+                                                val isSelected = item.id in selectedItemIds
                                                 val dragScale by animateFloatAsState(
                                                     targetValue = if (isDragging) 1.04f else 1f,
                                                     label = "vault_grid_drag_scale"
@@ -984,8 +1104,8 @@ fun VaultScreen(
                                                         isDragging = isDragging,
                                                         isSelected = isSelected,
                                                         onClick = {
-                                                            if (selectedActionItem != null) {
-                                                                selectedActionItem = if (isSelected) null else item
+                                                            if (selectedItemIds.isNotEmpty()) {
+                                                                toggleItemSelection(item)
                                                             } else {
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
@@ -1015,7 +1135,7 @@ fun VaultScreen(
                                             listItems(displayedItems, key = { it.id }) { item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
                                                 val isDragging = draggedItemId == item.id
-                                                val isSelected = selectedActionItem?.id == item.id
+                                                val isSelected = item.id in selectedItemIds
                                                 val dragScale by animateFloatAsState(
                                                     targetValue = if (isDragging) 1.03f else 1f,
                                                     label = "vault_list_drag_scale"
@@ -1081,8 +1201,8 @@ fun VaultScreen(
                                                         isDragging = isDragging,
                                                         isSelected = isSelected,
                                                         onClick = {
-                                                            if (selectedActionItem != null) {
-                                                                selectedActionItem = if (isSelected) null else item
+                                                            if (selectedItemIds.isNotEmpty()) {
+                                                                toggleItemSelection(item)
                                                             } else {
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
@@ -1114,7 +1234,7 @@ fun VaultScreen(
                                             gridItems(displayedItems, key = { it.id }) { item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
                                                 val isDragging = draggedItemId == item.id
-                                                val isSelected = selectedActionItem?.id == item.id
+                                                val isSelected = item.id in selectedItemIds
                                                 val dragScale by animateFloatAsState(
                                                     targetValue = if (isDragging) 1.04f else 1f,
                                                     label = "vault_gallery_drag_scale"
@@ -1180,8 +1300,8 @@ fun VaultScreen(
                                                         isDragging = isDragging,
                                                         isSelected = isSelected,
                                                         onClick = {
-                                                            if (selectedActionItem != null) {
-                                                                selectedActionItem = if (isSelected) null else item
+                                                            if (selectedItemIds.isNotEmpty()) {
+                                                                toggleItemSelection(item)
                                                             } else {
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
@@ -1210,7 +1330,7 @@ fun VaultScreen(
                                             itemsIndexed(displayedItems, key = { _, item -> item.id }) { index, item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
                                                 val isDragging = draggedItemId == item.id
-                                                val isSelected = selectedActionItem?.id == item.id
+                                                val isSelected = item.id in selectedItemIds
                                                 val dragScale by animateFloatAsState(
                                                     targetValue = if (isDragging) 1.03f else 1f,
                                                     label = "vault_magazine_drag_scale"
@@ -1278,8 +1398,8 @@ fun VaultScreen(
                                                         isDragging = isDragging,
                                                         isSelected = isSelected,
                                                         onClick = {
-                                                            if (selectedActionItem != null) {
-                                                                selectedActionItem = if (isSelected) null else item
+                                                            if (selectedItemIds.isNotEmpty()) {
+                                                                toggleItemSelection(item)
                                                             } else {
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
@@ -1308,7 +1428,7 @@ fun VaultScreen(
                                             listItems(displayedItems, key = { it.id }) { item ->
                                                 val metaNote = vaultNoteMetaMap[item.id]
                                                 val isDragging = draggedItemId == item.id
-                                                val isSelected = selectedActionItem?.id == item.id
+                                                val isSelected = item.id in selectedItemIds
                                                 val dragScale by animateFloatAsState(
                                                     targetValue = if (isDragging) 1.02f else 1f,
                                                     label = "vault_compact_drag_scale"
@@ -1374,8 +1494,8 @@ fun VaultScreen(
                                                         isDragging = isDragging,
                                                         isSelected = isSelected,
                                                         onClick = {
-                                                            if (selectedActionItem != null) {
-                                                                selectedActionItem = if (isSelected) null else item
+                                                            if (selectedItemIds.isNotEmpty()) {
+                                                                toggleItemSelection(item)
                                                             } else {
                                                                 openVaultItem(item, initialEditMode = false)
                                                             }
@@ -1426,7 +1546,7 @@ fun VaultScreen(
                                                 }
                                                 itemsIndexed(bucket.items, key = { _, item -> item.id }) { idx, item ->
                                                     val metaNote = vaultNoteMetaMap[item.id]
-                                                    val isSelected = selectedActionItem?.id == item.id
+                                                    val isSelected = item.id in selectedItemIds
                                                     DisposableEffect(item.id) {
                                                         onDispose {
                                                             listPhysicalRects.remove(item.id)
@@ -1455,8 +1575,8 @@ fun VaultScreen(
                                                             showBottomConnector = idx < bucket.items.lastIndex,
                                                             isSelected = isSelected,
                                                             onClick = {
-                                                                if (selectedActionItem != null) {
-                                                                    selectedActionItem = if (isSelected) null else item
+                                                                if (selectedItemIds.isNotEmpty()) {
+                                                                    toggleItemSelection(item)
                                                                 } else {
                                                                     openVaultItem(item, initialEditMode = false)
                                                                 }
@@ -1466,6 +1586,86 @@ fun VaultScreen(
                                                 }
                                             }
                                         }
+                                    }
+
+                                    NotesViewMode.KANBAN -> {
+                                        VaultKanbanBoardView(
+                                            items = displayedItems,
+                                            metaMap = vaultNoteMetaMap,
+                                            selectedIds = selectedItemIds,
+                                            isDark = effectiveDark,
+                                            isArabic = isArabic,
+                                            topPadding = listTopPadding,
+                                            bottomPadding = listBottomPadding,
+                                            onItemClick = { item ->
+                                                if (selectedItemIds.isNotEmpty()) toggleItemSelection(item)
+                                                else openVaultItem(item, initialEditMode = false)
+                                            },
+                                            onItemLongPress = { item ->
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedItemIds = selectedItemIds + item.id
+                                            }
+                                        )
+                                    }
+
+                                    NotesViewMode.CALENDAR -> {
+                                        VaultCalendarAgendaView(
+                                            items = displayedItems,
+                                            metaMap = vaultNoteMetaMap,
+                                            selectedIds = selectedItemIds,
+                                            isDark = effectiveDark,
+                                            isArabic = isArabic,
+                                            topPadding = listTopPadding,
+                                            bottomPadding = listBottomPadding,
+                                            onItemClick = { item ->
+                                                if (selectedItemIds.isNotEmpty()) toggleItemSelection(item)
+                                                else openVaultItem(item, initialEditMode = false)
+                                            },
+                                            onItemLongPress = { item ->
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedItemIds = selectedItemIds + item.id
+                                            }
+                                        )
+                                    }
+
+                                    NotesViewMode.FOCUS_DECK -> {
+                                        VaultFocusDeckView(
+                                            items = displayedItems,
+                                            metaMap = vaultNoteMetaMap,
+                                            selectedIds = selectedItemIds,
+                                            isDark = effectiveDark,
+                                            isArabic = isArabic,
+                                            topPadding = listTopPadding,
+                                            bottomPadding = listBottomPadding,
+                                            onItemClick = { item ->
+                                                if (selectedItemIds.isNotEmpty()) toggleItemSelection(item)
+                                                else openVaultItem(item, initialEditMode = false)
+                                            },
+                                            onItemLongPress = { item ->
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedItemIds = selectedItemIds + item.id
+                                            }
+                                        )
+                                    }
+
+                                    NotesViewMode.STACKS -> {
+                                        VaultSmartStacksView(
+                                            items = displayedItems,
+                                            metaMap = vaultNoteMetaMap,
+                                            selectedIds = selectedItemIds,
+                                            isDark = effectiveDark,
+                                            isArabic = isArabic,
+                                            topPadding = listTopPadding,
+                                            bottomPadding = listBottomPadding,
+                                            onItemClick = { item ->
+                                                if (selectedItemIds.isNotEmpty()) toggleItemSelection(item)
+                                                else openVaultItem(item, initialEditMode = false)
+                                            },
+                                            onItemLongPress = { item ->
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedItemIds = selectedItemIds + item.id
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -1553,7 +1753,37 @@ fun VaultScreen(
                 notes = statsNotes,
                 isDark = effectiveDark,
                 isArabic = isArabic,
+                vaultItemCount = vaultItems.size,
+                onSelectCategoryFilter = { category ->
+                    selectedCategory = category
+                    showStatsSheet = false
+                },
                 onDismiss = { showStatsSheet = false }
+            )
+        }
+
+        // Spotlight Quick Command & Vault Search Sheet
+        if (showSpotlightSheet) {
+            SpotlightCommandSheet(
+                isDark = effectiveDark,
+                isArabic = isArabic,
+                notes = emptyList(),
+                archivedNotes = emptyList(),
+                vaultItems = vaultItems,
+                vaultUnlocked = isVaultUnlocked,
+                scannedDocuments = scannedDocuments,
+                onDismiss = { showSpotlightSheet = false },
+                onOpenNote = { _ -> onBack() },
+                onOpenVaultItem = { item -> openVaultItem(item, initialEditMode = false) },
+                onOpenScannedDocument = { doc -> onOpenScannedDocument(doc) },
+                onNewNote = { onBack() },
+                onNewChecklist = { onBack() },
+                onNewVoiceMemo = { onBack() },
+                onOpenScanner = { onOpenScanner() },
+                onOpenPdfStudio = onOpenPdfStudio,
+                onOpenVault = {},
+                onOpenStats = { showStatsSheet = true },
+                onOpenThemes = { onBack() }
             )
         }
 

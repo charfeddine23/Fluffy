@@ -47,11 +47,14 @@ import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -61,6 +64,8 @@ import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Mic
@@ -71,6 +76,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString as UiAnnotatedString
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -622,7 +629,7 @@ private val insertFeatureDescriptors: List<InsertMenuDescriptor> = listOf(
         tint = Color(0xFFEC4899)
     ),
 
-    // 3: Smart Templates (1 item -> total 19!)
+    // 3: Smart Templates (2 items)
     InsertMenuDescriptor(
         type = InsertFeatureType.MEETING_TEMPLATE,
         categoryIdx = 3,
@@ -632,6 +639,16 @@ private val insertFeatureDescriptors: List<InsertMenuDescriptor> = listOf(
         subtitleEn = "Topic, attendees & action list",
         icon = Icons.Default.Groups,
         tint = Color(0xFF6366F1)
+    ),
+    InsertMenuDescriptor(
+        type = InsertFeatureType.TOGGLE_BLOCK,
+        categoryIdx = 1,
+        titleAr = "قسم قابل للطي",
+        titleEn = "Toggle Section",
+        subtitleAr = "تجميع التفاصيل في كتلة مطوية",
+        subtitleEn = "Collapsible detail block",
+        icon = Icons.Default.ExpandMore,
+        tint = Color(0xFFA855F7)
     )
 )
 
@@ -2243,13 +2260,25 @@ fun SegmentedRichPageEditor(
 
                 is EditorPageSegment.TableSegment -> {
                     val table = seg.table
+                    val clipboard = LocalClipboardManager.current
+                    fun commitTableRows(newRows: List<List<String>>) {
+                        val markdown = RichTextCodec.serializeTable(newRows)
+                        val updated = RichTextCodec.replaceTableAtRange(
+                            text = pageText,
+                            startOffset = table.startOffset,
+                            endOffset = table.endOffset,
+                            tableMarkdown = markdown
+                        )
+                        onSegmentTextChanged(updated.text, segIdx, TextRange.Zero, null, emptySet())
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(if (isDark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.03f))
                             .border(1.dp, accentColor.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
-                            .padding(10.dp),
+                            .padding(10.dp)
+                            .testTag("inline_table_card_${seg.index}"),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
@@ -2279,27 +2308,101 @@ fun SegmentedRichPageEditor(
                                 )
                             }
                             Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
+                                // Quick +Row
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = 0.14f))
+                                        .clickable {
+                                            if (table.rowCount < 12) {
+                                                val cols = table.colCount.coerceAtLeast(1)
+                                                commitTableRows(table.rows + listOf(List(cols) { "" }))
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("table_inline_add_row_${seg.index}"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "+صف" else "+Row",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor
+                                    )
+                                }
+                                // Quick +Col
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = 0.14f))
+                                        .clickable {
+                                            if (table.colCount < 7) {
+                                                val nextRows = table.rows.mapIndexed { rIdx, row ->
+                                                    row + if (rIdx == 0) {
+                                                        if (isArabic) "عمود ${row.size + 1}" else "Col ${row.size + 1}"
+                                                    } else ""
+                                                }
+                                                commitTableRows(nextRows)
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("table_inline_add_col_${seg.index}"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "+عمود" else "+Col",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor
+                                    )
+                                }
+                                // Copy CSV
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = 0.12f))
+                                        .clickable {
+                                            val csv = table.rows.joinToString("\n") { row ->
+                                                row.joinToString(",") { cell ->
+                                                    "\"${cell.replace("\"", "\"\"")}\""
+                                                }
+                                            }
+                                            clipboard.setText(UiAnnotatedString(csv))
+                                        }
+                                        .testTag("table_inline_copy_csv_${seg.index}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = if (isArabic) "نسخ CSV" else "Copy CSV",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                                // Full Table Dialog
                                 Row(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(accentColor.copy(alpha = 0.16f))
                                         .clickable { onEditTable(table) }
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = null,
                                         tint = accentColor,
-                                        modifier = Modifier.size(13.dp)
+                                        modifier = Modifier.size(12.dp)
                                     )
                                     Text(
                                         text = if (isArabic) "تعديل" else "Edit",
-                                        fontSize = 11.5.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = accentColor
                                     )
@@ -2316,18 +2419,21 @@ fun SegmentedRichPageEditor(
                                         imageVector = Icons.Default.DeleteOutline,
                                         contentDescription = if (isArabic) "حذف الجدول" else "Delete Table",
                                         tint = Color(0xFFEF4444),
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
                         }
 
-                        StyledMarkdownTable(
+                        EditableInlineMarkdownTable(
                             table = table,
                             isDark = isDark,
+                            isArabic = isArabic,
                             accentColor = accentColor,
                             textColor = textColor,
-                            metaColor = metaColor
+                            metaColor = metaColor,
+                            tableIndex = seg.index,
+                            onCommitRows = ::commitTableRows
                         )
                     }
                 }
@@ -2662,6 +2768,266 @@ fun RichContentView(
                         metaColor = metaColor,
                         onDelete = null
                     )
+                }
+
+                is RichBlock.ToggleBlock -> {
+                    ToggleBlockViewCard(
+                        block = block,
+                        fontSizeSp = fontSizeSp,
+                        isDark = isDark,
+                        isArabic = isArabic,
+                        accentColor = accentColor,
+                        textColor = textColor,
+                        bodyColor = bodyColor,
+                        metaColor = metaColor,
+                        textAlign = textAlign,
+                        onToggleChecklistLine = onToggleChecklistLine,
+                        onEditTable = onEditTable
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleBlockViewCard(
+    block: RichBlock.ToggleBlock,
+    fontSizeSp: Float,
+    isDark: Boolean,
+    isArabic: Boolean,
+    accentColor: Color,
+    textColor: Color,
+    bodyColor: Color,
+    metaColor: Color,
+    textAlign: TextAlign,
+    onToggleChecklistLine: ((Int) -> Unit)?,
+    onEditTable: ((MarkdownTableData) -> Unit)?
+) {
+    var expanded by remember(block.startOffset, block.rawTitle) { mutableStateOf(false) }
+    val activeFontFamily = LocalAppFontOption.current.fontFamily
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f))
+            .border(1.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+            .testTag("toggle_block_${block.startOffset}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) (if (isArabic) "طي" else "Collapse") else (if (isArabic) "توسيع" else "Expand"),
+                tint = accentColor,
+                modifier = Modifier.size(20.dp)
+            )
+            ObliqueAwareText(
+                text = block.title,
+                style = TextStyle(
+                    fontFamily = activeFontFamily,
+                    fontSynthesis = FontSynthesis.All,
+                    fontSize = (fontSizeSp + 0.5f).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    textAlign = textAlign
+                ),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (expanded && block.bodyBlocks.isNotEmpty()) {
+            HorizontalDivider(thickness = 0.7.dp, color = metaColor.copy(alpha = 0.18f))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                block.bodyBlocks.forEach { child ->
+                    when (child) {
+                        is RichBlock.Paragraph -> if (child.text.isNotEmpty()) {
+                            ObliqueAwareText(
+                                text = child.text,
+                                style = TextStyle(
+                                    fontFamily = activeFontFamily,
+                                    fontSynthesis = FontSynthesis.All,
+                                    fontSize = fontSizeSp.sp,
+                                    color = bodyColor,
+                                    lineHeight = (fontSizeSp * 1.5f).sp,
+                                    textAlign = textAlign
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        is RichBlock.BulletItem -> Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text("•", fontSize = (fontSizeSp + 2f).sp, fontWeight = FontWeight.Black, color = accentColor)
+                            ObliqueAwareText(
+                                text = child.text,
+                                style = TextStyle(
+                                    fontFamily = activeFontFamily,
+                                    fontSize = fontSizeSp.sp,
+                                    color = bodyColor
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        is RichBlock.ChecklistBlockItem -> Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = onToggleChecklistLine != null) {
+                                    onToggleChecklistLine?.invoke(child.lineStartOffset)
+                                },
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (child.checked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                contentDescription = null,
+                                tint = if (child.checked) accentColor else metaColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            ObliqueAwareText(
+                                text = child.text,
+                                style = TextStyle(
+                                    fontFamily = activeFontFamily,
+                                    fontSize = fontSizeSp.sp,
+                                    color = if (child.checked) metaColor else bodyColor,
+                                    textDecoration = if (child.checked) TextDecoration.LineThrough else TextDecoration.None
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        is RichBlock.Heading -> ObliqueAwareText(
+                            text = child.text,
+                            style = TextStyle(
+                                fontFamily = activeFontFamily,
+                                fontSize = (fontSizeSp + 2f).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        is RichBlock.Table -> StyledMarkdownTable(
+                            table = child.data,
+                            isDark = isDark,
+                            accentColor = accentColor,
+                            textColor = textColor,
+                            metaColor = metaColor
+                        )
+                        else -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditableInlineMarkdownTable(
+    table: MarkdownTableData,
+    isDark: Boolean,
+    isArabic: Boolean,
+    accentColor: Color,
+    textColor: Color,
+    metaColor: Color,
+    tableIndex: Int,
+    onCommitRows: (List<List<String>>) -> Unit
+) {
+    val cols = table.colCount.coerceAtLeast(1)
+    val colWidths = remember(table.rows) {
+        List(cols) { cIdx ->
+            val maxChars = table.rows.maxOfOrNull { it.getOrElse(cIdx) { "" }.length } ?: 0
+            (108 + (maxChars - 6).coerceAtLeast(0) * 6).coerceIn(108, 210).dp
+        }
+    }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, metaColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+    ) {
+        val minW = maxWidth
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+        ) {
+            Box(modifier = Modifier.widthIn(min = minW)) {
+                Column {
+                    table.rows.forEachIndexed { rIdx, row ->
+                        val isHeader = rIdx == 0
+                        Row(
+                            modifier = Modifier
+                                .height(IntrinsicSize.Max)
+                                .background(
+                                    when {
+                                        isHeader -> accentColor.copy(alpha = if (isDark) 0.22f else 0.13f)
+                                        rIdx % 2 == 1 -> Color.Transparent
+                                        else -> if (isDark) Color.White.copy(alpha = 0.03f) else Color.Black.copy(alpha = 0.025f)
+                                    }
+                                )
+                        ) {
+                            row.forEachIndexed { cIdx, cellVal ->
+                                val colW = colWidths.getOrElse(cIdx) { 112.dp }
+                                Box(
+                                    modifier = Modifier
+                                        .width(colW)
+                                        .fillMaxHeight()
+                                        .defaultMinSize(minHeight = 38.dp)
+                                        .border(0.6.dp, metaColor.copy(alpha = 0.20f))
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    BasicTextField(
+                                        value = cellVal,
+                                        onValueChange = { updated ->
+                                            val clean = updated.replace('\n', ' ')
+                                            val nextRows = table.rows.mapIndexed { rr, existingRow ->
+                                                if (rr == rIdx) {
+                                                    existingRow.mapIndexed { cc, existingCell ->
+                                                        if (cc == cIdx) clean else existingCell
+                                                    }
+                                                } else existingRow
+                                            }
+                                            onCommitRows(nextRows)
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("inline_table_${tableIndex}_cell_${rIdx}_$cIdx"),
+                                        textStyle = TextStyle(
+                                            fontFamily = LocalAppFontOption.current.fontFamily,
+                                            fontSynthesis = FontSynthesis.All,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (isHeader) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isHeader) accentColor else textColor
+                                        ),
+                                        cursorBrush = SolidColor(accentColor),
+                                        decorationBox = { inner ->
+                                            if (cellVal.isEmpty()) {
+                                                Text(
+                                                    text = if (isHeader) (if (isArabic) "عنوان" else "Header") else "—",
+                                                    fontSize = 11.5.sp,
+                                                    color = metaColor.copy(alpha = 0.42f)
+                                                )
+                                            }
+                                            inner()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

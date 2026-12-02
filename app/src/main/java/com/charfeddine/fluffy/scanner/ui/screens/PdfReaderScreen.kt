@@ -75,10 +75,12 @@ import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -115,6 +117,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -163,6 +167,15 @@ import com.charfeddine.fluffy.scanner.data.model.DevicePdfEntry
 import com.charfeddine.fluffy.scanner.data.model.PdfReaderThemeMode
 import com.charfeddine.fluffy.scanner.data.model.PdfScrollMode
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
+import com.charfeddine.fluffy.scanner.ui.components.PdfInkStroke
+import com.charfeddine.fluffy.scanner.ui.components.PdfMarkupOverlayCanvas
+import com.charfeddine.fluffy.scanner.ui.components.PdfMarkupTool
+import com.charfeddine.fluffy.scanner.ui.components.PdfMarkupToolbar
+import com.charfeddine.fluffy.scanner.ui.components.PdfTextSearchBar
+import com.charfeddine.fluffy.scanner.ui.components.PdfThumbnailScrubberBar
+import com.charfeddine.fluffy.scanner.ui.components.clearStrokesForPage
+import com.charfeddine.fluffy.scanner.ui.components.findMatchesInCachedPdfText
+import com.charfeddine.fluffy.scanner.ui.components.undoLastStrokeForPage
 import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
@@ -215,6 +228,18 @@ fun PdfReaderScreen(
     var showOcrSheet by remember { mutableStateOf(false) }
     var extractedOcrText by remember { mutableStateOf("") }
     var isWorkingAction by remember { mutableStateOf(false) }
+
+    var showSearchBar by remember(pdfEntry.key) { mutableStateOf(false) }
+    var pdfSearchQuery by remember(pdfEntry.key) { mutableStateOf("") }
+    var isIndexingSearch by remember(pdfEntry.key) { mutableStateOf(false) }
+    var indexedPagesCount by remember(pdfEntry.key) { mutableIntStateOf(0) }
+    val cachedOcrPageTexts = remember(pdfEntry.key) { mutableStateMapOf<Int, String>() }
+    var activeSearchHitIdx by remember(pdfEntry.key) { mutableIntStateOf(0) }
+
+    var isMarkupMode by remember(pdfEntry.key) { mutableStateOf(false) }
+    var markupTool by remember(pdfEntry.key) { mutableStateOf(PdfMarkupTool.HIGHLIGHTER) }
+    var markupColorArgb by remember(pdfEntry.key) { mutableLongStateOf(0xFFFACC15L) }
+    val markupStrokesByPage = remember(pdfEntry.key) { mutableStateMapOf<Int, List<PdfInkStroke>>() }
 
     var zoomScale by remember(pdfEntry.key) { mutableFloatStateOf(1f) }
     var panOffset by remember(pdfEntry.key) { mutableStateOf(Offset.Zero) }
@@ -435,6 +460,11 @@ fun PdfReaderScreen(
         initialPage = initialSavedPage.coerceAtLeast(0),
         pageCount = { pageCount.coerceAtLeast(1) }
     )
+    val spreadCount = ((pageCount + 1) / 2).coerceAtLeast(1)
+    val twoPagePagerState = rememberPagerState(
+        initialPage = (initialSavedPage / 2).coerceAtLeast(0),
+        pageCount = { spreadCount }
+    )
     var hasSyncedInitialScroll by remember(pdfEntry.key, scrollMode) { mutableStateOf(false) }
 
     fun jumpToPage(targetIndex: Int, animate: Boolean = false) {
@@ -444,12 +474,20 @@ fun PdfReaderScreen(
         panOffset = Offset.Zero
         currentPage = clamped
         scope.launch {
-            if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
-                if (animate) verticalListState.animateScrollToItem(clamped)
-                else verticalListState.scrollToItem(clamped)
-            } else {
-                if (animate) horizontalPagerState.animateScrollToPage(clamped)
-                else horizontalPagerState.scrollToPage(clamped)
+            when (scrollMode) {
+                PdfScrollMode.VERTICAL_CONTINUOUS -> {
+                    if (animate) verticalListState.animateScrollToItem(clamped)
+                    else verticalListState.scrollToItem(clamped)
+                }
+                PdfScrollMode.HORIZONTAL_PAGER -> {
+                    if (animate) horizontalPagerState.animateScrollToPage(clamped)
+                    else horizontalPagerState.scrollToPage(clamped)
+                }
+                PdfScrollMode.TWO_PAGE -> {
+                    val spreadIdx = (clamped / 2).coerceIn(0, (spreadCount - 1).coerceAtLeast(0))
+                    if (animate) twoPagePagerState.animateScrollToPage(spreadIdx)
+                    else twoPagePagerState.scrollToPage(spreadIdx)
+                }
             }
         }
     }
@@ -458,10 +496,10 @@ fun PdfReaderScreen(
     LaunchedEffect(pageCount, scrollMode) {
         if (pageCount > 0 && !hasSyncedInitialScroll) {
             val target = currentPage.coerceIn(0, pageCount - 1)
-            if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
-                verticalListState.scrollToItem(target)
-            } else {
-                horizontalPagerState.scrollToPage(target)
+            when (scrollMode) {
+                PdfScrollMode.VERTICAL_CONTINUOUS -> verticalListState.scrollToItem(target)
+                PdfScrollMode.HORIZONTAL_PAGER -> horizontalPagerState.scrollToPage(target)
+                PdfScrollMode.TWO_PAGE -> twoPagePagerState.scrollToPage((target / 2).coerceIn(0, (spreadCount - 1).coerceAtLeast(0)))
             }
             hasSyncedInitialScroll = true
         }
@@ -493,6 +531,19 @@ fun PdfReaderScreen(
             .collect { settled ->
                 if (hasSyncedInitialScroll && settled in 0 until pageCount) {
                     currentPage = settled
+                }
+            }
+    }
+
+    // Track settled spread in 2-page spread mode
+    LaunchedEffect(twoPagePagerState, scrollMode, pageCount) {
+        if (scrollMode != PdfScrollMode.TWO_PAGE || pageCount <= 0) return@LaunchedEffect
+        snapshotFlow { twoPagePagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { settledSpread ->
+                val targetPage = (settledSpread * 2).coerceIn(0, pageCount - 1)
+                if (hasSyncedInitialScroll) {
+                    currentPage = targetPage
                 }
             }
     }
@@ -570,45 +621,49 @@ fun PdfReaderScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .clipToBounds()
-                        .pointerInput(pdfEntry.key) {
-                            detectTapGestures(
-                                onTap = { isFocusMode = !isFocusMode },
-                                onDoubleTap = {
-                                    if (latestZoom > 1.15f) {
-                                        zoomScale = 1f
-                                        panOffset = Offset.Zero
-                                    } else {
-                                        zoomScale = 2.25f
-                                    }
-                                }
-                            )
-                        }
-                        .pointerInput(pdfEntry.key) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount >= 2 || latestZoom > 1.03f) {
-                                        val zoom = event.calculateZoom()
-                                        val pan = event.calculatePan()
-                                        val newScale = (latestZoom * zoom).coerceIn(1f, 3.2f)
-                                        zoomScale = newScale
-                                        if (newScale <= 1.02f) {
+                        .pointerInput(pdfEntry.key, isMarkupMode) {
+                            if (!isMarkupMode) {
+                                detectTapGestures(
+                                    onTap = { isFocusMode = !isFocusMode },
+                                    onDoubleTap = {
+                                        if (latestZoom > 1.15f) {
+                                            zoomScale = 1f
                                             panOffset = Offset.Zero
                                         } else {
-                                            val maxX = size.width * (newScale - 1f) * 0.52f
-                                            val maxY = size.height * (newScale - 1f) * 0.52f
-                                            panOffset = Offset(
-                                                x = (latestPan.x + pan.x).coerceIn(-maxX, maxX),
-                                                y = (latestPan.y + pan.y).coerceIn(-maxY, maxY)
-                                            )
-                                        }
-                                        if (pressedCount >= 2) {
-                                            event.changes.forEach { it.consume() }
+                                            zoomScale = 2.25f
                                         }
                                     }
-                                } while (event.changes.any { it.pressed })
+                                )
+                            }
+                        }
+                        .pointerInput(pdfEntry.key, isMarkupMode) {
+                            if (!isMarkupMode) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    do {
+                                        val event = awaitPointerEvent()
+                                        val pressedCount = event.changes.count { it.pressed }
+                                        if (pressedCount >= 2 || latestZoom > 1.03f) {
+                                            val zoom = event.calculateZoom()
+                                            val pan = event.calculatePan()
+                                            val newScale = (latestZoom * zoom).coerceIn(1f, 3.2f)
+                                            zoomScale = newScale
+                                            if (newScale <= 1.02f) {
+                                                panOffset = Offset.Zero
+                                            } else {
+                                                val maxX = size.width * (newScale - 1f) * 0.52f
+                                                val maxY = size.height * (newScale - 1f) * 0.52f
+                                                panOffset = Offset(
+                                                    x = (latestPan.x + pan.x).coerceIn(-maxX, maxX),
+                                                    y = (latestPan.y + pan.y).coerceIn(-maxY, maxY)
+                                                )
+                                            }
+                                            if (pressedCount >= 2) {
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                }
                             }
                         }
                         .graphicsLayer {
@@ -618,65 +673,151 @@ fun PdfReaderScreen(
                             translationY = panOffset.y
                         }
                 ) {
-                    // Keep content padding invariant across Normal <-> Focus transitions
-                    // so pages remain in their exact screen position without jumping.
-                    val contentTopPad = 90.dp
-                    val contentBottomPad = 138.dp
+                    val contentTopPad = if (showSearchBar) 144.dp else 90.dp
+                    val contentBottomPad = if (pageCount > 1 || isMarkupMode) 196.dp else 138.dp
+                    val allowScrollOrFlip = !isMarkupMode && zoomScale <= 1.04f
 
-                    if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
-                        LazyColumn(
-                            state = verticalListState,
-                            userScrollEnabled = zoomScale <= 1.04f,
-                            contentPadding = PaddingValues(
-                                top = contentTopPad,
-                                bottom = contentBottomPad,
-                                start = 10.dp,
-                                end = 10.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("pdf_reader_vertical_list")
-                        ) {
-                            items(pageCount, key = { idx -> "${pdfEntry.key}_v_$idx" }) { pageIdx ->
-                                PdfRenderedPageCard(
-                                    pdfKey = pdfEntry.key,
-                                    pageIndex = pageIdx,
-                                    rotationDeg = rotationDeg,
-                                    colorFilter = pageColorFilter,
-                                    isFocusMode = isFocusMode,
-                                    renderPage = { getOrRenderPage(pageIdx, 1480) }
-                                )
+                    when (scrollMode) {
+                        PdfScrollMode.VERTICAL_CONTINUOUS -> {
+                            LazyColumn(
+                                state = verticalListState,
+                                userScrollEnabled = allowScrollOrFlip,
+                                contentPadding = PaddingValues(
+                                    top = contentTopPad,
+                                    bottom = contentBottomPad,
+                                    start = 10.dp,
+                                    end = 10.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("pdf_reader_vertical_list")
+                            ) {
+                                items(pageCount, key = { idx -> "${pdfEntry.key}_v_$idx" }) { pageIdx ->
+                                    PdfRenderedPageCard(
+                                        pdfKey = pdfEntry.key,
+                                        pageIndex = pageIdx,
+                                        rotationDeg = rotationDeg,
+                                        colorFilter = pageColorFilter,
+                                        isFocusMode = isFocusMode,
+                                        strokes = markupStrokesByPage[pageIdx] ?: emptyList(),
+                                        isMarkupMode = isMarkupMode,
+                                        markupTool = markupTool,
+                                        markupColorArgb = markupColorArgb,
+                                        onCommitStroke = { stroke ->
+                                            val cur = markupStrokesByPage[pageIdx] ?: emptyList()
+                                            markupStrokesByPage[pageIdx] = cur + stroke
+                                        },
+                                        renderPage = { getOrRenderPage(pageIdx, 1480) }
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        HorizontalPager(
-                            state = horizontalPagerState,
-                            userScrollEnabled = zoomScale <= 1.04f,
-                            key = { idx -> "${pdfEntry.key}_h_$idx" },
-                            pageSpacing = 12.dp,
-                            contentPadding = PaddingValues(
-                                top = contentTopPad,
-                                bottom = contentBottomPad,
-                                start = 10.dp,
-                                end = 10.dp
-                            ),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("pdf_reader_horizontal_pager")
-                        ) { pageIdx ->
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                PdfRenderedPageCard(
-                                    pdfKey = pdfEntry.key,
-                                    pageIndex = pageIdx,
-                                    rotationDeg = rotationDeg,
-                                    colorFilter = pageColorFilter,
-                                    isFocusMode = isFocusMode,
-                                    renderPage = { getOrRenderPage(pageIdx, 1480) }
-                                )
+                        PdfScrollMode.HORIZONTAL_PAGER -> {
+                            HorizontalPager(
+                                state = horizontalPagerState,
+                                userScrollEnabled = allowScrollOrFlip,
+                                key = { idx -> "${pdfEntry.key}_h_$idx" },
+                                pageSpacing = 12.dp,
+                                contentPadding = PaddingValues(
+                                    top = contentTopPad,
+                                    bottom = contentBottomPad,
+                                    start = 10.dp,
+                                    end = 10.dp
+                                ),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("pdf_reader_horizontal_pager")
+                            ) { pageIdx ->
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    PdfRenderedPageCard(
+                                        pdfKey = pdfEntry.key,
+                                        pageIndex = pageIdx,
+                                        rotationDeg = rotationDeg,
+                                        colorFilter = pageColorFilter,
+                                        isFocusMode = isFocusMode,
+                                        strokes = markupStrokesByPage[pageIdx] ?: emptyList(),
+                                        isMarkupMode = isMarkupMode,
+                                        markupTool = markupTool,
+                                        markupColorArgb = markupColorArgb,
+                                        onCommitStroke = { stroke ->
+                                            val cur = markupStrokesByPage[pageIdx] ?: emptyList()
+                                            markupStrokesByPage[pageIdx] = cur + stroke
+                                        },
+                                        renderPage = { getOrRenderPage(pageIdx, 1480) }
+                                    )
+                                }
+                            }
+                        }
+                        PdfScrollMode.TWO_PAGE -> {
+                            HorizontalPager(
+                                state = twoPagePagerState,
+                                userScrollEnabled = allowScrollOrFlip,
+                                key = { spreadIdx -> "${pdfEntry.key}_two_$spreadIdx" },
+                                pageSpacing = 12.dp,
+                                contentPadding = PaddingValues(
+                                    top = contentTopPad,
+                                    bottom = contentBottomPad,
+                                    start = 8.dp,
+                                    end = 8.dp
+                                ),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("pdf_reader_two_page_pager")
+                            ) { spreadIdx ->
+                                val leftIdx = spreadIdx * 2
+                                val rightIdx = leftIdx + 1
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (leftIdx < pageCount) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            PdfRenderedPageCard(
+                                                pdfKey = pdfEntry.key,
+                                                pageIndex = leftIdx,
+                                                rotationDeg = rotationDeg,
+                                                colorFilter = pageColorFilter,
+                                                isFocusMode = isFocusMode,
+                                                strokes = markupStrokesByPage[leftIdx] ?: emptyList(),
+                                                isMarkupMode = isMarkupMode,
+                                                markupTool = markupTool,
+                                                markupColorArgb = markupColorArgb,
+                                                onCommitStroke = { stroke ->
+                                                    val cur = markupStrokesByPage[leftIdx] ?: emptyList()
+                                                    markupStrokesByPage[leftIdx] = cur + stroke
+                                                },
+                                                renderPage = { getOrRenderPage(leftIdx, 1100) }
+                                            )
+                                        }
+                                    }
+                                    if (rightIdx < pageCount) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            PdfRenderedPageCard(
+                                                pdfKey = pdfEntry.key,
+                                                pageIndex = rightIdx,
+                                                rotationDeg = rotationDeg,
+                                                colorFilter = pageColorFilter,
+                                                isFocusMode = isFocusMode,
+                                                strokes = markupStrokesByPage[rightIdx] ?: emptyList(),
+                                                isMarkupMode = isMarkupMode,
+                                                markupTool = markupTool,
+                                                markupColorArgb = markupColorArgb,
+                                                onCommitStroke = { stroke ->
+                                                    val cur = markupStrokesByPage[rightIdx] ?: emptyList()
+                                                    markupStrokesByPage[rightIdx] = cur + stroke
+                                                },
+                                                renderPage = { getOrRenderPage(rightIdx, 1100) }
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
                     }
@@ -764,15 +905,26 @@ fun PdfReaderScreen(
                         modifier = Modifier.matchParentSize()
                     )
                 }
+            val searchHits = remember(cachedOcrPageTexts.toMap(), pdfSearchQuery) {
+                findMatchesInCachedPdfText(cachedOcrPageTexts, pdfSearchQuery)
+            }
+            val safeHitIdx = if (searchHits.isEmpty()) 0 else activeSearchHitIdx.coerceIn(0, searchHits.lastIndex)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     modifier = Modifier
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("pdf_reader_top_bar"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     IconButton(
                         onClick = {
@@ -782,7 +934,7 @@ fun PdfReaderScreen(
                             onBackToLibrary()
                         },
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(44.dp)
                             .frostedReaderGlass(shape = CircleShape, elevation = 16.dp)
                             .testTag("pdf_reader_back_btn")
                     ) {
@@ -796,14 +948,14 @@ fun PdfReaderScreen(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(44.dp)
                             .frostedReaderGlass(
                                 shape = CircleShape,
                                 accentTint = ScannerGlassPalette.CyanGlow.copy(alpha = 0.24f),
                                 elevation = 16.dp
                             )
                             .clickable { showJumpPageDialog = true }
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -811,7 +963,7 @@ fun PdfReaderScreen(
                             text = pdfEntry.title,
                             color = ScannerGlassPalette.TextPrimary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -819,12 +971,12 @@ fun PdfReaderScreen(
                             val pct = (((currentPage + 1).toFloat() / pageCount.toFloat()) * 100f).roundToInt()
                             Text(
                                 text = if (isArabic) {
-                                    "صفحة ${currentPage + 1} من $pageCount • $pct%"
+                                    "صفحة ${currentPage + 1}/$pageCount • $pct%"
                                 } else {
-                                    "Page ${currentPage + 1} of $pageCount • $pct%"
+                                    "Page ${currentPage + 1}/$pageCount • $pct%"
                                 },
                                 color = ScannerGlassPalette.CyanGlow,
-                                fontSize = 10.5.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -833,9 +985,51 @@ fun PdfReaderScreen(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // In-PDF OCR Search toggle
+                        IconButton(
+                            onClick = { showSearchBar = !showSearchBar },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .frostedReaderGlass(
+                                    shape = CircleShape,
+                                    glowAccent = showSearchBar,
+                                    accentTint = if (showSearchBar) ScannerGlassPalette.CyanGlow else null,
+                                    elevation = 16.dp
+                                )
+                                .testTag("pdf_reader_search_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = if (isArabic) "بحث في النص" else "Search PDF Text",
+                                tint = if (showSearchBar) ScannerGlassPalette.CyanGlow else ScannerGlassPalette.TextPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
+                        // Per-page Pen / Highlighter Markup toggle
+                        IconButton(
+                            onClick = { isMarkupMode = !isMarkupMode },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .frostedReaderGlass(
+                                    shape = CircleShape,
+                                    glowAccent = isMarkupMode,
+                                    accentTint = if (isMarkupMode) ScannerGlassPalette.VioletGlow else null,
+                                    elevation = 16.dp
+                                )
+                                .testTag("pdf_reader_markup_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Draw,
+                                contentDescription = if (isArabic) "تحديد ورسم" else "Annotate Page",
+                                tint = if (isMarkupMode) ScannerGlassPalette.VioletGlow else ScannerGlassPalette.TextPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
                         // Bookmark / Save Page toggle
                         IconButton(
                             onClick = {
@@ -854,7 +1048,7 @@ fun PdfReaderScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(42.dp)
                                 .frostedReaderGlass(
                                     shape = CircleShape,
                                     glowAccent = isCurrentBookmarked,
@@ -866,7 +1060,8 @@ fun PdfReaderScreen(
                             Icon(
                                 imageVector = if (isCurrentBookmarked) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
                                 contentDescription = if (isArabic) "حفظ الصفحة" else "Bookmark page",
-                                tint = if (isCurrentBookmarked) ScannerGlassPalette.AmberGlow else ScannerGlassPalette.TextPrimary
+                                tint = if (isCurrentBookmarked) ScannerGlassPalette.AmberGlow else ScannerGlassPalette.TextPrimary,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
@@ -874,7 +1069,7 @@ fun PdfReaderScreen(
                         IconButton(
                             onClick = { isFocusMode = true },
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(42.dp)
                                 .frostedReaderGlass(
                                     shape = CircleShape,
                                     glowAccent = true,
@@ -886,12 +1081,85 @@ fun PdfReaderScreen(
                             Icon(
                                 imageVector = Icons.Default.CenterFocusStrong,
                                 contentDescription = if (isArabic) "وضع التركيز" else "Focus Mode",
-                                tint = ScannerGlassPalette.VioletGlow
+                                tint = ScannerGlassPalette.VioletGlow,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                 }
+
+                if (showSearchBar) {
+                    PdfTextSearchBar(
+                        query = pdfSearchQuery,
+                        isIndexing = isIndexingSearch,
+                        scannedCount = indexedPagesCount,
+                        totalPages = pageCount.coerceAtLeast(1),
+                        hits = searchHits,
+                        activeHitIndex = safeHitIdx,
+                        isArabic = isArabic,
+                        onQueryChange = {
+                            pdfSearchQuery = it
+                            activeSearchHitIdx = 0
+                        },
+                        onRunSearch = {
+                            if (pdfSearchQuery.isNotBlank() && !isIndexingSearch && pageCount > 0) {
+                                isIndexingSearch = true
+                                indexedPagesCount = cachedOcrPageTexts.size
+                                scope.launch {
+                                    try {
+                                        for (idx in 0 until pageCount) {
+                                            if (!cachedOcrPageTexts.containsKey(idx)) {
+                                                val bmp = withContext(Dispatchers.IO) {
+                                                    DevicePdfDiscovery.renderPdfPageBitmap(context, pdfUri, idx, 1080).first
+                                                }
+                                                val text = if (bmp != null) {
+                                                    try {
+                                                        withContext(Dispatchers.Default) {
+                                                            OfflineOcrAndBarcodeEngine.extractTextOffline(bmp).fullText
+                                                        }
+                                                    } finally {
+                                                        bmp.recycle()
+                                                    }
+                                                } else ""
+                                                cachedOcrPageTexts[idx] = text
+                                                indexedPagesCount = cachedOcrPageTexts.size
+                                            }
+                                        }
+                                        val hitsNow = findMatchesInCachedPdfText(cachedOcrPageTexts, pdfSearchQuery)
+                                        if (hitsNow.isNotEmpty()) {
+                                            activeSearchHitIdx = 0
+                                            jumpToPage(hitsNow.first().pageIndex, animate = true)
+                                        } else {
+                                            scannerViewModel.postMessage(
+                                                if (isArabic) "لا توجد نتائج مطابقة" else "No matching text found"
+                                            )
+                                        }
+                                    } finally {
+                                        isIndexingSearch = false
+                                    }
+                                }
+                            }
+                        },
+                        onPrevHit = {
+                            if (searchHits.isNotEmpty()) {
+                                val nextIdx = if (safeHitIdx <= 0) searchHits.lastIndex else safeHitIdx - 1
+                                activeSearchHitIdx = nextIdx
+                                jumpToPage(searchHits[nextIdx].pageIndex, animate = true)
+                            }
+                        },
+                        onNextHit = {
+                            if (searchHits.isNotEmpty()) {
+                                val nextIdx = (safeHitIdx + 1) % searchHits.size
+                                activeSearchHitIdx = nextIdx
+                                jumpToPage(searchHits[nextIdx].pageIndex, animate = true)
+                            }
+                        },
+                        onClose = { showSearchBar = false },
+                        modifier = Modifier.widthIn(max = 600.dp)
+                    )
+                }
             }
+        }
         }
 
         // 3. Bottom Floating iOS 27 Liquid Glass Scrubber + Rearranged Navigation Dock (5% transparency / 95% opacity)
@@ -937,8 +1205,37 @@ fun PdfReaderScreen(
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                         .testTag("pdf_reader_bottom_bar"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (isMarkupMode) {
+                        PdfMarkupToolbar(
+                            activeTool = markupTool,
+                            activeColorArgb = markupColorArgb,
+                            canUndo = (markupStrokesByPage[currentPage]?.isNotEmpty() == true),
+                            isArabic = isArabic,
+                            onSelectTool = { markupTool = it },
+                            onSelectColor = { markupColorArgb = it },
+                            onUndo = { undoLastStrokeForPage(markupStrokesByPage, currentPage) },
+                            onClearPage = { clearStrokesForPage(markupStrokesByPage, currentPage) },
+                            onDone = { isMarkupMode = false }
+                        )
+                    } else if (pageCount > 1) {
+                        PdfThumbnailScrubberBar(
+                            pdfKey = pdfEntry.key,
+                            pageCount = pageCount,
+                            currentPage = currentPage,
+                            bookmarkedPages = bookmarkedPages,
+                            renderThumbnail = { idx ->
+                                withContext(Dispatchers.IO) {
+                                    DevicePdfDiscovery.renderPdfPageBitmap(context, pdfUri, idx, 160).first
+                                }
+                            },
+                            onSelectPage = { targetIdx ->
+                                jumpToPage(targetIdx, animate = false)
+                            }
+                        )
+                    }
+
                     if (pageCount > 1) {
                         Row(
                             modifier = Modifier
@@ -1025,19 +1322,19 @@ fun PdfReaderScreen(
                         )
                         ReaderDockActionItem(
                             icon = if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) Icons.Default.SwapHoriz else Icons.Default.SwapVert,
-                            label = if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
-                                if (isArabic) "تقليب" else "Flip"
-                            } else {
-                                if (isArabic) "عمودي" else "Scroll"
+                            label = when (scrollMode) {
+                                PdfScrollMode.VERTICAL_CONTINUOUS -> if (isArabic) "تقليب" else "Flip"
+                                PdfScrollMode.HORIZONTAL_PAGER -> if (isArabic) "صفحتان" else "Spread"
+                                PdfScrollMode.TWO_PAGE -> if (isArabic) "عمودي" else "Scroll"
                             },
                             tint = ScannerGlassPalette.VioletGlow,
                             tag = "pdf_reader_scroll_toggle_btn",
                             modifier = Modifier.weight(1f),
                             onClick = {
-                                val nextScroll = if (scrollMode == PdfScrollMode.VERTICAL_CONTINUOUS) {
-                                    PdfScrollMode.HORIZONTAL_PAGER
-                                } else {
-                                    PdfScrollMode.VERTICAL_CONTINUOUS
+                                val nextScroll = when (scrollMode) {
+                                    PdfScrollMode.VERTICAL_CONTINUOUS -> PdfScrollMode.HORIZONTAL_PAGER
+                                    PdfScrollMode.HORIZONTAL_PAGER -> PdfScrollMode.TWO_PAGE
+                                    PdfScrollMode.TWO_PAGE -> PdfScrollMode.VERTICAL_CONTINUOUS
                                 }
                                 progressStore.updateReaderSettings(pdfEntry, scrollMode = nextScroll)
                             }
@@ -1844,6 +2141,11 @@ private fun PdfRenderedPageCard(
     rotationDeg: Int,
     colorFilter: ColorFilter?,
     isFocusMode: Boolean,
+    strokes: List<PdfInkStroke> = emptyList(),
+    isMarkupMode: Boolean = false,
+    markupTool: PdfMarkupTool = PdfMarkupTool.HIGHLIGHTER,
+    markupColorArgb: Long = 0xFFFACC15L,
+    onCommitStroke: (PdfInkStroke) -> Unit = {},
     renderPage: suspend () -> Bitmap?
 ) {
     val rendered by produceState<Bitmap?>(initialValue = null, key1 = pdfKey, key2 = pageIndex) {
@@ -1888,6 +2190,17 @@ private fun PdfRenderedPageCard(
                         rotationZ = rotationDeg.toFloat()
                     }
             )
+            if (isMarkupMode || strokes.isNotEmpty()) {
+                PdfMarkupOverlayCanvas(
+                    pageIndex = pageIndex,
+                    strokes = strokes,
+                    isMarkupActive = isMarkupMode,
+                    activeTool = markupTool,
+                    activeColorArgb = markupColorArgb,
+                    onCommitStroke = onCommitStroke,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
         } else {
             CircularProgressIndicator(
                 color = ScannerGlassPalette.CyanGlow,
