@@ -27,6 +27,13 @@ import com.example.data.storage.NoteImageStorageManager
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.AppThemeRegistry
+import com.example.ui.theme.AppWallpaperStorageManager
+import com.example.ui.theme.AppearanceConfig
+import com.example.ui.theme.BackdropOrbMode
+import com.example.ui.theme.CardCornerStyle
+import com.example.ui.theme.CardPreviewDensity
+import com.example.ui.theme.GlassIntensity
+import com.example.ui.theme.ThemeModeOption
 import com.example.ui.theme.translateText
 import com.example.reminders.NoteReminderScheduler
 import com.example.update.AppUpdateManager
@@ -116,6 +123,33 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     )
     val editorTextAlign = MutableStateFlow(
         prefs.getString("editor_text_align", "start") ?: "start"
+    )
+    val appearanceConfig = MutableStateFlow(
+        AppearanceConfig(
+            themeMode = ThemeModeOption.fromId(
+                prefs.getString(
+                    "appearance_theme_mode",
+                    if (isDarkMode.value) ThemeModeOption.DARK.id else ThemeModeOption.LIGHT.id
+                )
+            ),
+            appFontScale = prefs.getFloat("appearance_font_scale", 1.0f).coerceIn(0.85f, 1.35f),
+            lineHeightMultiplier = prefs.getFloat("appearance_line_height", 1.0f).coerceIn(0.95f, 1.40f),
+            glassIntensity = GlassIntensity.fromId(prefs.getString("appearance_glass_intensity", GlassIntensity.BALANCED.id)),
+            cardCornerStyle = CardCornerStyle.fromId(prefs.getString("appearance_card_corner_style", CardCornerStyle.BALANCED.id)),
+            backdropOrbMode = BackdropOrbMode.fromId(prefs.getString("appearance_orb_mode", BackdropOrbMode.STATIC.id)),
+            customWallpaperPath = prefs.getString("appearance_wallpaper_path", "")
+                ?.takeIf { it.isNotBlank() && File(it).exists() }
+                .orEmpty(),
+            wallpaperDimAlpha = prefs.getFloat("appearance_wallpaper_dim", 0.45f).coerceIn(0.10f, 0.85f),
+            wallpaperBlurEnabled = prefs.getBoolean("appearance_wallpaper_blur", true),
+            cardPreviewDensity = CardPreviewDensity.fromId(prefs.getString("appearance_card_density", CardPreviewDensity.STANDARD.id)),
+            cardShowImagePreview = prefs.getBoolean("appearance_card_show_images", true),
+            cardShowChecklistPreview = prefs.getBoolean("appearance_card_show_checklists", true),
+            cardShowDateFooter = prefs.getBoolean("appearance_card_show_date", true),
+            useDynamicColor = prefs.getBoolean("appearance_dynamic_color", false),
+            customAccentArgb = prefs.getLong("appearance_custom_accent_argb", 0L),
+            reduceMotionEnabled = prefs.getBoolean("appearance_reduce_motion", false)
+        )
     )
 
     // Biometric Authentication, App Lock, Non-Screenshot & Vault Lock (Biometric + Passkey)
@@ -651,10 +685,13 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         val switchedTheme = currentTheme.pairedThemeId?.let { AppThemeRegistry.findById(it) }
             ?: if (next) AppThemeRegistry.defaultDark else AppThemeRegistry.defaultLight
 
+        val nextMode = if (next) ThemeModeOption.DARK else ThemeModeOption.LIGHT
+        appearanceConfig.value = appearanceConfig.value.copy(themeMode = nextMode)
         selectedThemeId.value = switchedTheme.id
         commitPrefs {
             putBoolean("is_dark_mode", next)
             putString("selected_theme_id", switchedTheme.id)
+            putString("appearance_theme_mode", nextMode.id)
         }
         persistSettingsSnapshot(syncToCloud = true)
     }
@@ -662,11 +699,166 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     fun selectTheme(preset: AppThemePreset) {
         selectedThemeId.value = preset.id
         isDarkMode.value = preset.isDark
+        val updatedMode = when {
+            !preset.isDark -> ThemeModeOption.LIGHT
+            appearanceConfig.value.themeMode == ThemeModeOption.AMOLED -> ThemeModeOption.AMOLED
+            else -> ThemeModeOption.DARK
+        }
+        appearanceConfig.value = appearanceConfig.value.copy(themeMode = updatedMode)
         commitPrefs {
             putString("selected_theme_id", preset.id)
             putBoolean("is_dark_mode", preset.isDark)
+            putString("appearance_theme_mode", updatedMode.id)
         }
         persistSettingsSnapshot(syncToCloud = true)
+    }
+
+    private fun updateAppearanceConfig(
+        syncToCloud: Boolean = true,
+        transform: (AppearanceConfig) -> AppearanceConfig
+    ) {
+        val updated = transform(appearanceConfig.value)
+        appearanceConfig.value = updated
+        commitPrefs {
+            putString("appearance_theme_mode", updated.themeMode.id)
+            putFloat("appearance_font_scale", updated.appFontScale)
+            putFloat("appearance_line_height", updated.lineHeightMultiplier)
+            putString("appearance_glass_intensity", updated.glassIntensity.id)
+            putString("appearance_card_corner_style", updated.cardCornerStyle.id)
+            putString("appearance_orb_mode", updated.backdropOrbMode.id)
+            putString("appearance_wallpaper_path", updated.customWallpaperPath)
+            putFloat("appearance_wallpaper_dim", updated.wallpaperDimAlpha)
+            putBoolean("appearance_wallpaper_blur", updated.wallpaperBlurEnabled)
+            putString("appearance_card_density", updated.cardPreviewDensity.id)
+            putBoolean("appearance_card_show_images", updated.cardShowImagePreview)
+            putBoolean("appearance_card_show_checklists", updated.cardShowChecklistPreview)
+            putBoolean("appearance_card_show_date", updated.cardShowDateFooter)
+            putBoolean("appearance_dynamic_color", updated.useDynamicColor)
+            putLong("appearance_custom_accent_argb", updated.customAccentArgb)
+            putBoolean("appearance_reduce_motion", updated.reduceMotionEnabled)
+        }
+        persistSettingsSnapshot(syncToCloud = syncToCloud)
+    }
+
+    fun setThemeMode(mode: ThemeModeOption, systemIsDark: Boolean) {
+        val effectiveDark = when (mode) {
+            ThemeModeOption.SYSTEM -> systemIsDark
+            ThemeModeOption.DARK, ThemeModeOption.AMOLED -> true
+            ThemeModeOption.LIGHT -> false
+        }
+        val currentTheme = AppThemeRegistry.resolve(selectedThemeId.value, effectiveDark)
+        val switchedTheme = if (currentTheme.isDark == effectiveDark) {
+            currentTheme
+        } else {
+            currentTheme.pairedThemeId?.let { AppThemeRegistry.findById(it) }
+                ?: if (effectiveDark) AppThemeRegistry.defaultDark else AppThemeRegistry.defaultLight
+        }
+        isDarkMode.value = effectiveDark
+        selectedThemeId.value = switchedTheme.id
+        commitPrefs {
+            putBoolean("is_dark_mode", effectiveDark)
+            putString("selected_theme_id", switchedTheme.id)
+        }
+        updateAppearanceConfig { it.copy(themeMode = mode) }
+    }
+
+    fun syncSystemDarkModeIfNeeded(systemIsDark: Boolean) {
+        if (appearanceConfig.value.themeMode != ThemeModeOption.SYSTEM) return
+        if (isDarkMode.value == systemIsDark) return
+        val currentTheme = AppThemeRegistry.resolve(selectedThemeId.value, systemIsDark)
+        val switchedTheme = if (currentTheme.isDark == systemIsDark) {
+            currentTheme
+        } else {
+            currentTheme.pairedThemeId?.let { AppThemeRegistry.findById(it) }
+                ?: if (systemIsDark) AppThemeRegistry.defaultDark else AppThemeRegistry.defaultLight
+        }
+        isDarkMode.value = systemIsDark
+        selectedThemeId.value = switchedTheme.id
+        commitPrefs {
+            putBoolean("is_dark_mode", systemIsDark)
+            putString("selected_theme_id", switchedTheme.id)
+        }
+    }
+
+    fun setAppFontScale(scale: Float) {
+        updateAppearanceConfig { it.copy(appFontScale = scale.coerceIn(0.85f, 1.35f)) }
+    }
+
+    fun setLineHeightMultiplier(multiplier: Float) {
+        updateAppearanceConfig { it.copy(lineHeightMultiplier = multiplier.coerceIn(0.95f, 1.40f)) }
+    }
+
+    fun setGlassIntensity(intensity: GlassIntensity) {
+        updateAppearanceConfig { it.copy(glassIntensity = intensity) }
+    }
+
+    fun setCardCornerStyle(style: CardCornerStyle) {
+        updateAppearanceConfig { it.copy(cardCornerStyle = style) }
+    }
+
+    fun setBackdropOrbMode(mode: BackdropOrbMode) {
+        updateAppearanceConfig { it.copy(backdropOrbMode = mode) }
+    }
+
+    fun setCustomWallpaperUri(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = AppWallpaperStorageManager.saveWallpaperFromUri(getApplication(), uri)
+            if (!savedPath.isNullOrBlank()) {
+                updateAppearanceConfig(syncToCloud = false) {
+                    it.copy(customWallpaperPath = savedPath)
+                }
+            }
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        AppWallpaperStorageManager.clearWallpaper(getApplication())
+        updateAppearanceConfig(syncToCloud = false) { it.copy(customWallpaperPath = "") }
+    }
+
+    fun setWallpaperDimAlpha(alpha: Float) {
+        updateAppearanceConfig { it.copy(wallpaperDimAlpha = alpha.coerceIn(0.10f, 0.85f)) }
+    }
+
+    fun setWallpaperBlurEnabled(enabled: Boolean) {
+        updateAppearanceConfig { it.copy(wallpaperBlurEnabled = enabled) }
+    }
+
+    fun setCardPreviewDensity(density: CardPreviewDensity) {
+        updateAppearanceConfig { it.copy(cardPreviewDensity = density) }
+    }
+
+    fun setCardShowImagePreview(show: Boolean) {
+        updateAppearanceConfig { it.copy(cardShowImagePreview = show) }
+    }
+
+    fun setCardShowChecklistPreview(show: Boolean) {
+        updateAppearanceConfig { it.copy(cardShowChecklistPreview = show) }
+    }
+
+    fun setCardShowDateFooter(show: Boolean) {
+        updateAppearanceConfig { it.copy(cardShowDateFooter = show) }
+    }
+
+    fun setUseDynamicColor(enabled: Boolean) {
+        updateAppearanceConfig { it.copy(useDynamicColor = enabled) }
+    }
+
+    fun setCustomAccentArgb(argb: Long) {
+        updateAppearanceConfig { it.copy(customAccentArgb = argb) }
+    }
+
+    fun setReduceMotionEnabled(enabled: Boolean) {
+        updateAppearanceConfig { it.copy(reduceMotionEnabled = enabled) }
+    }
+
+    fun resetAppearanceToDefaults() {
+        AppWallpaperStorageManager.clearWallpaper(getApplication())
+        updateAppearanceConfig {
+            AppearanceConfig(
+                themeMode = if (isDarkMode.value) ThemeModeOption.DARK else ThemeModeOption.LIGHT
+            )
+        }
     }
 
     fun setColoredBordersEnabled(enabled: Boolean) {
@@ -1089,7 +1281,23 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled.value,
         secondLiquidGlassEnabled = false,
         notesSortOrder = notesSortOrder.value.id,
-        floatingGlassDockEnabled = isFloatingGlassDockEnabled.value
+        floatingGlassDockEnabled = isFloatingGlassDockEnabled.value,
+        themeMode = appearanceConfig.value.themeMode.id,
+        appFontScale = appearanceConfig.value.appFontScale,
+        lineHeightMultiplier = appearanceConfig.value.lineHeightMultiplier,
+        glassIntensity = appearanceConfig.value.glassIntensity.id,
+        cardCornerStyle = appearanceConfig.value.cardCornerStyle.id,
+        backdropOrbMode = appearanceConfig.value.backdropOrbMode.id,
+        customWallpaperPath = appearanceConfig.value.customWallpaperPath,
+        wallpaperDimAlpha = appearanceConfig.value.wallpaperDimAlpha,
+        wallpaperBlurEnabled = appearanceConfig.value.wallpaperBlurEnabled,
+        cardPreviewDensity = appearanceConfig.value.cardPreviewDensity.id,
+        cardShowImagePreview = appearanceConfig.value.cardShowImagePreview,
+        cardShowChecklistPreview = appearanceConfig.value.cardShowChecklistPreview,
+        cardShowDateFooter = appearanceConfig.value.cardShowDateFooter,
+        useDynamicColor = appearanceConfig.value.useDynamicColor,
+        customAccentArgb = appearanceConfig.value.customAccentArgb,
+        reduceMotionEnabled = appearanceConfig.value.reduceMotionEnabled
     )
 
     private fun persistSettingsSnapshot(syncToCloud: Boolean = true) {
@@ -1173,6 +1381,34 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             profileAvatarChoice.value = resolvedAvatar
         }
 
+        val currentWallpaper = appearanceConfig.value.customWallpaperPath
+        val resolvedWallpaper = if (s.customWallpaperPath.isNotBlank() && File(s.customWallpaperPath).exists()) {
+            s.customWallpaperPath
+        } else if (fromRemote) {
+            currentWallpaper
+        } else {
+            ""
+        }
+        val resolvedAppearance = AppearanceConfig(
+            themeMode = ThemeModeOption.fromId(s.themeMode),
+            appFontScale = s.appFontScale.coerceIn(0.85f, 1.35f),
+            lineHeightMultiplier = s.lineHeightMultiplier.coerceIn(0.95f, 1.40f),
+            glassIntensity = GlassIntensity.fromId(s.glassIntensity),
+            cardCornerStyle = CardCornerStyle.fromId(s.cardCornerStyle),
+            backdropOrbMode = BackdropOrbMode.fromId(s.backdropOrbMode),
+            customWallpaperPath = resolvedWallpaper,
+            wallpaperDimAlpha = s.wallpaperDimAlpha.coerceIn(0.10f, 0.85f),
+            wallpaperBlurEnabled = s.wallpaperBlurEnabled,
+            cardPreviewDensity = CardPreviewDensity.fromId(s.cardPreviewDensity),
+            cardShowImagePreview = s.cardShowImagePreview,
+            cardShowChecklistPreview = s.cardShowChecklistPreview,
+            cardShowDateFooter = s.cardShowDateFooter,
+            useDynamicColor = s.useDynamicColor,
+            customAccentArgb = s.customAccentArgb,
+            reduceMotionEnabled = s.reduceMotionEnabled
+        )
+        appearanceConfig.value = resolvedAppearance
+
         commitPrefs {
             putBoolean("is_dark_mode", s.isDarkMode)
             putBoolean("is_arabic", arabicFlag)
@@ -1196,6 +1432,22 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean("vault_lock_enabled", s.isVaultLockEnabled)
             putFloat("editor_font_size_sp", resolvedFontSize)
             putString("editor_text_align", resolvedAlign)
+            putString("appearance_theme_mode", resolvedAppearance.themeMode.id)
+            putFloat("appearance_font_scale", resolvedAppearance.appFontScale)
+            putFloat("appearance_line_height", resolvedAppearance.lineHeightMultiplier)
+            putString("appearance_glass_intensity", resolvedAppearance.glassIntensity.id)
+            putString("appearance_card_corner_style", resolvedAppearance.cardCornerStyle.id)
+            putString("appearance_orb_mode", resolvedAppearance.backdropOrbMode.id)
+            putString("appearance_wallpaper_path", resolvedAppearance.customWallpaperPath)
+            putFloat("appearance_wallpaper_dim", resolvedAppearance.wallpaperDimAlpha)
+            putBoolean("appearance_wallpaper_blur", resolvedAppearance.wallpaperBlurEnabled)
+            putString("appearance_card_density", resolvedAppearance.cardPreviewDensity.id)
+            putBoolean("appearance_card_show_images", resolvedAppearance.cardShowImagePreview)
+            putBoolean("appearance_card_show_checklists", resolvedAppearance.cardShowChecklistPreview)
+            putBoolean("appearance_card_show_date", resolvedAppearance.cardShowDateFooter)
+            putBoolean("appearance_dynamic_color", resolvedAppearance.useDynamicColor)
+            putLong("appearance_custom_accent_argb", resolvedAppearance.customAccentArgb)
+            putBoolean("appearance_reduce_motion", resolvedAppearance.reduceMotionEnabled)
             putBoolean("use_google_account_name", s.useGoogleAccountName)
             if (s.profileFirstName.isNotBlank() || !fromRemote) {
                 putString("profile_first_name", s.profileFirstName)

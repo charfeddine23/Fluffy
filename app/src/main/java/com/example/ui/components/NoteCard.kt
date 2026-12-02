@@ -59,6 +59,7 @@ import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.NoteImageStorageManager
 import com.example.reminders.NoteReminderScheduler
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -116,10 +117,18 @@ fun NoteCard(
     val metaColor = surfaceColors.metaColor
     val cardAccent = surfaceColors.accentColor
 
+    val appearance = LocalAppearanceConfig.current
+    val cardShape = remember(appearance.cardCornerStyle) {
+        RoundedCornerShape(appearance.cardCornerStyle.cardRadius)
+    }
+    val innerMediaShape = remember(appearance.cardCornerStyle) {
+        RoundedCornerShape(appearance.cardCornerStyle.innerMediaRadius)
+    }
+
     LiquidGlassCard(
         isDark = surfaceColors.effectiveDark,
         tint = glassTint,
-        shape = RoundedCornerShape(22.dp),
+        shape = cardShape,
         borderWidth = when {
             isDragging -> 2.8.dp
             isSelected -> 2.6.dp
@@ -308,9 +317,9 @@ fun NoteCard(
                     text = note.title,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = (17f * appearance.appFontScale).sp,
                         color = titleColor,
-                        lineHeight = 22.sp
+                        lineHeight = (22f * appearance.appFontScale * appearance.lineHeightMultiplier).sp
                     ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -322,22 +331,28 @@ fun NoteCard(
             val cardBodyPreview = remember(note.content, note.pagesJson) {
                 NotePagesCodec.plainTextSnippet(note)
             }
-            if (cardBodyPreview.isNotBlank()) {
+            val configuredMaxLines = appearance.cardPreviewDensity.maxBodyLines
+            if (cardBodyPreview.isNotBlank() && configuredMaxLines > 0) {
+                val effectiveMaxLines = if (checklistItems.isNotEmpty() && appearance.cardShowChecklistPreview) {
+                    minOf(configuredMaxLines, 3)
+                } else {
+                    configuredMaxLines
+                }
                 Text(
                     text = cardBodyPreview,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.5.sp,
+                        fontSize = (13.5f * appearance.appFontScale).sp,
                         color = bodyColor,
-                        lineHeight = 19.sp
+                        lineHeight = (19f * appearance.appFontScale * appearance.lineHeightMultiplier).sp
                     ),
-                    maxLines = if (checklistItems.isNotEmpty()) 2 else 5,
+                    maxLines = effectiveMaxLines,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
             // Interactive Checklist Preview (if any)
-            if (checklistItems.isNotEmpty()) {
+            if (checklistItems.isNotEmpty() && appearance.cardShowChecklistPreview) {
                 val doneCount = checklistItems.count { it.isDone }
                 val progress = doneCount.toFloat() / checklistItems.size.toFloat()
 
@@ -409,18 +424,18 @@ fun NoteCard(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            if (firstImageFile != null) {
+            if (firstImageFile != null && appearance.cardShowImagePreview) {
                 Box(
                     modifier = Modifier
                         .testTag("note_card_image_preview_${note.id}")
                         .fillMaxWidth()
                         .height(136.dp)
                         .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(innerMediaShape)
                         .border(
                             width = 0.8.dp,
                             color = cardAccent.copy(alpha = if (surfaceColors.effectiveDark) 0.30f else 0.18f),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = innerMediaShape
                         )
                 ) {
                     SubcomposeAsyncImage(
@@ -495,19 +510,20 @@ fun NoteCard(
             }
 
             // Card Footer: Timestamp + Quick Action Icons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = formatFriendlyDate(note.updatedAt, isArabic),
-                    fontSize = 11.sp,
-                    color = metaColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 4.dp)
-                )
+            if (appearance.cardShowDateFooter) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = formatFriendlyDate(note.updatedAt, isArabic),
+                        fontSize = 11.sp,
+                        color = metaColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 4.dp)
+                    )
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -531,6 +547,7 @@ fun NoteCard(
                             tint = if (note.isFavorite) Color(0xFFF43F5E) else metaColor.copy(alpha = 0.6f),
                             modifier = Modifier.size(16.dp)
                         )
+                    }
                     }
                 }
             }
@@ -582,11 +599,15 @@ fun GalleryNoteCard(
     val titleColor = surfaceColors.titleColor
     val bodyColor = surfaceColors.bodyColor
     val metaColor = surfaceColors.metaColor
+    val appearance = LocalAppearanceConfig.current
+    val galleryCardShape = remember(appearance.cardCornerStyle) {
+        RoundedCornerShape((appearance.cardCornerStyle.cardRadiusDp + 2f).dp)
+    }
 
     LiquidGlassCard(
         isDark = surfaceColors.effectiveDark,
         tint = glassTint,
-        shape = RoundedCornerShape(24.dp),
+        shape = galleryCardShape,
         borderWidth = when {
             isDragging -> 2.8.dp
             isSelected -> 2.6.dp
@@ -601,7 +622,7 @@ fun GalleryNoteCard(
             .height(216.dp)
     ) {
         // Artwork / Gradient Header Backdrop
-        if (galleryFirstImage != null) {
+        if (galleryFirstImage != null && appearance.cardShowImagePreview) {
             SubcomposeAsyncImage(
                 model = galleryFirstImage,
                 contentDescription = note.title.ifBlank { tr("صورة مرفقة", "Image jointe", "Attached photo", "Tugna") },
@@ -858,11 +879,15 @@ fun MagazineNoteCard(
     val titleColor = surfaceColors.titleColor
     val bodyColor = surfaceColors.bodyColor
     val metaColor = surfaceColors.metaColor
+    val appearance = LocalAppearanceConfig.current
+    val magazineShape = remember(appearance.cardCornerStyle) {
+        RoundedCornerShape((appearance.cardCornerStyle.cardRadiusDp + 2f).dp)
+    }
 
     LiquidGlassCard(
         isDark = surfaceColors.effectiveDark,
         tint = glassTint,
-        shape = RoundedCornerShape(24.dp),
+        shape = magazineShape,
         borderWidth = when {
             isDragging -> 2.8.dp
             isSelected -> 2.6.dp

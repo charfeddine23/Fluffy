@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 
 /**
  * Global toggle controlled from Appearance Settings ("Liquid Glass Buttons").
@@ -261,9 +262,10 @@ fun Modifier.liquidGlassButtonSurface(
     }
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
     val glowAlpha by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
-        animationSpec = tween(150),
+        animationSpec = tween(if (reduceMotion) 0 else 150),
         label = "liquid_glass_btn_glow"
     )
     val style = resolveLiquidGlassStyle(
@@ -358,13 +360,14 @@ fun LiquidGlassButton(
 ) {
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
     val isDark = isDarkOverride ?: preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
-        animationSpec = spring(
+        targetValue = if (isPressed && enabled && !reduceMotion) 0.96f else 1f,
+        animationSpec = if (reduceMotion) tween(0) else spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = 460f
         ),
@@ -372,7 +375,7 @@ fun LiquidGlassButton(
     )
     val glowProgress by animateFloatAsState(
         targetValue = if (isPressed && enabled) 1f else 0f,
-        animationSpec = tween(150),
+        animationSpec = tween(if (reduceMotion) 0 else 150),
         label = "liquid_glass_button_glow"
     )
 
@@ -521,12 +524,13 @@ fun LiquidGlassPillButton(
 ) {
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
     val isDark = isDarkOverride ?: preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.93f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+        targetValue = if (isPressed && enabled && !reduceMotion) 0.93f else 1f,
+        animationSpec = if (reduceMotion) tween(0) else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "liquid_glass_pill_scale"
     )
     val style = resolveLiquidGlassStyle(
@@ -767,17 +771,18 @@ private fun FluffyLiquidGlassContainerButton(
 ) {
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
     val isDark = preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+        targetValue = if (isPressed && enabled && !reduceMotion) 0.96f else 1f,
+        animationSpec = if (reduceMotion) tween(0) else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "fluffy_liquid_btn_scale"
     )
     val glowProgress by animateFloatAsState(
         targetValue = if (isPressed && enabled) 1f else 0f,
-        animationSpec = tween(150),
+        animationSpec = tween(if (reduceMotion) 0 else 150),
         label = "fluffy_liquid_btn_glow"
     )
     val style = resolveLiquidGlassStyle(

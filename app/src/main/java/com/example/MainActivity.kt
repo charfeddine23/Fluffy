@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -14,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -52,6 +54,7 @@ import com.example.ui.screens.ThemesScreen
 import com.example.ui.screens.TrashScreen
 import com.example.ui.screens.VaultScreen
 import com.example.ui.theme.AppThemeRegistry
+import com.example.ui.theme.AppearanceCatalog
 import com.example.ui.theme.FluffyTheme
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.translateText
@@ -170,16 +173,29 @@ class MainActivity : FragmentActivity() {
             val vaultSortOrder by viewModel.vaultSortOrder.collectAsState()
             val scannedDocs by scannerViewModel.allActiveDocs.collectAsState()
             val snackbarMessage by viewModel.snackbarMessage.collectAsState()
+            val appearanceConfig by viewModel.appearanceConfig.collectAsState()
+            val systemIsDark = isSystemInDarkTheme()
+            val context = LocalContext.current
+            val lifecycleOwner = LocalLifecycleOwner.current
 
-            val activeThemePreset = remember(selectedThemeId, isDark) {
-                AppThemeRegistry.resolve(selectedThemeId, isDark)
+            LaunchedEffect(systemIsDark, appearanceConfig.themeMode) {
+                viewModel.syncSystemDarkModeIfNeeded(systemIsDark)
             }
+
+            val activeThemePreset = remember(selectedThemeId, appearanceConfig, systemIsDark, context) {
+                AppearanceCatalog.resolveEffectiveTheme(
+                    context = context,
+                    selectedThemeId = selectedThemeId,
+                    themeMode = appearanceConfig.themeMode,
+                    systemDark = systemIsDark,
+                    useDynamicColor = appearanceConfig.useDynamicColor,
+                    customAccentArgb = appearanceConfig.customAccentArgb
+                )
+            }
+            val effectiveIsDark = activeThemePreset.isDark
             val activeFontOption = remember(selectedFontId) {
                 com.example.ui.theme.AppFontCatalog.resolve(selectedFontId)
             }
-
-            val context = LocalContext.current
-            val lifecycleOwner = LocalLifecycleOwner.current
 
             LaunchedEffect(isScreenshotProtectionEnabled) {
                 if (isScreenshotProtectionEnabled) {
@@ -236,12 +252,13 @@ class MainActivity : FragmentActivity() {
                 LocalAppLanguage provides appLanguage
             ) {
                 FluffyTheme(
-                    darkTheme = isDark,
+                    darkTheme = effectiveIsDark,
                     themePreset = activeThemePreset,
                     coloredContainerBorders = isColoredBordersEnabled,
                     liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
                     secondLiquidGlassEnabled = false,
-                    fontOption = activeFontOption
+                    fontOption = activeFontOption,
+                    appearanceConfig = appearanceConfig
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
@@ -305,30 +322,34 @@ class MainActivity : FragmentActivity() {
                                         }
                                     },
                                     transitionSpec = {
-                                        when {
-                                            targetState is FluffyScreenState.Welcome || initialState is FluffyScreenState.Welcome -> {
-                                                fadeIn().togetherWith(fadeOut())
-                                            }
-                                            targetState is FluffyScreenState.Vault -> {
-                                                (slideInVertically { -it / 2 } + fadeIn())
-                                                    .togetherWith(fadeOut())
-                                            }
-                                            initialState is FluffyScreenState.Vault -> {
-                                                fadeIn()
-                                                    .togetherWith(slideOutVertically { -it / 2 } + fadeOut())
-                                            }
-                                            targetState is FluffyScreenState.Editor ||
-                                                targetState is FluffyScreenState.Themes ||
-                                                targetState is FluffyScreenState.Trash ||
-                                                targetState is FluffyScreenState.Archive ||
-                                                targetState is FluffyScreenState.Account ||
-                                                targetState is FluffyScreenState.ScannerHub -> {
-                                                (slideInHorizontally { width -> if (appLanguage.isRtl) -width else width } + fadeIn())
-                                                    .togetherWith(slideOutHorizontally { width -> if (appLanguage.isRtl) width else -width } + fadeOut())
-                                            }
-                                            else -> {
-                                                (slideInHorizontally { width -> if (appLanguage.isRtl) width else -width } + fadeIn())
-                                                    .togetherWith(slideOutHorizontally { width -> if (appLanguage.isRtl) -width else width } + fadeOut())
+                                        if (appearanceConfig.reduceMotionEnabled) {
+                                            fadeIn(tween(80)).togetherWith(fadeOut(tween(60)))
+                                        } else {
+                                            when {
+                                                targetState is FluffyScreenState.Welcome || initialState is FluffyScreenState.Welcome -> {
+                                                    fadeIn().togetherWith(fadeOut())
+                                                }
+                                                targetState is FluffyScreenState.Vault -> {
+                                                    (slideInVertically { -it / 2 } + fadeIn())
+                                                        .togetherWith(fadeOut())
+                                                }
+                                                initialState is FluffyScreenState.Vault -> {
+                                                    fadeIn()
+                                                        .togetherWith(slideOutVertically { -it / 2 } + fadeOut())
+                                                }
+                                                targetState is FluffyScreenState.Editor ||
+                                                    targetState is FluffyScreenState.Themes ||
+                                                    targetState is FluffyScreenState.Trash ||
+                                                    targetState is FluffyScreenState.Archive ||
+                                                    targetState is FluffyScreenState.Account ||
+                                                    targetState is FluffyScreenState.ScannerHub -> {
+                                                    (slideInHorizontally { width -> if (appLanguage.isRtl) -width else width } + fadeIn())
+                                                        .togetherWith(slideOutHorizontally { width -> if (appLanguage.isRtl) width else -width } + fadeOut())
+                                                }
+                                                else -> {
+                                                    (slideInHorizontally { width -> if (appLanguage.isRtl) width else -width } + fadeIn())
+                                                        .togetherWith(slideOutHorizontally { width -> if (appLanguage.isRtl) -width else width } + fadeOut())
+                                                }
                                             }
                                         }
                                     },

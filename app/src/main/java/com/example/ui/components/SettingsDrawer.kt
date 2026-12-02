@@ -157,9 +157,11 @@ import com.example.ui.theme.AppFontCatalog
 import com.example.ui.theme.AppFontOption
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemeRegistry
+import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.FontCategory
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -244,6 +246,8 @@ fun SettingsDrawer(
     onImportLocalBackup: (Uri) -> Unit = {},
     initialSubPage: String? = null,
     onConsumeInitialSubPage: () -> Unit = {},
+    appearanceConfig: AppearanceConfig = LocalAppearanceConfig.current,
+    appearanceCallbacks: AppearanceCallbacks = AppearanceCallbacks(),
     modifier: Modifier = Modifier
 ) {
     var currentPage by remember {
@@ -1743,517 +1747,40 @@ fun SettingsDrawer(
                                 }
 
                                 SettingsPage.APPEARANCE -> {
-                                    LiquidGlassCard(
-                                        isDark = effectiveDark,
-                                        tint = GlassTint.FROST,
-                                        shape = RoundedCornerShape(20.dp),
-                                        borderWidth = 1.dp,
-                                        customFill = cardTileColor,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            // 1. Themes
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .defaultMinSize(minHeight = 56.dp)
-                                                    .testTag("settings_themes_button")
-                                                    .clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = ripple(bounded = true)
-                                                    ) {
-                                                        onClose()
-                                                        onOpenThemes()
-                                                    }
-                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(36.dp)
-                                                            .clip(CircleShape)
-                                                            .background(secondaryAccent.copy(alpha = 0.14f)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Palette,
-                                                            contentDescription = null,
-                                                            tint = secondaryAccent,
-                                                            modifier = Modifier.size(19.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Column {
-                                                        Text(
-                                                            text = "Themes",
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = textColor
-                                                        )
-                                                        Text(
-                                                            text = currentPreset.name,
-                                                            fontSize = 11.5.sp,
-                                                            color = subTextColor
-                                                        )
-                                                    }
-                                                }
-
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    listOf(
-                                                        currentPreset.primary,
-                                                        currentPreset.secondary,
-                                                        currentPreset.tertiary
-                                                    ).forEach { dot ->
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(7.dp)
-                                                                .clip(CircleShape)
-                                                                .background(dot.copy(alpha = 0.9f))
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Icon(
-                                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                        contentDescription = null,
-                                                        tint = subTextColor,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            // 2. Theme Mode
-                                            CalmSettingRow(
-                                                icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                                                iconTint = primaryAccent,
-                                                title = "Theme Mode",
-                                                subtitle = if (isDark) {
-                                                    tr("الوضع الليلي", "Mode sombre", "Dark Mode", "Askar abarkan")
-                                                } else {
-                                                    tr("الوضع النهاري", "Mode clair", "Light Mode", "Askar aceɛlal")
-                                                },
-                                                textColor = textColor,
-                                                subTextColor = subTextColor,
-                                                onClick = onToggleTheme
-                                            )
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            // 3. Notes Layout (10 View Modes)
-                                            val currentLayoutIcon = when (viewMode) {
-                                                NotesViewMode.GRID -> Icons.Rounded.GridView
-                                                NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
-                                                NotesViewMode.GALLERY -> Icons.Rounded.AutoAwesomeMosaic
-                                                NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
-                                                NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
-                                                NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
-                                                NotesViewMode.KANBAN -> Icons.Rounded.ViewKanban
-                                                NotesViewMode.CALENDAR -> Icons.Rounded.CalendarMonth
-                                                NotesViewMode.FOCUS_DECK -> Icons.Rounded.ViewCarousel
-                                                NotesViewMode.STACKS -> Icons.Rounded.Layers
-                                            }
-                                            val currentLayoutLabel = when (viewMode) {
-                                                NotesViewMode.GRID -> tr("شبكة عمودين • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
-                                                NotesViewMode.LIST -> tr("قائمة عمودية • List View", "Vue liste", "List View", "Timeẓri n tebdart")
-                                                NotesViewMode.GALLERY -> tr("معرض • Gallery View", "Gallery View", "Gallery View", "Gallery View")
-                                                NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
-                                                NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
-                                                NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
-                                                NotesViewMode.KANBAN -> tr("لوحة كانبان • Kanban Board", "Tableau Kanban", "Kanban Board", "Kanban Board")
-                                                NotesViewMode.CALENDAR -> tr("تقويم وجدول • Calendar", "Calendrier", "Calendar & Agenda", "Awitay")
-                                                NotesViewMode.FOCUS_DECK -> tr("بطاقات تركيز • Focus Deck", "Cartes Focus", "Focus Deck", "Focus Deck")
-                                                NotesViewMode.STACKS -> tr("مجموعات ذكية • Smart Stacks", "Piles intelligentes", "Smart Stacks", "Smart Stacks")
-                                            }
-                                            CalmSettingRow(
-                                                icon = currentLayoutIcon,
-                                                iconTint = tertiaryAccent,
-                                                title = "Notes Layout",
-                                                subtitle = currentLayoutLabel,
-                                                textColor = textColor,
-                                                subTextColor = subTextColor,
-                                                onClick = { onSelectViewMode(viewMode.next()) }
-                                            )
-
-                                            // Quick View Mode Picker Chips inside Appearance
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                val rows = NotesViewMode.entries.chunked(2)
-                                                rows.forEach { pair ->
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        pair.forEach { mode ->
-                                                            val isSelected = mode == viewMode
-                                                            val chipIcon = when (mode) {
-                                                                NotesViewMode.GRID -> Icons.Rounded.GridView
-                                                                NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
-                                                                NotesViewMode.GALLERY -> Icons.Rounded.AutoAwesomeMosaic
-                                                                NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
-                                                                NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
-                                                                NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
-                                                                NotesViewMode.KANBAN -> Icons.Rounded.ViewKanban
-                                                                NotesViewMode.CALENDAR -> Icons.Rounded.CalendarMonth
-                                                                NotesViewMode.FOCUS_DECK -> Icons.Rounded.ViewCarousel
-                                                                NotesViewMode.STACKS -> Icons.Rounded.Layers
-                                                            }
-                                                            val chipLabel = when (mode) {
-                                                                NotesViewMode.GRID -> tr("شبكة", "Grille", "Grid View", "Taferkit")
-                                                                NotesViewMode.LIST -> tr("قائمة", "Liste", "List View", "Tabdart")
-                                                                NotesViewMode.GALLERY -> "Gallery View"
-                                                                NotesViewMode.MAGAZINE -> "Magazine View"
-                                                                NotesViewMode.COMPACT -> "Compact View"
-                                                                NotesViewMode.TIMELINE -> "Timeline View"
-                                                                NotesViewMode.KANBAN -> "Kanban"
-                                                                NotesViewMode.CALENDAR -> "Calendar"
-                                                                NotesViewMode.FOCUS_DECK -> "Focus Deck"
-                                                                NotesViewMode.STACKS -> "Stacks"
-                                                            }
-                                                            Row(
-                                                                modifier = Modifier
-                                                                    .weight(1f)
-                                                                    .defaultMinSize(minHeight = 42.dp)
-                                                                    .clip(RoundedCornerShape(14.dp))
-                                                                    .background(
-                                                                        if (isSelected) tertiaryAccent.copy(alpha = if (isDark) 0.24f else 0.14f)
-                                                                        else currentPreset.surfaceVariant.copy(alpha = 0.55f)
-                                                                    )
-                                                                    .border(
-                                                                        width = if (isSelected) 1.3.dp else 0.8.dp,
-                                                                        color = if (isSelected) tertiaryAccent.copy(alpha = 0.72f)
-                                                                        else dividerColor,
-                                                                        shape = RoundedCornerShape(14.dp)
-                                                                    )
-                                                                    .clickable(
-                                                                        interactionSource = remember { MutableInteractionSource() },
-                                                                        indication = ripple(bounded = true)
-                                                                    ) { onSelectViewMode(mode) }
-                                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.Center
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = chipIcon,
-                                                                    contentDescription = chipLabel,
-                                                                    tint = if (isSelected) tertiaryAccent else subTextColor,
-                                                                    modifier = Modifier.size(16.dp)
-                                                                )
-                                                                Spacer(modifier = Modifier.width(6.dp))
-                                                                Text(
-                                                                    text = chipLabel,
-                                                                    fontSize = 12.sp,
-                                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                                    color = if (isSelected) textColor else subTextColor,
-                                                                    maxLines = 1,
-                                                                    overflow = TextOverflow.Ellipsis
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            // 4. Frame & Container Border Colors Toggle
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .defaultMinSize(minHeight = 56.dp)
-                                                    .clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = ripple(bounded = true)
-                                                    ) {
-                                                        onToggleColoredBorders(!isColoredBordersEnabled)
-                                                    }
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .padding(end = 10.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(36.dp)
-                                                            .clip(CircleShape)
-                                                            .background(secondaryAccent.copy(alpha = 0.14f)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.AutoAwesome,
-                                                            contentDescription = null,
-                                                            tint = secondaryAccent,
-                                                            modifier = Modifier.size(19.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Column {
-                                                        Text(
-                                                            text = tr(
-                                                                "ألوان حواف الإطارات",
-                                                                "Couleurs des bordures",
-                                                                "Frame Border Colors",
-                                                                "Initen n yirawen"
-                                                            ),
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = textColor
-                                                        )
-                                                        Text(
-                                                            text = tr(
-                                                                "تشغيل أو إيقاف الألوان في حواف الإطارات والحاويات",
-                                                                "Activer/désactiver les couleurs des cadres et conteneurs",
-                                                                "Toggle colors on frame & container edges",
-                                                                "Rmed neɣ sens initen ɣef yirawen n tkerrayin"
-                                                            ),
-                                                            fontSize = 11.5.sp,
-                                                            color = subTextColor
-                                                        )
-                                                    }
-                                                }
-
-                                                Switch(
-                                                    checked = isColoredBordersEnabled,
-                                                    onCheckedChange = onToggleColoredBorders,
-                                                    modifier = Modifier.testTag("colored_borders_switch"),
-                                                    colors = SwitchDefaults.colors(
-                                                        checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
-                                                        checkedTrackColor = primaryAccent,
-                                                        uncheckedThumbColor = subTextColor,
-                                                        uncheckedTrackColor = activePreset.surfaceVariant
-                                                    )
-                                                )
-                                            }
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            // 5. Global iOS Liquid Glass Buttons Toggle (applies across the entire app)
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .defaultMinSize(minHeight = 58.dp)
-                                                    .clickable(
-                                                        interactionSource = remember { MutableInteractionSource() },
-                                                        indication = ripple(bounded = true)
-                                                    ) {
-                                                        onToggleLiquidGlassButtons(!isLiquidGlassButtonsEnabled)
-                                                    }
-                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .padding(end = 10.dp)
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(36.dp)
-                                                            .clip(CircleShape)
-                                                            .background(primaryAccent.copy(alpha = 0.16f)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.BlurOn,
-                                                            contentDescription = null,
-                                                            tint = primaryAccent,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Column {
-                                                        Text(
-                                                            text = tr(
-                                                                "أزرار Liquid Glass",
-                                                                "Boutons Liquid Glass",
-                                                                "Liquid Glass Buttons",
-                                                                "Tiqeffalin n Liquid Glass"
-                                                            ),
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = textColor
-                                                        )
-                                                    }
-                                                }
-
-                                                 Switch(
-                                                    checked = isLiquidGlassButtonsEnabled,
-                                                    onCheckedChange = onToggleLiquidGlassButtons,
-                                                    modifier = Modifier.testTag("liquid_glass_buttons_switch"),
-                                                    colors = SwitchDefaults.colors(
-                                                        checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
-                                                        checkedTrackColor = primaryAccent,
-                                                        uncheckedThumbColor = subTextColor,
-                                                        uncheckedTrackColor = activePreset.surfaceVariant
-                                                    )
-                                                )
-                                            }
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable { onToggleFloatingGlassDock(!isFloatingGlassDockEnabled) }
-                                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(36.dp)
-                                                            .clip(CircleShape)
-                                                            .background(secondaryAccent.copy(alpha = 0.16f)),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.ViewCarousel,
-                                                            contentDescription = null,
-                                                            tint = secondaryAccent,
-                                                            modifier = Modifier.size(20.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(12.dp))
-                                                    Column {
-                                                        Text(
-                                                            text = tr(
-                                                                "شريط الزجاج العائم السفلي",
-                                                                "Dock flottant en verre",
-                                                                "Floating Glass Dock",
-                                                                "Dock n zzujaj"
-                                                            ),
-                                                            fontSize = 14.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = textColor
-                                                        )
-                                                        Text(
-                                                            text = tr(
-                                                                "تنقل سريع مع Spotlight و الخزنة",
-                                                                "Navigation rapide + Spotlight",
-                                                                "Quick capsule dock + Spotlight",
-                                                                "Anig arurad + Spotlight"
-                                                            ),
-                                                            fontSize = 11.5.sp,
-                                                            color = subTextColor
-                                                        )
-                                                    }
-                                                }
-
-                                                Switch(
-                                                    checked = isFloatingGlassDockEnabled,
-                                                    onCheckedChange = onToggleFloatingGlassDock,
-                                                    modifier = Modifier.testTag("floating_glass_dock_switch"),
-                                                    colors = SwitchDefaults.colors(
-                                                        checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
-                                                        checkedTrackColor = primaryAccent,
-                                                        uncheckedThumbColor = subTextColor,
-                                                        uncheckedTrackColor = activePreset.surfaceVariant
-                                                    )
-                                                )
-                                            }
+                                    AppearanceSettingsSection(
+                                        appearanceConfig = appearanceConfig,
+                                        callbacks = appearanceCallbacks,
+                                        activePreset = activePreset,
+                                        effectiveDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        viewMode = viewMode,
+                                        fabMenuStyle = fabMenuStyle,
+                                        selectedFontId = selectedFontId,
+                                        isColoredBordersEnabled = isColoredBordersEnabled,
+                                        isLiquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
+                                        isFloatingGlassDockEnabled = isFloatingGlassDockEnabled,
+                                        cardTileColor = cardTileColor,
+                                        dividerColor = dividerColor,
+                                        primaryAccent = primaryAccent,
+                                        secondaryAccent = secondaryAccent,
+                                        tertiaryAccent = tertiaryAccent,
+                                        textColor = textColor,
+                                        subTextColor = subTextColor,
+                                        onOpenThemes = {
+                                            onClose()
+                                            onOpenThemes()
+                                        },
+                                        onSelectViewMode = onSelectViewMode,
+                                        onToggleColoredBorders = onToggleColoredBorders,
+                                        onToggleLiquidGlassButtons = onToggleLiquidGlassButtons,
+                                        onToggleFloatingGlassDock = onToggleFloatingGlassDock,
+                                        onOpenFabMenuDesign = {
+                                            currentPage = SettingsPage.FAB_MENU_DESIGN
+                                        },
+                                        onOpenFontSelection = {
+                                            currentPage = SettingsPage.FONT_SELECTION
                                         }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(12.dp))
-
-                                    // 6. Navigation Entry to Add (+) Menu Design Settings, Fonts & Liquid Glass Preview
-                                    val activeFabStyleLabel = when (fabMenuStyle) {
-                                        FabMenuStyle.ORIGINAL -> tr("الأصلي (معطّل)", "Original (Désactivé)", "Original (Disabled)", "Aneṣli (Yensa)")
-                                        FabMenuStyle.VERTICAL_STACK -> tr("العمود العائم (افتراضي)", "Pile flottante (Défaut)", "Floating Stack (Default)", "Tigejdit (Amezwar)")
-                                        FabMenuStyle.CONSTELLATION -> tr("الكوكبة المضيئة", "Constellation", "Constellation", "Itriyen")
-                                        FabMenuStyle.ORBITAL_ARC -> tr("القرص الحلقي", "Cadran orbital", "Orbital Dial", "Adebzi")
-                                        FabMenuStyle.DIAMOND_MOSAIC -> tr("فسيفساء الكريستال", "Mosaïque Bento", "Crystal Bento", "Takristalt")
-                                    }
-
-                                    LiquidGlassCard(
-                                        isDark = effectiveDark,
-                                        tint = GlassTint.FROST,
-                                        shape = RoundedCornerShape(20.dp),
-                                        borderWidth = 1.dp,
-                                        customFill = cardTileColor,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(modifier = Modifier.fillMaxWidth()) {
-                                            CalmNavigationRow(
-                                                icon = Icons.Rounded.AddCircleOutline,
-                                                iconTint = primaryAccent,
-                                                title = tr(
-                                                    "تصميم قائمة زر الإضافة (+)",
-                                                    "Design du menu d'ajout (+)",
-                                                    "Add (+) Menu Design",
-                                                    "Aɣanib n umuɣ n tmerniwt (+)"
-                                                ),
-                                                subtitle = activeFabStyleLabel,
-                                                badgeCount = 0,
-                                                textColor = textColor,
-                                                subTextColor = subTextColor,
-                                                testTag = "settings_fab_menu_design_button",
-                                                onClick = {
-                                                    currentPage = SettingsPage.FAB_MENU_DESIGN
-                                                }
-                                            )
-
-                                            HorizontalDivider(
-                                                color = dividerColor,
-                                                modifier = Modifier.padding(horizontal = 16.dp)
-                                            )
-
-                                            val currentFontOption = AppFontCatalog.resolve(selectedFontId)
-                                            CalmNavigationRow(
-                                                icon = Icons.Rounded.TextFields,
-                                                iconTint = secondaryAccent,
-                                                title = tr(
-                                                    "الخطوط ونمط الكتابة",
-                                                    "Polices d'écriture",
-                                                    "Font Style & Typefaces",
-                                                    "Tisefsa n tira"
-                                                ),
-                                                subtitle = currentFontOption.displayName,
-                                                badgeCount = 0,
-                                                textColor = textColor,
-                                                subTextColor = subTextColor,
-                                                testTag = "settings_font_style_button",
-                                                onClick = {
-                                                    currentPage = SettingsPage.FONT_SELECTION
-                                                }
-                                            )
-                                        }
-                                    }
+                                    )
                                 }
 
                                 SettingsPage.FAB_MENU_DESIGN -> {
@@ -2587,6 +2114,29 @@ fun SettingsDrawer(
                                                 metaColor = subTextColor
                                             )
                                         }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    LiquidGlassCard(
+                                        isDark = effectiveDark,
+                                        tint = GlassTint.FROST,
+                                        shape = RoundedCornerShape(20.dp),
+                                        borderWidth = 1.dp,
+                                        customFill = cardTileColor,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        AppearanceTypographySlidersContent(
+                                            appFontScale = appearanceConfig.appFontScale,
+                                            lineHeightMultiplier = appearanceConfig.lineHeightMultiplier,
+                                            onAppFontScaleChange = appearanceCallbacks.onAppFontScaleChange,
+                                            onLineHeightChange = appearanceCallbacks.onLineHeightChange,
+                                            primaryAccent = primaryAccent,
+                                            secondaryAccent = secondaryAccent,
+                                            surfaceVariant = activePreset.surfaceVariant,
+                                            textColor = textColor,
+                                            subTextColor = subTextColor
+                                        )
                                     }
 
                                     Spacer(modifier = Modifier.height(12.dp))
@@ -3383,7 +2933,7 @@ private fun CalmSectionLabel(
 }
 
 @Composable
-private fun CalmNavigationRow(
+internal fun CalmNavigationRow(
     icon: ImageVector,
     iconTint: Color,
     title: String,
@@ -3391,7 +2941,7 @@ private fun CalmNavigationRow(
     badgeCount: Int,
     textColor: Color,
     subTextColor: Color,
-    testTag: String,
+    testTag: String = "",
     onClick: () -> Unit
 ) {
     Row(

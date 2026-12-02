@@ -76,6 +76,7 @@ import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -151,7 +152,7 @@ fun KanbanBoardView(
             LiquidGlassCard(
                 isDark = isDark,
                 tint = GlassTint.FROST,
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(LocalAppearanceConfig.current.cardCornerStyle.cardRadius),
                 borderWidth = 1.2.dp,
                 modifier = Modifier
                     .width(276.dp)
@@ -368,7 +369,7 @@ fun VaultKanbanBoardView(
             LiquidGlassCard(
                 isDark = isDark,
                 tint = GlassTint.AMETHYST,
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(LocalAppearanceConfig.current.cardCornerStyle.cardRadius),
                 borderWidth = 1.2.dp,
                 modifier = Modifier
                     .width(276.dp)
@@ -650,7 +651,7 @@ private fun <T> CalendarAgendaShell(
             LiquidGlassCard(
                 isDark = isDark,
                 tint = GlassTint.FROST,
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(LocalAppearanceConfig.current.cardCornerStyle.cardRadius),
                 borderWidth = 1.3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {

@@ -79,6 +79,7 @@ import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotesViewMode
+import com.example.ui.components.AppearanceCallbacks
 import com.example.ui.components.CalendarAgendaView
 import com.example.ui.components.CategoryChips
 import com.example.ui.components.FluffyBottomBar
@@ -158,6 +159,8 @@ fun FluffyHomeScreen(
     val profileLastName by viewModel.profileLastName.collectAsState()
     val profileAvatarChoice by viewModel.profileAvatarChoice.collectAsState()
     val useGoogleAccountName by viewModel.useGoogleAccountName.collectAsState()
+    val appearanceConfig by viewModel.appearanceConfig.collectAsState()
+    val systemIsDark = androidx.compose.foundation.isSystemInDarkTheme()
     val archivedNotes by viewModel.archivedNotes.collectAsState()
     val trashedNotes by viewModel.trashedNotes.collectAsState()
 
@@ -1565,7 +1568,28 @@ fun FluffyHomeScreen(
                 onExportLocalBackup = { uri -> viewModel.exportFullBackupToPhoneUri(uri) },
                 onImportLocalBackup = { uri -> viewModel.restoreFullBackupFromPhoneUri(uri) },
                 initialSubPage = requestedSettingsPage,
-                onConsumeInitialSubPage = { viewModel.clearRequestedSettingsPage() }
+                onConsumeInitialSubPage = { viewModel.clearRequestedSettingsPage() },
+                appearanceConfig = appearanceConfig,
+                appearanceCallbacks = AppearanceCallbacks(
+                    onSelectThemeMode = { mode -> viewModel.setThemeMode(mode, systemIsDark) },
+                    onAppFontScaleChange = { viewModel.setAppFontScale(it) },
+                    onLineHeightChange = { viewModel.setLineHeightMultiplier(it) },
+                    onSelectGlassIntensity = { viewModel.setGlassIntensity(it) },
+                    onSelectCardCornerStyle = { viewModel.setCardCornerStyle(it) },
+                    onSelectBackdropOrbMode = { viewModel.setBackdropOrbMode(it) },
+                    onPickWallpaperUri = { viewModel.setCustomWallpaperUri(it) },
+                    onClearWallpaper = { viewModel.clearCustomWallpaper() },
+                    onWallpaperDimChange = { viewModel.setWallpaperDimAlpha(it) },
+                    onToggleWallpaperBlur = { viewModel.setWallpaperBlurEnabled(it) },
+                    onSelectCardPreviewDensity = { viewModel.setCardPreviewDensity(it) },
+                    onToggleCardShowImages = { viewModel.setCardShowImagePreview(it) },
+                    onToggleCardShowChecklists = { viewModel.setCardShowChecklistPreview(it) },
+                    onToggleCardShowDate = { viewModel.setCardShowDateFooter(it) },
+                    onToggleDynamicColor = { viewModel.setUseDynamicColor(it) },
+                    onSelectCustomAccent = { viewModel.setCustomAccentArgb(it) },
+                    onToggleReduceMotion = { viewModel.setReduceMotionEnabled(it) },
+                    onResetAppearance = { viewModel.resetAppearanceToDefaults() }
+                )
             )
         }
 

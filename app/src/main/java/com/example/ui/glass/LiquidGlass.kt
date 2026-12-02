@@ -1,9 +1,16 @@
 package com.example.ui.glass
 
+import android.os.Build
 import android.util.TypedValue
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -35,6 +43,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -42,9 +51,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.model.GlassTint
+import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import dev.chrisbanes.haze.HazeState
+import java.io.File
+import kotlin.math.cos
+import kotlin.math.sin
 
 val LocalColoredContainerBorders = staticCompositionLocalOf { true }
 
@@ -182,6 +197,7 @@ fun FrostedBackdrop(
     content: @Composable BoxScope.() -> Unit
 ) {
     val activePreset = LocalAppThemePreset.current
+    val appearance = LocalAppearanceConfig.current
     val effectiveDark = activePreset.isDark
 
     val baseBackground = activePreset.background
@@ -192,6 +208,31 @@ fun FrostedBackdrop(
         activePreset.secondary.copy(alpha = if (activePreset.isGlassStyle) 0.28f else 0.16f)
     } else {
         activePreset.tertiary.copy(alpha = if (activePreset.isGlassStyle) 0.22f else 0.12f)
+    }
+
+    val wallpaperFile = remember(appearance.customWallpaperPath) {
+        appearance.customWallpaperPath
+            .takeIf { it.isNotBlank() }
+            ?.let(::File)
+            ?.takeIf { it.exists() && it.isFile && it.length() > 0L }
+    }
+
+    val shouldAnimateOrbs = appearance.backdropOrbMode == BackdropOrbMode.BREATHING &&
+        !appearance.reduceMotionEnabled
+    val orbPhase = if (shouldAnimateOrbs) {
+        val transition = rememberInfiniteTransition(label = "backdrop_orb_breath")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 14_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orb_phase"
+        )
+        phase
+    } else {
+        0f
     }
 
     val secondGlassEnabled = LocalSecondLiquidGlassEnabled.current
@@ -205,59 +246,151 @@ fun FrostedBackdrop(
                 .fillMaxSize()
                 .secondLiquidGlassSource(backdropHazeState)
                 .background(baseBackground)
-                .drawWithCache {
-                    val width = size.width.coerceAtLeast(1f)
-                    val height = size.height.coerceAtLeast(1f)
-
-                    val c1 = Offset(width * 0.28f, height * 0.18f)
-                    val r1 = (width * 0.58f).coerceAtLeast(1f)
-                    val b1 = Brush.radialGradient(
-                        colors = listOf(orbColor1, orbColor1.copy(alpha = 0.08f), Color.Transparent),
-                        center = c1,
-                        radius = r1
-                    )
-
-                    val c2 = Offset(width * 0.82f, height * 0.44f)
-                    val r2 = (width * 0.62f).coerceAtLeast(1f)
-                    val b2 = Brush.radialGradient(
-                        colors = listOf(orbColor2, orbColor2.copy(alpha = 0.08f), Color.Transparent),
-                        center = c2,
-                        radius = r2
-                    )
-
-                    val c3 = Offset(width * 0.26f, height * 0.82f)
-                    val r3 = (width * 0.54f).coerceAtLeast(1f)
-                    val b3 = Brush.radialGradient(
-                        colors = listOf(orbColor3, orbColor3.copy(alpha = 0.08f), Color.Transparent),
-                        center = c3,
-                        radius = r3
-                    )
-
-                    val c4 = Offset(width * 0.68f, height * 0.11f)
-                    val r4 = (width * 0.48f).coerceAtLeast(1f)
-                    val b4 = Brush.radialGradient(
-                        colors = listOf(orbColor4, orbColor4.copy(alpha = 0.06f), Color.Transparent),
-                        center = c4,
-                        radius = r4
-                    )
-
-                    val sheenBrush = Brush.verticalGradient(
-                        colors = if (isDark) {
-                            listOf(Color(0x18FFFFFF), Color(0x04000000), Color(0x10FFFFFF))
-                        } else {
-                            listOf(Color(0x35FFFFFF), Color(0x10FFFFFF), Color(0x25FFFFFF))
-                        }
-                    )
-
-                    onDrawBehind {
-                        drawCircle(brush = b1, center = c1, radius = r1)
-                        drawCircle(brush = b2, center = c2, radius = r2)
-                        drawCircle(brush = b3, center = c3, radius = r3)
-                        drawCircle(brush = b4, center = c4, radius = r4)
-                        drawRect(brush = sheenBrush)
-                    }
+        ) {
+            if (wallpaperFile != null) {
+                val wallpaperModifier = if (appearance.wallpaperBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Modifier
+                        .fillMaxSize()
+                        .blur(20.dp)
+                } else {
+                    Modifier.fillMaxSize()
                 }
-        )
+                AsyncImage(
+                    model = wallpaperFile,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = wallpaperModifier
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(baseBackground.copy(alpha = appearance.wallpaperDimAlpha.coerceIn(0.10f, 0.85f)))
+                )
+            }
+
+            if (appearance.backdropOrbMode != BackdropOrbMode.HIDDEN) {
+                if (shouldAnimateOrbs) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                val width = size.width.coerceAtLeast(1f)
+                                val height = size.height.coerceAtLeast(1f)
+                                val dx1 = sin(orbPhase.toDouble()).toFloat() * width * 0.08f
+                                val dy1 = cos(orbPhase.toDouble()).toFloat() * height * 0.06f
+                                val dx2 = cos(orbPhase.toDouble()).toFloat() * width * 0.07f
+                                val dy2 = sin(orbPhase.toDouble()).toFloat() * height * 0.08f
+                                val pulse = 1f + 0.06f * sin(orbPhase.toDouble()).toFloat()
+
+                                val c1 = Offset(width * 0.28f + dx1, height * 0.18f + dy1)
+                                val r1 = (width * 0.58f * pulse).coerceAtLeast(1f)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(orbColor1, orbColor1.copy(alpha = 0.08f), Color.Transparent),
+                                        center = c1,
+                                        radius = r1
+                                    ),
+                                    center = c1,
+                                    radius = r1
+                                )
+
+                                val c2 = Offset(width * 0.82f - dx2, height * 0.44f + dy2)
+                                val r2 = (width * 0.62f / pulse).coerceAtLeast(1f)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(orbColor2, orbColor2.copy(alpha = 0.08f), Color.Transparent),
+                                        center = c2,
+                                        radius = r2
+                                    ),
+                                    center = c2,
+                                    radius = r2
+                                )
+
+                                val c3 = Offset(width * 0.26f + dx2, height * 0.82f - dy1)
+                                val r3 = (width * 0.54f).coerceAtLeast(1f)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(orbColor3, orbColor3.copy(alpha = 0.08f), Color.Transparent),
+                                        center = c3,
+                                        radius = r3
+                                    ),
+                                    center = c3,
+                                    radius = r3
+                                )
+
+                                val c4 = Offset(width * 0.68f - dx1, height * 0.11f + dy2)
+                                val r4 = (width * 0.48f).coerceAtLeast(1f)
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(orbColor4, orbColor4.copy(alpha = 0.06f), Color.Transparent),
+                                        center = c4,
+                                        radius = r4
+                                    ),
+                                    center = c4,
+                                    radius = r4
+                                )
+                            }
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val width = size.width.coerceAtLeast(1f)
+                                val height = size.height.coerceAtLeast(1f)
+
+                                val c1 = Offset(width * 0.28f, height * 0.18f)
+                                val r1 = (width * 0.58f).coerceAtLeast(1f)
+                                val b1 = Brush.radialGradient(
+                                    colors = listOf(orbColor1, orbColor1.copy(alpha = 0.08f), Color.Transparent),
+                                    center = c1,
+                                    radius = r1
+                                )
+
+                                val c2 = Offset(width * 0.82f, height * 0.44f)
+                                val r2 = (width * 0.62f).coerceAtLeast(1f)
+                                val b2 = Brush.radialGradient(
+                                    colors = listOf(orbColor2, orbColor2.copy(alpha = 0.08f), Color.Transparent),
+                                    center = c2,
+                                    radius = r2
+                                )
+
+                                val c3 = Offset(width * 0.26f, height * 0.82f)
+                                val r3 = (width * 0.54f).coerceAtLeast(1f)
+                                val b3 = Brush.radialGradient(
+                                    colors = listOf(orbColor3, orbColor3.copy(alpha = 0.08f), Color.Transparent),
+                                    center = c3,
+                                    radius = r3
+                                )
+
+                                val c4 = Offset(width * 0.68f, height * 0.11f)
+                                val r4 = (width * 0.48f).coerceAtLeast(1f)
+                                val b4 = Brush.radialGradient(
+                                    colors = listOf(orbColor4, orbColor4.copy(alpha = 0.06f), Color.Transparent),
+                                    center = c4,
+                                    radius = r4
+                                )
+
+                                val sheenBrush = Brush.verticalGradient(
+                                    colors = if (isDark) {
+                                        listOf(Color(0x18FFFFFF), Color(0x04000000), Color(0x10FFFFFF))
+                                    } else {
+                                        listOf(Color(0x35FFFFFF), Color(0x10FFFFFF), Color(0x25FFFFFF))
+                                    }
+                                )
+
+                                onDrawBehind {
+                                    drawCircle(brush = b1, center = c1, radius = r1)
+                                    drawCircle(brush = b2, center = c2, radius = r2)
+                                    drawCircle(brush = b3, center = c3, radius = r3)
+                                    drawCircle(brush = b4, center = c4, radius = r4)
+                                    drawRect(brush = sheenBrush)
+                                }
+                            }
+                    )
+                }
+            }
+        }
 
         CompositionLocalProvider(LocalBackdropHazeState provides backdropHazeState) {
             content()
@@ -285,57 +418,66 @@ fun Modifier.liquidGlass(
 ): Modifier {
     val activePreset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
+    val appearance = LocalAppearanceConfig.current
+    val glassIntensity = appearance.glassIntensity
     val effectiveDark = activePreset.isDark
     val presetFill = when {
         customFill != null -> customFill
         tint == GlassTint.FROST -> activePreset.surface.copy(
             alpha = when {
-                activePreset.isGlassStyle && effectiveDark -> 0.56f
-                activePreset.isGlassStyle && !effectiveDark -> 0.80f
-                !activePreset.isGlassStyle && effectiveDark -> 0.88f
-                else -> 0.94f
+                activePreset.isGlassStyle && effectiveDark -> glassIntensity.darkSurfaceAlpha
+                activePreset.isGlassStyle && !effectiveDark -> glassIntensity.lightSurfaceAlpha
+                !activePreset.isGlassStyle && effectiveDark -> glassIntensity.solidSurfaceAlphaDark
+                else -> glassIntensity.solidSurfaceAlphaLight
             }
         )
-        else -> if (effectiveDark) tint.darkFill else tint.lightFill
+        else -> {
+            val baseTint = if (effectiveDark) tint.darkFill else tint.lightFill
+            val factor = (glassIntensity.darkSurfaceAlpha / 0.56f).coerceIn(0.45f, 1.35f)
+            baseTint.copy(alpha = (baseTint.alpha * factor).coerceIn(0.18f, 0.96f))
+        }
     }
 
+    val borderMul = glassIntensity.borderAlphaMultiplier
     val borderColors = when {
         !coloredBorders -> {
             if (effectiveDark) {
                 listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.10f),
-                    Color.White.copy(alpha = 0.18f),
-                    Color.White.copy(alpha = 0.12f)
+                    Color.White.copy(alpha = (0.24f * borderMul).coerceIn(0.08f, 0.52f)),
+                    Color.White.copy(alpha = (0.10f * borderMul).coerceIn(0.05f, 0.35f)),
+                    Color.White.copy(alpha = (0.18f * borderMul).coerceIn(0.07f, 0.44f)),
+                    Color.White.copy(alpha = (0.12f * borderMul).coerceIn(0.05f, 0.38f))
                 )
             } else {
                 listOf(
-                    Color(0xFF0F172A).copy(alpha = 0.14f),
-                    Color(0xFF64748B).copy(alpha = 0.08f),
-                    Color(0xFF0F172A).copy(alpha = 0.12f),
-                    Color(0xFF64748B).copy(alpha = 0.09f)
+                    Color(0xFF0F172A).copy(alpha = (0.14f * borderMul).coerceIn(0.06f, 0.34f)),
+                    Color(0xFF64748B).copy(alpha = (0.08f * borderMul).coerceIn(0.04f, 0.25f)),
+                    Color(0xFF0F172A).copy(alpha = (0.12f * borderMul).coerceIn(0.06f, 0.32f)),
+                    Color(0xFF64748B).copy(alpha = (0.09f * borderMul).coerceIn(0.04f, 0.26f))
                 )
             }
         }
         tint == GlassTint.FROST -> {
             listOf(
-                activePreset.primary.copy(alpha = if (effectiveDark) 0.82f else 0.70f),
-                activePreset.secondary.copy(alpha = if (effectiveDark) 0.78f else 0.65f),
-                activePreset.tertiary.copy(alpha = if (effectiveDark) 0.75f else 0.62f),
-                activePreset.primary.copy(alpha = if (effectiveDark) 0.72f else 0.60f)
+                activePreset.primary.copy(alpha = ((if (effectiveDark) 0.82f else 0.70f) * borderMul).coerceIn(0.20f, 0.96f)),
+                activePreset.secondary.copy(alpha = ((if (effectiveDark) 0.78f else 0.65f) * borderMul).coerceIn(0.18f, 0.94f)),
+                activePreset.tertiary.copy(alpha = ((if (effectiveDark) 0.75f else 0.62f) * borderMul).coerceIn(0.18f, 0.92f)),
+                activePreset.primary.copy(alpha = ((if (effectiveDark) 0.72f else 0.60f) * borderMul).coerceIn(0.18f, 0.90f))
             )
         }
         else -> {
             listOf(
-                tint.chromaticLeading.copy(alpha = if (effectiveDark) 0.85f else 0.75f),
-                Color(0xFF38BDF8).copy(alpha = if (effectiveDark) 0.75f else 0.65f),
-                Color(0xFFC084FC).copy(alpha = if (effectiveDark) 0.85f else 0.75f),
-                Color(0xFFF472B6).copy(alpha = if (effectiveDark) 0.80f else 0.70f),
-                Color(0xFFFDE047).copy(alpha = if (effectiveDark) 0.60f else 0.50f),
-                tint.chromaticTrailing.copy(alpha = if (effectiveDark) 0.75f else 0.65f)
+                tint.chromaticLeading.copy(alpha = ((if (effectiveDark) 0.85f else 0.75f) * borderMul).coerceIn(0.24f, 0.98f)),
+                Color(0xFF38BDF8).copy(alpha = ((if (effectiveDark) 0.75f else 0.65f) * borderMul).coerceIn(0.20f, 0.92f)),
+                Color(0xFFC084FC).copy(alpha = ((if (effectiveDark) 0.85f else 0.75f) * borderMul).coerceIn(0.24f, 0.96f)),
+                Color(0xFFF472B6).copy(alpha = ((if (effectiveDark) 0.80f else 0.70f) * borderMul).coerceIn(0.20f, 0.94f)),
+                Color(0xFFFDE047).copy(alpha = ((if (effectiveDark) 0.60f else 0.50f) * borderMul).coerceIn(0.15f, 0.85f)),
+                tint.chromaticTrailing.copy(alpha = ((if (effectiveDark) 0.75f else 0.65f) * borderMul).coerceIn(0.20f, 0.92f))
             )
         }
     }
+
+    val highlightMul = glassIntensity.highlightAlphaMultiplier
 
     return this
         .clip(shape)
@@ -368,9 +510,9 @@ fun Modifier.liquidGlass(
             } else {
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xF0FFFFFF).copy(alpha = 0.88f),
+                        Color(0xF0FFFFFF).copy(alpha = (0.88f * glassIntensity.lightSurfaceAlpha / 0.80f).coerceIn(0.35f, 0.96f)),
                         presetFill,
-                        Color(0xD0FFFFFF).copy(alpha = 0.72f)
+                        Color(0xD0FFFFFF).copy(alpha = (0.72f * glassIntensity.lightSurfaceAlpha / 0.80f).coerceIn(0.28f, 0.92f))
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(width, height)
@@ -379,7 +521,8 @@ fun Modifier.liquidGlass(
             drawRect(brush = specularSheen)
 
             // 2. Inner Specular Highlight (Top/Left inner rim)
-            val highlightColor = if (effectiveDark) Color(0x55FFFFFF) else Color(0x99FFFFFF)
+            val baseHighlightAlpha = if (effectiveDark) 0.34f else 0.60f
+            val highlightColor = Color.White.copy(alpha = (baseHighlightAlpha * highlightMul).coerceIn(0.10f, 0.88f))
             val shadowColor = if (effectiveDark) Color(0x40000000) else Color(0x18000000)
 
             drawLine(
@@ -487,11 +630,12 @@ fun LiquidGlassPill(
     val shape = if (secondGlass) SecondLiquidGlassPillShape else CircleShape
     val activeBorderWidth = if (isSelected) 2.dp else 1.dp
     val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if ((liquidGlassButtons || secondGlass) && pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
+        targetValue = if ((liquidGlassButtons || secondGlass) && pressed && !reduceMotion) 0.95f else 1f,
+        animationSpec = if (reduceMotion) tween(0) else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "pill_press_scale"
     )
 

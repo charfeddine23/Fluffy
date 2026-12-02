@@ -24,6 +24,7 @@ fun FluffyTheme(
     liquidGlassButtonsEnabled: Boolean = false,
     secondLiquidGlassEnabled: Boolean = false,
     fontOption: AppFontOption = AppFontCatalog.defaultFont,
+    appearanceConfig: AppearanceConfig = AppearanceConfig(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (themePreset.isDark) {
@@ -72,11 +73,16 @@ fun FluffyTheme(
         LocalLiquidGlassButtonsEnabled provides liquidGlassButtonsEnabled,
         LocalSecondLiquidGlassEnabled provides secondLiquidGlassEnabled,
         LocalAppFontFamily provides fontOption.fontFamily,
-        LocalAppFontOption provides fontOption
+        LocalAppFontOption provides fontOption,
+        LocalAppearanceConfig provides appearanceConfig
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildAppTypography(fontOption.fontFamily),
+            typography = buildAppTypography(
+                fontFamily = fontOption.fontFamily,
+                fontScale = appearanceConfig.appFontScale,
+                lineHeightMultiplier = appearanceConfig.lineHeightMultiplier
+            ),
             content = content
         )
     }

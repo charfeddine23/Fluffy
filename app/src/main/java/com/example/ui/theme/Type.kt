@@ -15,48 +15,66 @@ import androidx.compose.ui.unit.sp
  */
 val EditorFontFamily: FontFamily = FontFamily.SansSerif
 
-fun buildAppTypography(fontFamily: FontFamily = EditorFontFamily): Typography {
+fun buildAppTypography(
+    fontFamily: FontFamily = EditorFontFamily,
+    fontScale: Float = 1.0f,
+    lineHeightMultiplier: Float = 1.0f
+): Typography {
+    val safeFontScale = fontScale.coerceIn(0.85f, 1.35f)
+    val safeLineScale = lineHeightMultiplier.coerceIn(0.95f, 1.40f)
     val base = Typography()
+
+    fun TextStyle.scaled(): TextStyle {
+        val baseSize = if (fontSize.isSp) fontSize.value else 14f
+        val baseLine = if (lineHeight.isSp) lineHeight.value else (baseSize * 1.4f)
+        return copy(
+            fontFamily = fontFamily,
+            fontSynthesis = FontSynthesis.All,
+            fontSize = (baseSize * safeFontScale).sp,
+            lineHeight = (baseLine * safeFontScale * safeLineScale).sp
+        )
+    }
+
     return Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        displayMedium = base.displayMedium.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        displaySmall = base.displaySmall.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
+        displayLarge = base.displayLarge.scaled(),
+        displayMedium = base.displayMedium.scaled(),
+        displaySmall = base.displaySmall.scaled(),
+        headlineLarge = base.headlineLarge.scaled(),
+        headlineMedium = base.headlineMedium.scaled(),
+        headlineSmall = base.headlineSmall.scaled(),
         titleLarge = TextStyle(
             fontFamily = fontFamily,
             fontSynthesis = FontSynthesis.All,
             fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            lineHeight = 28.sp
+            fontSize = (22f * safeFontScale).sp,
+            lineHeight = (28f * safeFontScale * safeLineScale).sp
         ),
-        titleMedium = base.titleMedium.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        titleSmall = base.titleSmall.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
+        titleMedium = base.titleMedium.scaled(),
+        titleSmall = base.titleSmall.scaled(),
         bodyLarge = TextStyle(
             fontFamily = fontFamily,
             fontSynthesis = FontSynthesis.All,
             fontWeight = FontWeight.Normal,
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
+            fontSize = (16f * safeFontScale).sp,
+            lineHeight = (24f * safeFontScale * safeLineScale).sp,
             letterSpacing = 0.5.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = fontFamily,
             fontSynthesis = FontSynthesis.All,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 20.sp
+            fontSize = (14f * safeFontScale).sp,
+            lineHeight = (20f * safeFontScale * safeLineScale).sp
         ),
-        bodySmall = base.bodySmall.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        labelLarge = base.labelLarge.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
-        labelMedium = base.labelMedium.copy(fontFamily = fontFamily, fontSynthesis = FontSynthesis.All),
+        bodySmall = base.bodySmall.scaled(),
+        labelLarge = base.labelLarge.scaled(),
+        labelMedium = base.labelMedium.scaled(),
         labelSmall = TextStyle(
             fontFamily = fontFamily,
             fontSynthesis = FontSynthesis.All,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
+            fontSize = (11f * safeFontScale).sp,
+            lineHeight = (16f * safeFontScale * safeLineScale).sp,
             letterSpacing = 0.5.sp
         )
     )

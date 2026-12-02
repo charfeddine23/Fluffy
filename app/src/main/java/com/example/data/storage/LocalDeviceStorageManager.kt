@@ -48,7 +48,23 @@ data class FluffySettingsSnapshot(
     val liquidGlassButtonsEnabled: Boolean = false,
     val secondLiquidGlassEnabled: Boolean = false,
     val notesSortOrder: String = "custom",
-    val floatingGlassDockEnabled: Boolean = false
+    val floatingGlassDockEnabled: Boolean = false,
+    val themeMode: String = if (isDarkMode) "dark" else "light",
+    val appFontScale: Float = 1.0f,
+    val lineHeightMultiplier: Float = 1.0f,
+    val glassIntensity: String = "balanced",
+    val cardCornerStyle: String = "balanced",
+    val backdropOrbMode: String = "static",
+    val customWallpaperPath: String = "",
+    val wallpaperDimAlpha: Float = 0.45f,
+    val wallpaperBlurEnabled: Boolean = true,
+    val cardPreviewDensity: String = "standard",
+    val cardShowImagePreview: Boolean = true,
+    val cardShowChecklistPreview: Boolean = true,
+    val cardShowDateFooter: Boolean = true,
+    val useDynamicColor: Boolean = false,
+    val customAccentArgb: Long = 0L,
+    val reduceMotionEnabled: Boolean = false
 )
 
 data class AudioBookmark(
@@ -1170,6 +1186,22 @@ object LocalDeviceStorageManager {
         put("secondLiquidGlassEnabled", s.secondLiquidGlassEnabled)
         put("notesSortOrder", s.notesSortOrder)
         put("floatingGlassDockEnabled", s.floatingGlassDockEnabled)
+        put("themeMode", s.themeMode)
+        put("appFontScale", s.appFontScale.toDouble())
+        put("lineHeightMultiplier", s.lineHeightMultiplier.toDouble())
+        put("glassIntensity", s.glassIntensity)
+        put("cardCornerStyle", s.cardCornerStyle)
+        put("backdropOrbMode", s.backdropOrbMode)
+        put("customWallpaperPath", s.customWallpaperPath)
+        put("wallpaperDimAlpha", s.wallpaperDimAlpha.toDouble())
+        put("wallpaperBlurEnabled", s.wallpaperBlurEnabled)
+        put("cardPreviewDensity", s.cardPreviewDensity)
+        put("cardShowImagePreview", s.cardShowImagePreview)
+        put("cardShowChecklistPreview", s.cardShowChecklistPreview)
+        put("cardShowDateFooter", s.cardShowDateFooter)
+        put("useDynamicColor", s.useDynamicColor)
+        put("customAccentArgb", s.customAccentArgb)
+        put("reduceMotionEnabled", s.reduceMotionEnabled)
     }
 
     private fun jsonToSettings(obj: JSONObject): FluffySettingsSnapshot {
@@ -1217,7 +1249,23 @@ object LocalDeviceStorageManager {
             liquidGlassButtonsEnabled = obj.optBoolean("liquidGlassButtonsEnabled", false),
             secondLiquidGlassEnabled = obj.optBoolean("secondLiquidGlassEnabled", false),
             notesSortOrder = obj.optString("notesSortOrder", "custom"),
-            floatingGlassDockEnabled = obj.optBoolean("floatingGlassDockEnabled", false)
+            floatingGlassDockEnabled = obj.optBoolean("floatingGlassDockEnabled", false),
+            themeMode = obj.optString("themeMode", if (dark) "dark" else "light"),
+            appFontScale = obj.optDouble("appFontScale", 1.0).toFloat().coerceIn(0.85f, 1.35f),
+            lineHeightMultiplier = obj.optDouble("lineHeightMultiplier", 1.0).toFloat().coerceIn(0.95f, 1.40f),
+            glassIntensity = obj.optString("glassIntensity", "balanced"),
+            cardCornerStyle = obj.optString("cardCornerStyle", "balanced"),
+            backdropOrbMode = obj.optString("backdropOrbMode", "static"),
+            customWallpaperPath = obj.optString("customWallpaperPath", ""),
+            wallpaperDimAlpha = obj.optDouble("wallpaperDimAlpha", 0.45).toFloat().coerceIn(0.10f, 0.85f),
+            wallpaperBlurEnabled = obj.optBoolean("wallpaperBlurEnabled", true),
+            cardPreviewDensity = obj.optString("cardPreviewDensity", "standard"),
+            cardShowImagePreview = obj.optBoolean("cardShowImagePreview", true),
+            cardShowChecklistPreview = obj.optBoolean("cardShowChecklistPreview", true),
+            cardShowDateFooter = obj.optBoolean("cardShowDateFooter", true),
+            useDynamicColor = obj.optBoolean("useDynamicColor", false),
+            customAccentArgb = obj.optLong("customAccentArgb", 0L),
+            reduceMotionEnabled = obj.optBoolean("reduceMotionEnabled", false)
         )
     }
 

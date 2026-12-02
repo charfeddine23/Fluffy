@@ -57,6 +57,7 @@ import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.theme.LocalAppearanceConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -200,7 +201,7 @@ fun VaultNoteStyleCard(
     LiquidGlassCard(
         isDark = surfaceColors.effectiveDark,
         tint = visuals.glassTint,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(LocalAppearanceConfig.current.cardCornerStyle.cardRadius),
         borderWidth = when {
             isDragging -> 2.8.dp
             isSelected -> 2.6.dp
@@ -549,7 +550,7 @@ fun VaultGalleryCard(
     LiquidGlassCard(
         isDark = surfaceColors.effectiveDark,
         tint = visuals.glassTint,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape((LocalAppearanceConfig.current.cardCornerStyle.cardRadiusDp + 2f).dp),
         borderWidth = when {
             isDragging -> 2.8.dp
             isSelected -> 2.6.dp
@@ -775,7 +776,7 @@ fun VaultMagazineCard(
     LiquidGlassCard(
         isDark = surfaceColors.effectiveDark,
         tint = visuals.glassTint,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape((LocalAppearanceConfig.current.cardCornerStyle.cardRadiusDp + 2f).dp),
         borderWidth = when {
             isDragging -> 2.8.dp
             isSelected -> 2.6.dp

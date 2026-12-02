@@ -41,6 +41,7 @@ import com.example.data.model.NoteBackgroundCatalog
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.theme.LocalAppearanceConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -98,10 +99,15 @@ fun CompactNoteCard(
         NotePagesCodec.pageCount(note)
     }
 
+    val appearance = LocalAppearanceConfig.current
+    val compactShape = remember(appearance.cardCornerStyle) {
+        RoundedCornerShape(appearance.cardCornerStyle.compactRadius)
+    }
+
     LiquidGlassCard(
         isDark = surfaceColors.effectiveDark,
         tint = glassTint,
-        shape = RoundedCornerShape(16.dp),
+        shape = compactShape,
         borderWidth = when {
             isDragging -> 2.6.dp
             isSelected -> 2.4.dp
