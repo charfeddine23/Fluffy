@@ -57,7 +57,7 @@ float2 clampUv(float2 uv, float2 sz) {
 half4 main(float2 fragCoord) {
     float2 safeSize = max(uSize, float2(2.0));
     float2 center = safeSize * 0.5;
-    float maxRadius = min(center.x, center.y);
+    float maxRadius = max(min(center.x, center.y), 1.0);
     float r = clamp(uCornerRadius, 1.0, maxRadius);
     float2 p = fragCoord - center;
 
@@ -77,7 +77,7 @@ half4 main(float2 fragCoord) {
     // Curved refraction zone near rounded perimeter (uEdgeFalloff: 10%..60%)
     float bandPx = max(maxRadius * clamp(uEdgeFalloff, 0.10, 0.60), 2.0);
     float edgeProximity = clamp(1.0 - (-d / bandPx), 0.0, 1.0);
-    float edgeFactor = pow(edgeProximity, max(uRefractionCurve, 1.0));
+    float edgeFactor = edgeProximity > 0.0001 ? pow(edgeProximity, max(uRefractionCurve, 1.0)) : 0.0;
 
     // Lens magnification from center + curved edge refraction displacement
     float safeZoom = max(uLensZoom, 0.50);
@@ -87,23 +87,23 @@ half4 main(float2 fragCoord) {
 
     // Chromatic dispersion: separate RGB channels along refracted perimeter normal
     float2 dispShift = normal * (uDispersion * 38.0 * edgeFactor);
-    half rChan = uContent.eval(clampUv(baseCoord + dispShift, safeSize)).r;
-    half4 gSample = uContent.eval(clampUv(baseCoord, safeSize));
-    half bChan = uContent.eval(clampUv(baseCoord - dispShift, safeSize)).b;
-    half3 refractedRgb = half3(rChan, gSample.g, bChan);
+    float rChan = float(uContent.eval(clampUv(baseCoord + dispShift, safeSize)).r);
+    float4 gSample = float4(uContent.eval(clampUv(baseCoord, safeSize)));
+    float bChan = float(uContent.eval(clampUv(baseCoord - dispShift, safeSize)).b);
+    float3 refractedRgb = float3(rChan, gSample.g, bChan);
 
     // Subtle glass tint scrim & directional accent glow
-    half3 tinted = mix(refractedRgb, half3(uTintColor.rgb), clamp(uTintScrim, 0.0, 0.85));
+    float3 tinted = mix(refractedRgb, uTintColor.rgb, clamp(uTintScrim, 0.0, 0.85));
     float glowMask = clamp((fragCoord.y / safeSize.y) * 0.55 + edgeProximity * 0.55, 0.0, 1.0);
-    tinted += half3(uAccentColor.rgb) * half(uAccentGlow * 0.45 * glowMask);
+    tinted += uAccentColor.rgb * (uAccentGlow * 0.45 * glowMask);
 
     // Crisp Fresnel specular rim along curved edges
     float rimMask = smoothstep(bandPx * 0.22, 0.0, -d);
-    float topLeftLight = clamp(dot(normal, normalize(float2(-0.65, -0.76))) * 0.5 + 0.5, 0.0, 1.0);
+    float topLeftLight = clamp(dot(normal, float2(-0.64998, -0.75995)) * 0.5 + 0.5, 0.0, 1.0);
     float fresnel = (0.28 + 0.72 * topLeftLight) * rimMask * uSpecularRim;
-    half3 finalRgb = clamp(tinted + half3(fresnel), half3(0.0), half3(1.0));
+    float3 finalRgb = clamp(tinted + float3(fresnel), float3(0.0), float3(1.0));
 
-    return half4(finalRgb, 1.0h);
+    return half4(half3(finalRgb), 1.0);
 }
 """
 
@@ -115,7 +115,7 @@ private fun buildOpticalAgslRenderEffect(
     config: LiquidGlassLabConfig,
     tintColor: Color,
     accentColor: Color
-): AndroidRenderEffect {
+): AndroidRenderEffect? = runCatching {
     val w = size.width.toFloat().coerceAtLeast(2f)
     val h = size.height.toFloat().coerceAtLeast(2f)
     shader.setFloatUniform("uSize", w, h)
@@ -148,11 +148,22 @@ private fun buildOpticalAgslRenderEffect(
 
     val shaderEffect = AndroidRenderEffect.createRuntimeShaderEffect(shader, "uContent")
     val blurPx = config.blurIntensity.coerceIn(0f, 36f)
-    return if (blurPx > 0.5f) {
-        val blurEffect = AndroidRenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+    if (blurPx > 0.5f) {
+        val safeBlur = blurPx.coerceAtLeast(1f)
+        val blurEffect = AndroidRenderEffect.createBlurEffect(safeBlur, safeBlur, Shader.TileMode.CLAMP)
         AndroidRenderEffect.createChainEffect(shaderEffect, blurEffect)
     } else {
         shaderEffect
+    }
+}.getOrElse {
+    val fallbackBlur = config.blurIntensity.coerceIn(0f, 36f)
+    if (fallbackBlur > 0.5f) {
+        runCatching {
+            val safeBlur = fallbackBlur.coerceAtLeast(1f)
+            AndroidRenderEffect.createBlurEffect(safeBlur, safeBlur, Shader.TileMode.CLAMP)
+        }.getOrNull()
+    } else {
+        null
     }
 }
 
@@ -172,7 +183,7 @@ fun Modifier.liquidGlassOpticalShader(
 
     val shader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            RuntimeShader(LIQUID_GLASS_LAB_AGSL_SRC)
+            runCatching { RuntimeShader(LIQUID_GLASS_LAB_AGSL_SRC) }.getOrNull()
         } else {
             null
         }
@@ -183,7 +194,8 @@ fun Modifier.liquidGlassOpticalShader(
         cornerPx,
         config,
         tintColor,
-        accentColor
+        accentColor,
+        shader
     ) {
         if (measuredSize.width <= 1 || measuredSize.height <= 1) {
             null
@@ -195,11 +207,13 @@ fun Modifier.liquidGlassOpticalShader(
                 config = config,
                 tintColor = tintColor,
                 accentColor = accentColor
-            ).asComposeRenderEffect()
+            )?.asComposeRenderEffect()
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.blurIntensity > 0.5f) {
             val blurPx = config.blurIntensity.coerceIn(1f, 36f)
-            AndroidRenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
-                .asComposeRenderEffect()
+            runCatching {
+                AndroidRenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+                    .asComposeRenderEffect()
+            }.getOrNull()
         } else {
             null
         }
@@ -208,8 +222,6 @@ fun Modifier.liquidGlassOpticalShader(
     this
         .onSizeChanged { measuredSize = it }
         .graphicsLayer {
-            if (composeEffect != null) {
-                renderEffect = composeEffect
-            }
+            renderEffect = composeEffect
         }
 }

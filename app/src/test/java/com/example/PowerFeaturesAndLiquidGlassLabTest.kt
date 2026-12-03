@@ -191,7 +191,9 @@ class PowerFeaturesAndLiquidGlassLabTest {
 
     @Test
     fun liquidGlassLab_agslShaderUniformsPersistAndResetCleanly() {
-        // Verify all 4 new AGSL uniforms and shader math exist in shader source
+        // Verify all 4 new AGSL uniforms, safe SkSL literals, and shader math exist in shader source
+        assertFalse(LIQUID_GLASS_LAB_AGSL_SRC.contains("1.0h"))
+        assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("edgeProximity > 0.0001"))
         assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("uniform float uEdgeFalloff;"))
         assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("uniform float uLensZoom;"))
         assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("uniform float uRefractionCurve;"))

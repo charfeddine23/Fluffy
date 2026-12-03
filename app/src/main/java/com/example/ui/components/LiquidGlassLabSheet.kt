@@ -54,11 +54,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
@@ -96,20 +96,7 @@ fun LiquidGlassLabContent(
     subTextColor: Color
 ) {
     val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
-    var dragShiftPx by remember { mutableFloatStateOf(0f) }
     var sampleTapCount by remember { mutableIntStateOf(0) }
-
-    val transition = rememberInfiniteTransition(label = "agsl_preview_cards")
-    val autoPhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI * 2.0).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "agsl_auto_phase"
-    )
-    val driftX = if (reduceMotion) dragShiftPx else (sin(autoPhase.toDouble()).toFloat() * 44f + dragShiftPx)
 
     val switchColors = SwitchDefaults.colors(
         checkedThumbColor = if (effectiveDark) activePreset.background else Color.White,
@@ -213,173 +200,19 @@ fun LiquidGlassLabContent(
         }
 
         // 2. Live Interactive AGSL Optical Refraction Preview Stage
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(216.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(if (effectiveDark) Color(0xFF060914) else Color(0xFFE8F0FE))
-                .border(1.dp, primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures { _, dragAmount ->
-                        dragShiftPx = (dragShiftPx + dragAmount).coerceIn(-90f, 90f)
-                    }
-                }
-                .testTag("liquid_glass_lab_preview_stage")
-        ) {
-            // Colorful scrolling/drifting under-glass cards so Refraction, Zoom, Falloff & Dispersion pop immediately
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .offset { IntOffset(driftX.roundToInt(), 0) }
-                    .padding(horizontal = 12.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val stripCards = listOf(
-                    Triple(Color(0xFFEC4899), Color(0xFF8B5CF6), "Design"),
-                    Triple(Color(0xFF06B6D4), Color(0xFF3B82F6), "Optics"),
-                    Triple(Color(0xFFF59E0B), Color(0xFFEF4444), "Prism"),
-                    Triple(Color(0xFF10B981), Color(0xFF14B8A6), "Notes")
-                )
-                stripCards.forEach { (c1, c2, label) ->
-                    Box(
-                        modifier = Modifier
-                            .width(86.dp)
-                            .height(172.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Brush.linearGradient(listOf(c1, c2)))
-                            .padding(10.dp),
-                        contentAlignment = Alignment.BottomStart
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.34f))
-                            )
-                            Text(
-                                text = label,
-                                color = Color.White,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Central Glass Specimen Card driven directly by AGSL RuntimeShader uniforms
-            val previewCorner = RoundedCornerShape(labConfig.cornerRadiusDp.dp)
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth(0.88f)
-                    .height(148.dp)
-                    .clip(previewCorner)
-            ) {
-                // Optical refraction / blur shader backdrop layer (renders colorful refraction under sharp text)
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFFEC4899).copy(alpha = 0.24f),
-                                    Color(0xFF38BDF8).copy(alpha = 0.26f),
-                                    Color(0xFFA855F7).copy(alpha = 0.24f)
-                                )
-                            )
-                        )
-                        .liquidGlassOpticalShader(
-                            config = labConfig,
-                            tintColor = activePreset.surface,
-                            accentColor = primaryAccent
-                        )
-                )
-
-                // Crisp chromatic perimeter & glass overlay
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .border(
-                            width = (1.1f + labConfig.specularRim * 1.1f).dp,
-                            brush = Brush.linearGradient(
-                                listOf(
-                                    Color.White.copy(alpha = (0.30f + labConfig.specularRim * 0.65f).coerceIn(0.18f, 0.98f)),
-                                    Color(0xFF38BDF8).copy(alpha = (0.28f + labConfig.chromaticDispersion * 2.2f).coerceIn(0.20f, 0.95f)),
-                                    Color(0xFFF472B6).copy(alpha = (0.28f + labConfig.chromaticDispersion * 2.2f).coerceIn(0.20f, 0.95f)),
-                                    Color.White.copy(alpha = (0.20f + labConfig.specularRim * 0.45f).coerceIn(0.12f, 0.80f))
-                                )
-                            ),
-                            shape = previewCorner
-                        )
-                        .padding(14.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = primaryAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        "AGSL Shader Live"
-                                    } else {
-                                        "Optical Glass Live"
-                                    },
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = textColor
-                                )
-                            }
-                            Text(
-                                text = tr("اسحب للمعاينة", "Glisser", "Drag cards", "Zuɣer"),
-                                fontSize = 10.sp,
-                                color = subTextColor
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            LiquidGlassButton(
-                                text = if (isArabic) "زر زجاجي ($sampleTapCount)" else "Glass Button ($sampleTapCount)",
-                                onClick = { sampleTapCount++ },
-                                modifier = Modifier.weight(1f),
-                                accentTint = primaryAccent,
-                                isDarkOverride = effectiveDark,
-                                testTag = "liquid_glass_lab_preview_button"
-                            )
-                            LiquidGlassPillButton(
-                                icon = Icons.Rounded.TouchApp,
-                                contentDescription = "Test pill",
-                                onClick = { sampleTapCount++ },
-                                accentTint = secondaryAccent,
-                                isDarkOverride = effectiveDark,
-                                testTag = "liquid_glass_lab_preview_pill"
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        LiquidGlassPreviewStage(
+            labConfig = labConfig,
+            activePreset = activePreset,
+            effectiveDark = effectiveDark,
+            isArabic = isArabic,
+            reduceMotion = reduceMotion,
+            primaryAccent = primaryAccent,
+            secondaryAccent = secondaryAccent,
+            textColor = textColor,
+            subTextColor = subTextColor,
+            sampleTapCount = sampleTapCount,
+            onSampleTap = { sampleTapCount++ }
+        )
 
         // Quick 1-Tap Optical Presets for Practical Editing
         FlowRow(
@@ -732,5 +565,222 @@ private fun LabPresetChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun LiquidGlassPreviewStage(
+    labConfig: LiquidGlassLabConfig,
+    activePreset: AppThemePreset,
+    effectiveDark: Boolean,
+    isArabic: Boolean,
+    reduceMotion: Boolean,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color,
+    sampleTapCount: Int,
+    onSampleTap: () -> Unit
+) {
+    val dragShiftState = remember { mutableFloatStateOf(0f) }
+    val autoPhaseState = if (reduceMotion) {
+        null
+    } else {
+        rememberInfiniteTransition(label = "agsl_preview_cards").animateFloat(
+            initialValue = 0f,
+            targetValue = (Math.PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 8000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "agsl_auto_phase"
+        )
+    }
+
+    val stageBg = if (effectiveDark) Color(0xFF060914) else Color(0xFFE8F0FE)
+    val previewCorner = RoundedCornerShape(labConfig.cornerRadiusDp.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(216.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(stageBg)
+            .border(1.dp, primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { _, dragAmount ->
+                    dragShiftState.floatValue = (dragShiftState.floatValue + dragAmount).coerceIn(-90f, 90f)
+                }
+            }
+            .testTag("liquid_glass_lab_preview_stage")
+    ) {
+        // Under-glass colorful cards translated purely in RenderNode graphicsLayer (0 recompositions)
+        PreviewColorStrip(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val phase = autoPhaseState?.value ?: 0f
+                    translationX = (if (reduceMotion) 0f else sin(phase.toDouble()).toFloat() * 44f) +
+                        dragShiftState.floatValue
+                }
+                .padding(horizontal = 12.dp, vertical = 18.dp)
+        )
+
+        // Central Glass Specimen Card driven directly by AGSL RuntimeShader uniforms
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth(0.88f)
+                .height(148.dp)
+                .clip(previewCorner)
+        ) {
+            // Optical refraction / blur shader backdrop layer (renders colorful cards directly through uContent)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(stageBg)
+                    .liquidGlassOpticalShader(
+                        config = labConfig,
+                        tintColor = activePreset.surface,
+                        accentColor = primaryAccent
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                PreviewColorStrip(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val phase = autoPhaseState?.value ?: 0f
+                            translationX = (if (reduceMotion) 0f else sin(phase.toDouble()).toFloat() * 44f) +
+                                dragShiftState.floatValue
+                        }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                )
+            }
+
+            // Crisp chromatic perimeter & glass overlay
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(
+                        width = (1.1f + labConfig.specularRim * 1.1f).dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = (0.30f + labConfig.specularRim * 0.65f).coerceIn(0.18f, 0.98f)),
+                                Color(0xFF38BDF8).copy(alpha = (0.28f + labConfig.chromaticDispersion * 2.2f).coerceIn(0.20f, 0.95f)),
+                                Color(0xFFF472B6).copy(alpha = (0.28f + labConfig.chromaticDispersion * 2.2f).coerceIn(0.20f, 0.95f)),
+                                Color.White.copy(alpha = (0.20f + labConfig.specularRim * 0.45f).coerceIn(0.12f, 0.80f))
+                            )
+                        ),
+                        shape = previewCorner
+                    )
+                    .padding(14.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    "AGSL Shader Live"
+                                } else {
+                                    "Optical Glass Live"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textColor
+                            )
+                        }
+                        Text(
+                            text = tr("اسحب للمعاينة", "Glisser", "Drag cards", "Zuɣer"),
+                            fontSize = 10.sp,
+                            color = subTextColor
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LiquidGlassButton(
+                            text = if (isArabic) "زر زجاجي ($sampleTapCount)" else "Glass Button ($sampleTapCount)",
+                            onClick = onSampleTap,
+                            modifier = Modifier.weight(1f),
+                            accentTint = primaryAccent,
+                            isDarkOverride = effectiveDark,
+                            testTag = "liquid_glass_lab_preview_button"
+                        )
+                        LiquidGlassPillButton(
+                            icon = Icons.Rounded.TouchApp,
+                            contentDescription = "Test pill",
+                            onClick = onSampleTap,
+                            accentTint = secondaryAccent,
+                            isDarkOverride = effectiveDark,
+                            testTag = "liquid_glass_lab_preview_pill"
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewColorStrip(modifier: Modifier = Modifier) {
+    val stripCards = remember {
+        listOf(
+            Triple(Color(0xFFEC4899), Color(0xFF8B5CF6), "Design"),
+            Triple(Color(0xFF06B6D4), Color(0xFF3B82F6), "Optics"),
+            Triple(Color(0xFFF59E0B), Color(0xFFEF4444), "Prism"),
+            Triple(Color(0xFF10B981), Color(0xFF14B8A6), "Notes")
+        )
+    }
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        stripCards.forEach { (c1, c2, label) ->
+            Box(
+                modifier = Modifier
+                    .width(86.dp)
+                    .height(172.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.linearGradient(listOf(c1, c2)))
+                    .padding(10.dp),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.34f))
+                    )
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
     }
 }

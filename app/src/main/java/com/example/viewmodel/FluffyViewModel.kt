@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -74,6 +75,10 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     private inline fun commitPrefs(block: android.content.SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(block).commit()
+    }
+
+    private inline fun applyPrefs(block: android.content.SharedPreferences.Editor.() -> Unit) {
+        prefs.edit().apply(block).apply()
     }
 
     // App Preferences (Persisted across restarts, literal phone storage & Cloud Firestore)
@@ -752,11 +757,14 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun updateAppearanceConfig(
         syncToCloud: Boolean = true,
+        debounceSnapshot: Boolean = false,
         transform: (AppearanceConfig) -> AppearanceConfig
     ) {
         val updated = transform(appearanceConfig.value)
         appearanceConfig.value = updated
-        commitPrefs {
+        val writer: (android.content.SharedPreferences.Editor.() -> Unit) -> Unit =
+            if (debounceSnapshot) ::applyPrefs else ::commitPrefs
+        writer {
             putString("appearance_theme_mode", updated.themeMode.id)
             putFloat("appearance_font_scale", updated.appFontScale)
             putFloat("appearance_line_height", updated.lineHeightMultiplier)
@@ -785,7 +793,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putFloat("liquid_glass_lab_refraction_curve", updated.liquidGlassLab.refractionCurve)
             putFloat("liquid_glass_lab_dispersion", updated.liquidGlassLab.chromaticDispersion)
         }
-        persistSettingsSnapshot(syncToCloud = syncToCloud)
+        if (debounceSnapshot) {
+            persistSettingsSnapshotDebounced(syncToCloud = syncToCloud)
+        } else {
+            persistSettingsSnapshot(syncToCloud = syncToCloud)
+        }
     }
 
     fun setThemeMode(mode: ThemeModeOption, systemIsDark: Boolean) {
@@ -901,7 +913,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun updateLiquidGlassLab(transform: (LiquidGlassLabConfig) -> LiquidGlassLabConfig) {
-        updateAppearanceConfig { current ->
+        updateAppearanceConfig(debounceSnapshot = true) { current ->
             val nextLab = transform(current.liquidGlassLab)
             current.copy(
                 liquidGlassLab = nextLab.copy(
@@ -1387,7 +1399,31 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         liquidGlassLabChromaticDispersion = appearanceConfig.value.liquidGlassLab.chromaticDispersion
     )
 
+    private var settingsPersistDebounceJob: Job? = null
+
+    private fun persistSettingsSnapshotDebounced(syncToCloud: Boolean = true) {
+        settingsPersistDebounceJob?.cancel()
+        settingsPersistDebounceJob = viewModelScope.launch {
+            delay(120L)
+            val now = System.currentTimeMillis()
+            if (syncToCloud) {
+                applyPrefs { putLong("local_settings_updated_at", now) }
+            }
+            val snapshot = currentSettingsSnapshot()
+            val uid = currentUser.value?.uid
+            withContext(Dispatchers.IO + NonCancellable) {
+                LocalDeviceStorageManager.saveSettingsSnapshot(getApplication(), snapshot)
+                if (syncToCloud && uid != null) {
+                    runCatching {
+                        FirebaseSyncRepository.upsertSettings(getApplication(), uid, snapshot, now)
+                    }
+                }
+            }
+        }
+    }
+
     private fun persistSettingsSnapshot(syncToCloud: Boolean = true) {
+        settingsPersistDebounceJob?.cancel()
         val now = System.currentTimeMillis()
         if (syncToCloud) {
             commitPrefs { putLong("local_settings_updated_at", now) }
