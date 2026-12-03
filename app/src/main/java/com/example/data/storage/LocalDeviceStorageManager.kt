@@ -64,7 +64,18 @@ data class FluffySettingsSnapshot(
     val cardShowDateFooter: Boolean = true,
     val useDynamicColor: Boolean = false,
     val customAccentArgb: Long = 0L,
-    val reduceMotionEnabled: Boolean = false
+    val reduceMotionEnabled: Boolean = false,
+    val liquidGlassLabEnabled: Boolean = false,
+    val liquidGlassLabCornerRadiusDp: Float = 24f,
+    val liquidGlassLabBlurIntensity: Float = 20f,
+    val liquidGlassLabRefractionStrength: Float = 0.24f,
+    val liquidGlassLabSpecularRim: Float = 0.45f,
+    val liquidGlassLabTintScrim: Float = 0.16f,
+    val liquidGlassLabAccentGlow: Float = 0.22f,
+    val liquidGlassLabEdgeFalloff: Float = 0.28f,
+    val liquidGlassLabLensZoom: Float = 1.04f,
+    val liquidGlassLabRefractionCurve: Float = 2.2f,
+    val liquidGlassLabChromaticDispersion: Float = 0.08f
 )
 
 data class AudioBookmark(
@@ -1202,6 +1213,17 @@ object LocalDeviceStorageManager {
         put("useDynamicColor", s.useDynamicColor)
         put("customAccentArgb", s.customAccentArgb)
         put("reduceMotionEnabled", s.reduceMotionEnabled)
+        put("liquidGlassLabEnabled", s.liquidGlassLabEnabled)
+        put("liquidGlassLabCornerRadiusDp", s.liquidGlassLabCornerRadiusDp.toDouble())
+        put("liquidGlassLabBlurIntensity", s.liquidGlassLabBlurIntensity.toDouble())
+        put("liquidGlassLabRefractionStrength", s.liquidGlassLabRefractionStrength.toDouble())
+        put("liquidGlassLabSpecularRim", s.liquidGlassLabSpecularRim.toDouble())
+        put("liquidGlassLabTintScrim", s.liquidGlassLabTintScrim.toDouble())
+        put("liquidGlassLabAccentGlow", s.liquidGlassLabAccentGlow.toDouble())
+        put("liquidGlassLabEdgeFalloff", s.liquidGlassLabEdgeFalloff.toDouble())
+        put("liquidGlassLabLensZoom", s.liquidGlassLabLensZoom.toDouble())
+        put("liquidGlassLabRefractionCurve", s.liquidGlassLabRefractionCurve.toDouble())
+        put("liquidGlassLabChromaticDispersion", s.liquidGlassLabChromaticDispersion.toDouble())
     }
 
     private fun jsonToSettings(obj: JSONObject): FluffySettingsSnapshot {
@@ -1265,7 +1287,18 @@ object LocalDeviceStorageManager {
             cardShowDateFooter = obj.optBoolean("cardShowDateFooter", true),
             useDynamicColor = obj.optBoolean("useDynamicColor", false),
             customAccentArgb = obj.optLong("customAccentArgb", 0L),
-            reduceMotionEnabled = obj.optBoolean("reduceMotionEnabled", false)
+            reduceMotionEnabled = obj.optBoolean("reduceMotionEnabled", false),
+            liquidGlassLabEnabled = obj.optBoolean("liquidGlassLabEnabled", false),
+            liquidGlassLabCornerRadiusDp = obj.optDouble("liquidGlassLabCornerRadiusDp", 24.0).toFloat().coerceIn(8f, 42f),
+            liquidGlassLabBlurIntensity = obj.optDouble("liquidGlassLabBlurIntensity", 20.0).toFloat().coerceIn(0f, 36f),
+            liquidGlassLabRefractionStrength = obj.optDouble("liquidGlassLabRefractionStrength", 0.24).toFloat().coerceIn(0f, 0.60f),
+            liquidGlassLabSpecularRim = obj.optDouble("liquidGlassLabSpecularRim", 0.45).toFloat().coerceIn(0f, 1.0f),
+            liquidGlassLabTintScrim = obj.optDouble("liquidGlassLabTintScrim", 0.16).toFloat().coerceIn(0.02f, 0.55f),
+            liquidGlassLabAccentGlow = obj.optDouble("liquidGlassLabAccentGlow", 0.22).toFloat().coerceIn(0f, 0.75f),
+            liquidGlassLabEdgeFalloff = obj.optDouble("liquidGlassLabEdgeFalloff", 0.28).toFloat().coerceIn(0.10f, 0.60f),
+            liquidGlassLabLensZoom = obj.optDouble("liquidGlassLabLensZoom", 1.04).toFloat().coerceIn(0.90f, 1.15f),
+            liquidGlassLabRefractionCurve = obj.optDouble("liquidGlassLabRefractionCurve", 2.2).toFloat().coerceIn(1.0f, 4.0f),
+            liquidGlassLabChromaticDispersion = obj.optDouble("liquidGlassLabChromaticDispersion", 0.08).toFloat().coerceIn(0f, 0.30f)
         )
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Insights
@@ -65,6 +66,7 @@ import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.NoteTagExtractor
 import com.example.data.model.VaultItemEntity
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
@@ -98,7 +100,8 @@ fun SpotlightCommandSheet(
     onOpenPdfStudio: () -> Unit,
     onOpenVault: () -> Unit,
     onOpenStats: () -> Unit,
-    onOpenThemes: () -> Unit
+    onOpenThemes: () -> Unit,
+    onOpenTemplates: (() -> Unit)? = null
 ) {
     val preset = LocalAppThemePreset.current
     var query by remember { mutableStateOf("") }
@@ -110,6 +113,7 @@ fun SpotlightCommandSheet(
             note.title.lowercase().contains(q) ||
                 NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
                 note.category.lowercase().contains(q) ||
+                NoteTagExtractor.extractTags(note).any { "#${it.lowercase()}".contains(q) } ||
                 ChecklistItem.jsonToList(note.checklistJson).any { it.text.lowercase().contains(q) }
         }.take(12)
     }
@@ -142,32 +146,55 @@ fun SpotlightCommandSheet(
         }.take(8)
     }
 
-    val quickActions = listOf(
-        SpotlightActionItem("new_note", tr("ملاحظة", "Note", "New Note", "Tira"), Icons.Default.EditNote, preset.primary) {
-            onDismiss(); onNewNote()
-        },
-        SpotlightActionItem("checklist", tr("مهام", "Tâches", "Checklist", "Tabdart"), Icons.Default.CheckBox, Color(0xFF10B981)) {
-            onDismiss(); onNewChecklist()
-        },
-        SpotlightActionItem("voice", tr("صوت", "Vocal", "Voice", "Imesli"), Icons.Default.Mic, Color(0xFFEC4899)) {
-            onDismiss(); onNewVoiceMemo()
-        },
-        SpotlightActionItem("scanner", tr("الماسح", "Scanner", "Scanner", "Scanner"), Icons.Default.DocumentScanner, Color(0xFF38BDF8)) {
-            onDismiss(); onOpenScanner()
-        },
-        SpotlightActionItem("pdf_studio", tr("PDF", "PDF Studio", "PDF Studio", "PDF Studio"), Icons.Default.PictureAsPdf, Color(0xFFF59E0B)) {
-            onDismiss(); onOpenPdfStudio()
-        },
-        SpotlightActionItem("vault", tr("الخزنة", "Coffre", "Vault", "Vault"), Icons.Default.Shield, Color(0xFFC084FC)) {
-            onDismiss(); onOpenVault()
-        },
-        SpotlightActionItem("stats", tr("الإحصائيات", "Stats", "Stats", "Tidaddanin"), Icons.Default.Insights, Color(0xFF6366F1)) {
-            onDismiss(); onOpenStats()
-        },
-        SpotlightActionItem("themes", tr("السمات", "Thèmes", "Themes", "Isental"), Icons.Default.Palette, Color(0xFFFB7185)) {
-            onDismiss(); onOpenThemes()
+    val quickActions = buildList {
+        add(
+            SpotlightActionItem("new_note", tr("ملاحظة", "Note", "New Note", "Tira"), Icons.Default.EditNote, preset.primary) {
+                onDismiss(); onNewNote()
+            }
+        )
+        if (onOpenTemplates != null) {
+            add(
+                SpotlightActionItem("templates", tr("قوالب", "Modèles", "Templates", "Imedyaten"), Icons.Default.DashboardCustomize, Color(0xFF0EA5E9)) {
+                    onDismiss(); onOpenTemplates()
+                }
+            )
         }
-    )
+        add(
+            SpotlightActionItem("checklist", tr("مهام", "Tâches", "Checklist", "Tabdart"), Icons.Default.CheckBox, Color(0xFF10B981)) {
+                onDismiss(); onNewChecklist()
+            }
+        )
+        add(
+            SpotlightActionItem("voice", tr("صوت", "Vocal", "Voice", "Imesli"), Icons.Default.Mic, Color(0xFFEC4899)) {
+                onDismiss(); onNewVoiceMemo()
+            }
+        )
+        add(
+            SpotlightActionItem("scanner", tr("الماسح", "Scanner", "Scanner", "Scanner"), Icons.Default.DocumentScanner, Color(0xFF38BDF8)) {
+                onDismiss(); onOpenScanner()
+            }
+        )
+        add(
+            SpotlightActionItem("pdf_studio", tr("PDF", "PDF Studio", "PDF Studio", "PDF Studio"), Icons.Default.PictureAsPdf, Color(0xFFF59E0B)) {
+                onDismiss(); onOpenPdfStudio()
+            }
+        )
+        add(
+            SpotlightActionItem("vault", tr("الخزنة", "Coffre", "Vault", "Vault"), Icons.Default.Shield, Color(0xFFC084FC)) {
+                onDismiss(); onOpenVault()
+            }
+        )
+        add(
+            SpotlightActionItem("stats", tr("الإحصائيات", "Stats", "Stats", "Tidaddanin"), Icons.Default.Insights, Color(0xFF6366F1)) {
+                onDismiss(); onOpenStats()
+            }
+        )
+        add(
+            SpotlightActionItem("themes", tr("السمات", "Thèmes", "Themes", "Isental"), Icons.Default.Palette, Color(0xFFFB7185)) {
+                onDismiss(); onOpenThemes()
+            }
+        )
+    }
 
     Dialog(
         onDismissRequest = onDismiss,

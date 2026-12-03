@@ -174,6 +174,7 @@ private enum class SettingsPage {
     ROOT,
     ACCOUNT_CLOUD,
     APPEARANCE,
+    LIQUID_GLASS_LAB,
     FAB_MENU_DESIGN,
     FONT_SELECTION,
     SECURITY
@@ -254,6 +255,7 @@ fun SettingsDrawer(
         mutableStateOf(
             when (initialSubPage) {
                 "APPEARANCE" -> SettingsPage.APPEARANCE
+                "LIQUID_GLASS_LAB" -> SettingsPage.LIQUID_GLASS_LAB
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
@@ -271,6 +273,7 @@ fun SettingsDrawer(
         if (isOpen && initialSubPage != null) {
             currentPage = when (initialSubPage) {
                 "APPEARANCE" -> SettingsPage.APPEARANCE
+                "LIQUID_GLASS_LAB" -> SettingsPage.LIQUID_GLASS_LAB
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
@@ -289,7 +292,9 @@ fun SettingsDrawer(
     if (isOpen) {
         BackHandler {
             when (currentPage) {
-                SettingsPage.FAB_MENU_DESIGN, SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
+                SettingsPage.LIQUID_GLASS_LAB,
+                SettingsPage.FAB_MENU_DESIGN,
+                SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
                 SettingsPage.ROOT -> onClose()
                 else -> currentPage = SettingsPage.ROOT
             }
@@ -546,7 +551,10 @@ fun SettingsDrawer(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = ripple(bounded = true)
                                         ) {
-                                            currentPage = if (currentPage == SettingsPage.FAB_MENU_DESIGN || currentPage == SettingsPage.FONT_SELECTION) {
+                                            currentPage = if (currentPage == SettingsPage.LIQUID_GLASS_LAB ||
+                                                currentPage == SettingsPage.FAB_MENU_DESIGN ||
+                                                currentPage == SettingsPage.FONT_SELECTION
+                                            ) {
                                                 SettingsPage.APPEARANCE
                                             } else {
                                                 SettingsPage.ROOT
@@ -570,6 +578,7 @@ fun SettingsDrawer(
                                         SettingsPage.ROOT -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
                                         SettingsPage.ACCOUNT_CLOUD -> "Account & Cloud"
                                         SettingsPage.APPEARANCE -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
+                                        SettingsPage.LIQUID_GLASS_LAB -> "Liquid Glass Lab"
                                         SettingsPage.FAB_MENU_DESIGN -> tr(
                                             "تصميم قائمة زر (+)",
                                             "Menu du bouton (+)",
@@ -594,7 +603,8 @@ fun SettingsDrawer(
                                 )
                                 if (currentPage != SettingsPage.ROOT) {
                                     Text(
-                                        text = if (currentPage == SettingsPage.FAB_MENU_DESIGN ||
+                                        text = if (currentPage == SettingsPage.LIQUID_GLASS_LAB ||
+                                            currentPage == SettingsPage.FAB_MENU_DESIGN ||
                                             currentPage == SettingsPage.FONT_SELECTION
                                         ) {
                                             tr("المظهر", "Apparence", "Appearance", "Timeẓri")
@@ -638,7 +648,8 @@ fun SettingsDrawer(
                     AnimatedContent(
                         targetState = currentPage,
                         transitionSpec = {
-                            val forward = targetState == SettingsPage.FAB_MENU_DESIGN ||
+                            val forward = targetState == SettingsPage.LIQUID_GLASS_LAB ||
+                                targetState == SettingsPage.FAB_MENU_DESIGN ||
                                 targetState == SettingsPage.FONT_SELECTION ||
                                 (initialState == SettingsPage.ROOT && targetState != SettingsPage.ROOT)
                             val dir = if (forward) 1 else -1
@@ -1779,7 +1790,30 @@ fun SettingsDrawer(
                                         },
                                         onOpenFontSelection = {
                                             currentPage = SettingsPage.FONT_SELECTION
+                                        },
+                                        onOpenLiquidGlassLab = {
+                                            currentPage = SettingsPage.LIQUID_GLASS_LAB
                                         }
+                                    )
+                                }
+
+                                SettingsPage.LIQUID_GLASS_LAB -> {
+                                    LiquidGlassLabContent(
+                                        labConfig = appearanceConfig.liquidGlassLab,
+                                        callbacks = LiquidGlassLabCallbacks(
+                                            onUpdateLab = appearanceCallbacks.onUpdateLiquidGlassLab,
+                                            onResetDefaults = appearanceCallbacks.onResetLiquidGlassLab
+                                        ),
+                                        activePreset = activePreset,
+                                        effectiveDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        cardTileColor = cardTileColor,
+                                        dividerColor = dividerColor,
+                                        primaryAccent = primaryAccent,
+                                        secondaryAccent = secondaryAccent,
+                                        tertiaryAccent = tertiaryAccent,
+                                        textColor = textColor,
+                                        subTextColor = subTextColor
                                     )
                                 }
 

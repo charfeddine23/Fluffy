@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -96,6 +97,7 @@ import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.CardCornerStyle
 import com.example.ui.theme.CardPreviewDensity
 import com.example.ui.theme.GlassIntensity
+import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.ThemeModeOption
 import com.example.ui.theme.tr
 import java.io.File
@@ -119,7 +121,9 @@ data class AppearanceCallbacks(
     val onToggleDynamicColor: (Boolean) -> Unit = {},
     val onSelectCustomAccent: (Long) -> Unit = {},
     val onToggleReduceMotion: (Boolean) -> Unit = {},
-    val onResetAppearance: () -> Unit = {}
+    val onResetAppearance: () -> Unit = {},
+    val onUpdateLiquidGlassLab: ((LiquidGlassLabConfig) -> LiquidGlassLabConfig) -> Unit = {},
+    val onResetLiquidGlassLab: () -> Unit = {}
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -149,7 +153,8 @@ fun AppearanceSettingsSection(
     onToggleLiquidGlassButtons: (Boolean) -> Unit,
     onToggleFloatingGlassDock: (Boolean) -> Unit,
     onOpenFabMenuDesign: () -> Unit,
-    onOpenFontSelection: () -> Unit
+    onOpenFontSelection: () -> Unit,
+    onOpenLiquidGlassLab: () -> Unit = {}
 ) {
     val wallpaperPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -789,6 +794,36 @@ fun AppearanceSettingsSection(
                 subTextColor = subTextColor,
                 switchColors = switchColors,
                 testTag = "liquid_glass_buttons_switch"
+            )
+
+            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+
+            // Liquid Glass Lab (AGSL) Entry
+            val lab = appearanceConfig.liquidGlassLab
+            CalmNavigationRow(
+                icon = Icons.Rounded.Science,
+                iconTint = Color(0xFF38BDF8),
+                title = "Liquid Glass Lab",
+                subtitle = if (lab.enabled) {
+                    tr(
+                        "مفعّل • انكسار AGSL وتخصيص الأزرار",
+                        "Actif • Réfraction AGSL & optique",
+                        "Active • AGSL Optics & Dispersion",
+                        "Yermed • AGSL"
+                    )
+                } else {
+                    tr(
+                        "تعديل وتفعيل الزجاج السائل (AGSL)",
+                        "Configurer et activer Liquid Glass (AGSL)",
+                        "Tune optics & enable across buttons & panels",
+                        "Sefled AGSL"
+                    )
+                },
+                badgeCount = 0,
+                textColor = textColor,
+                subTextColor = subTextColor,
+                testTag = "settings_liquid_glass_lab_button",
+                onClick = onOpenLiquidGlassLab
             )
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))

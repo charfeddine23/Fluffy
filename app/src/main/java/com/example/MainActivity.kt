@@ -61,6 +61,7 @@ import com.example.ui.theme.translateText
 import com.example.reminders.NoteReminderScheduler
 import com.example.update.AppUpdateManager
 import com.example.viewmodel.FluffyViewModel
+import com.example.widget.FluffyWidgetIntentContract
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
 import com.charfeddine.fluffy.scanner.ui.components.ScannerRootHost
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,10 +83,17 @@ class MainActivity : FragmentActivity() {
     private lateinit var biometricAuthManager: BiometricAuthManager
     private val pendingNotificationNoteId = MutableStateFlow<Long?>(null)
     private val pendingExternalPdfUri = MutableStateFlow<Uri?>(null)
+    private val pendingWidgetAction = MutableStateFlow<Pair<String, Long>?>(null)
 
     private fun extractReminderNoteId(intent: Intent?): Long? {
         val raw = intent?.getLongExtra(NoteReminderScheduler.EXTRA_NOTE_ID, -1L) ?: -1L
         return raw.takeIf { it > 0L }
+    }
+
+    private fun extractWidgetAction(intent: Intent?): Pair<String, Long>? {
+        val action = intent?.getStringExtra(FluffyWidgetIntentContract.EXTRA_WIDGET_ACTION) ?: return null
+        val noteId = intent.getLongExtra(FluffyWidgetIntentContract.EXTRA_WIDGET_NOTE_ID, -1L)
+        return action to noteId
     }
 
     private fun extractIncomingPdfUri(intent: Intent?): Uri? {
@@ -113,6 +121,9 @@ class MainActivity : FragmentActivity() {
         extractIncomingPdfUri(intent)?.let { pdfUri ->
             pendingExternalPdfUri.value = pdfUri
         }
+        extractWidgetAction(intent)?.let { widgetReq ->
+            pendingWidgetAction.value = widgetReq
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,6 +132,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) {
             pendingNotificationNoteId.value = extractReminderNoteId(intent)
             pendingExternalPdfUri.value = extractIncomingPdfUri(intent)
+            pendingWidgetAction.value = extractWidgetAction(intent)
         }
         enableEdgeToEdge()
 
@@ -174,6 +186,7 @@ class MainActivity : FragmentActivity() {
             val scannedDocs by scannerViewModel.allActiveDocs.collectAsState()
             val snackbarMessage by viewModel.snackbarMessage.collectAsState()
             val appearanceConfig by viewModel.appearanceConfig.collectAsState()
+            val allActiveNotes by viewModel.allActiveNotes.collectAsState()
             val systemIsDark = isSystemInDarkTheme()
             val context = LocalContext.current
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -213,6 +226,7 @@ class MainActivity : FragmentActivity() {
 
             val pendingNoteToOpen by pendingNotificationNoteId.collectAsState()
             val pendingExternalPdf by pendingExternalPdfUri.collectAsState()
+            val pendingWidget by pendingWidgetAction.collectAsState()
             var isExternalPdfSessionActive by rememberSaveable { mutableStateOf(false) }
 
             LaunchedEffect(pendingNoteToOpen, isAppLocked, currentUser, isGuestMode) {
@@ -220,6 +234,39 @@ class MainActivity : FragmentActivity() {
                 if (!isAppLocked && (currentUser != null || isGuestMode)) {
                     pendingNotificationNoteId.value = null
                     viewModel.openNoteById(targetId)
+                }
+            }
+
+            LaunchedEffect(pendingWidget, isAppLocked, currentUser, isGuestMode) {
+                val (action, noteId) = pendingWidget ?: return@LaunchedEffect
+                if (!isAppLocked && (currentUser != null || isGuestMode)) {
+                    pendingWidgetAction.value = null
+                    when (action) {
+                        FluffyWidgetIntentContract.ACTION_OPEN_NOTE -> {
+                            if (noteId > 0L) viewModel.openNoteById(noteId)
+                        }
+                        FluffyWidgetIntentContract.ACTION_NEW_NOTE -> {
+                            viewModel.closeScannerHub()
+                            viewModel.closeVault()
+                            viewModel.openNewNote()
+                        }
+                        FluffyWidgetIntentContract.ACTION_NEW_CHECKLIST -> {
+                            viewModel.closeScannerHub()
+                            viewModel.closeVault()
+                            viewModel.openNewNote(startWithChecklist = true)
+                        }
+                        FluffyWidgetIntentContract.ACTION_VOICE_MEMO -> {
+                            viewModel.closeScannerHub()
+                            viewModel.closeVault()
+                            viewModel.closeEditor()
+                            viewModel.showVoiceRecorder.value = true
+                        }
+                        FluffyWidgetIntentContract.ACTION_SCANNER -> {
+                            viewModel.closeVault()
+                            viewModel.closeEditor()
+                            viewModel.openScannerHub()
+                        }
+                    }
                 }
             }
 
@@ -255,7 +302,7 @@ class MainActivity : FragmentActivity() {
                     darkTheme = effectiveIsDark,
                     themePreset = activeThemePreset,
                     coloredContainerBorders = isColoredBordersEnabled,
-                    liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
+                    liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled || appearanceConfig.liquidGlassLab.enabled,
                     secondLiquidGlassEnabled = false,
                     fontOption = activeFontOption,
                     appearanceConfig = appearanceConfig
@@ -743,6 +790,14 @@ class MainActivity : FragmentActivity() {
                                                         else -> "start"
                                                     }
                                                     viewModel.setEditorTextAlign(key)
+                                                },
+                                                allNotes = allActiveNotes,
+                                                onOpenLinkedNote = { target ->
+                                                    viewModel.openExistingNote(target)
+                                                },
+                                                onFilterByTag = { tag ->
+                                                    viewModel.selectCategory("TAG:$tag")
+                                                    viewModel.closeEditor()
                                                 }
                                             )
                                         }

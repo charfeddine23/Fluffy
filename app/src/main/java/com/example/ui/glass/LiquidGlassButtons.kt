@@ -82,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AppThemePreset
+import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 
@@ -110,7 +111,8 @@ private fun resolveLiquidGlassStyle(
     coloredBorders: Boolean,
     accentTint: Color?,
     isOutlined: Boolean,
-    glowProgress: Float
+    glowProgress: Float,
+    lab: LiquidGlassLabConfig = LiquidGlassLabConfig()
 ): LiquidGlassResolvedStyle {
     val baseInk = if (isDark == preset.isDark) {
         preset.onSurface
@@ -168,24 +170,28 @@ private fun resolveLiquidGlassStyle(
         val tintWeight = if (isOutlined) 0.08f else 0.18f
         val tintedTop = if (resolvedAccent != null) lerp(baseSurface, resolvedAccent, tintWeight) else baseSurface
         val tintedBot = if (resolvedAccent != null) lerp(deepSurface, resolvedAccent, tintWeight * 0.55f) else deepSurface
-        val surfaceAlpha = if (isOutlined) 0.30f else 0.46f
-        smokedSurfaceTop = tintedTop.copy(alpha = surfaceAlpha)
-        smokedSurfaceBot = tintedBot.copy(alpha = (surfaceAlpha + 0.10f).coerceAtMost(0.75f))
-        topWhiteAlpha = (if (isOutlined) 0.14f else 0.20f) + 0.08f * glowProgress
-        botWhiteAlpha = (if (isOutlined) 0.04f else 0.06f) + 0.05f * glowProgress
-        domeAlpha = (if (isOutlined) 0.14f else 0.22f) + 0.10f * glowProgress
+        val baseAlpha = if (lab.enabled) (lab.tintScrim * 1.45f + if (isOutlined) 0.08f else 0.18f).coerceIn(0.10f, 0.85f)
+        else if (isOutlined) 0.30f else 0.46f
+        smokedSurfaceTop = tintedTop.copy(alpha = baseAlpha)
+        smokedSurfaceBot = tintedBot.copy(alpha = (baseAlpha + 0.10f).coerceAtMost(0.88f))
+        val specFactor = if (lab.enabled) (0.35f + lab.specularRim * 1.45f) else 1f
+        topWhiteAlpha = ((if (isOutlined) 0.14f else 0.20f) * specFactor + 0.08f * glowProgress).coerceIn(0.03f, 0.65f)
+        botWhiteAlpha = ((if (isOutlined) 0.04f else 0.06f) * specFactor + 0.05f * glowProgress).coerceIn(0.01f, 0.35f)
+        domeAlpha = ((if (isOutlined) 0.14f else 0.22f) * specFactor + 0.10f * glowProgress).coerceIn(0.03f, 0.72f)
     } else {
         val baseLightTop = if (!preset.isDark) lerp(Color.White, preset.surface, 0.34f) else Color(0xFFF8FAFC)
         val baseLightBot = if (!preset.isDark) lerp(Color.White, preset.surfaceVariant, 0.46f) else Color(0xFFE2E8F0)
         val tintWeight = if (isOutlined) 0.06f else 0.14f
         val tintedTop = if (resolvedAccent != null) lerp(baseLightTop, resolvedAccent, tintWeight) else baseLightTop
         val tintedBot = if (resolvedAccent != null) lerp(baseLightBot, resolvedAccent, tintWeight * 0.75f) else baseLightBot
-        val surfaceAlpha = if (isOutlined) 0.48f else 0.66f
-        smokedSurfaceTop = tintedTop.copy(alpha = surfaceAlpha)
-        smokedSurfaceBot = tintedBot.copy(alpha = (surfaceAlpha + 0.10f).coerceAtMost(0.88f))
-        topWhiteAlpha = (if (isOutlined) 0.50f else 0.68f) + 0.14f * glowProgress
-        botWhiteAlpha = (if (isOutlined) 0.24f else 0.36f) + 0.10f * glowProgress
-        domeAlpha = (if (isOutlined) 0.32f else 0.46f) + 0.12f * glowProgress
+        val baseAlpha = if (lab.enabled) (lab.tintScrim * 1.35f + if (isOutlined) 0.24f else 0.38f).coerceIn(0.16f, 0.90f)
+        else if (isOutlined) 0.48f else 0.66f
+        smokedSurfaceTop = tintedTop.copy(alpha = baseAlpha)
+        smokedSurfaceBot = tintedBot.copy(alpha = (baseAlpha + 0.10f).coerceAtMost(0.92f))
+        val specFactor = if (lab.enabled) (0.45f + lab.specularRim * 1.25f) else 1f
+        topWhiteAlpha = ((if (isOutlined) 0.50f else 0.68f) * specFactor + 0.14f * glowProgress).coerceIn(0.14f, 0.96f)
+        botWhiteAlpha = ((if (isOutlined) 0.24f else 0.36f) * specFactor + 0.10f * glowProgress).coerceIn(0.08f, 0.65f)
+        domeAlpha = ((if (isOutlined) 0.32f else 0.46f) * specFactor + 0.12f * glowProgress).coerceIn(0.10f, 0.80f)
     }
 
     val safeMidEdgeColor = if (resolvedAccent != null) {
@@ -205,24 +211,38 @@ private fun resolveLiquidGlassStyle(
         else -> 0.22f + 0.10f * glowProgress
     }.coerceAtMost(1f)
 
-    val borderBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(
-                alpha = if (isDark) (0.84f + 0.14f * glowProgress).coerceAtMost(1f) else 0.98f
-            ),
-            0.35f to safeMidEdgeColor.copy(alpha = midEdgeAlpha),
-            0.72f to if (isDark) {
-                Color.White.copy(alpha = 0.14f)
-            } else {
-                contentColor.copy(alpha = 0.12f)
-            },
-            1.00f to if (isDark) {
-                Color.White.copy(alpha = (0.34f + 0.16f * glowProgress).coerceAtMost(0.85f))
-            } else {
-                contentColor.copy(alpha = (0.20f + 0.10f * glowProgress).coerceAtMost(0.45f))
-            }
+    val rimBoost = if (lab.enabled) (0.35f + lab.specularRim * 1.15f).coerceIn(0.20f, 1.45f) else 1f
+    val borderBrush = if (lab.enabled && lab.chromaticDispersion > 0.02f) {
+        val dispAlpha = (0.28f + lab.chromaticDispersion * 2.2f).coerceIn(0.22f, 0.96f)
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(alpha = (0.78f * rimBoost + 0.14f * glowProgress).coerceIn(0.20f, 1f)),
+                0.28f to Color(0xFF38BDF8).copy(alpha = dispAlpha),
+                0.55f to safeMidEdgeColor.copy(alpha = (midEdgeAlpha * rimBoost).coerceIn(0.18f, 1f)),
+                0.80f to Color(0xFFF472B6).copy(alpha = dispAlpha),
+                1.00f to Color.White.copy(alpha = (0.38f * rimBoost + 0.14f * glowProgress).coerceIn(0.14f, 0.90f))
+            )
         )
-    )
+    } else {
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color.White.copy(
+                    alpha = ((if (isDark) 0.84f else 0.98f) * rimBoost + 0.14f * glowProgress).coerceIn(0.20f, 1f)
+                ),
+                0.35f to safeMidEdgeColor.copy(alpha = (midEdgeAlpha * rimBoost).coerceIn(0.18f, 1f)),
+                0.72f to if (isDark) {
+                    Color.White.copy(alpha = (0.14f * rimBoost).coerceIn(0.06f, 0.45f))
+                } else {
+                    contentColor.copy(alpha = (0.12f * rimBoost).coerceIn(0.06f, 0.40f))
+                },
+                1.00f to if (isDark) {
+                    Color.White.copy(alpha = ((0.34f * rimBoost) + 0.16f * glowProgress).coerceIn(0.12f, 0.85f))
+                } else {
+                    contentColor.copy(alpha = ((0.20f * rimBoost) + 0.10f * glowProgress).coerceIn(0.08f, 0.45f))
+                }
+            )
+        )
+    }
 
     return LiquidGlassResolvedStyle(
         contentColor = contentColor,
@@ -262,7 +282,14 @@ fun Modifier.liquidGlassButtonSurface(
     }
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
-    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val appearance = LocalAppearanceConfig.current
+    val lab = appearance.liquidGlassLab
+    val effectiveShape = if (lab.enabled && shape != CircleShape) {
+        RoundedCornerShape(lab.cornerRadiusDp.dp)
+    } else {
+        shape
+    }
+    val reduceMotion = appearance.reduceMotionEnabled
     val glowAlpha by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
         animationSpec = tween(if (reduceMotion) 0 else 150),
@@ -274,11 +301,12 @@ fun Modifier.liquidGlassButtonSurface(
         coloredBorders = coloredBorders,
         accentTint = accentTint,
         isOutlined = isOutlined,
-        glowProgress = glowAlpha
+        glowProgress = glowAlpha,
+        lab = lab
     )
 
     return this
-        .clip(shape)
+        .clip(effectiveShape)
         .drawBehind {
             val w = size.width.coerceAtLeast(1f)
             val h = size.height.coerceAtLeast(1f)
@@ -292,10 +320,15 @@ fun Modifier.liquidGlassButtonSurface(
 
             // 2. Subtle refractive accent radiance inside the glass
             style.resolvedAccent?.let { tint ->
+                val accentAlpha = if (lab.enabled) {
+                    (lab.accentGlow * 0.95f + 0.12f * glowAlpha).coerceIn(0.04f, 0.72f)
+                } else {
+                    (if (isDark) 0.28f else 0.18f) + 0.12f * glowAlpha
+                }
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            tint.copy(alpha = (if (isDark) 0.28f else 0.18f) + 0.12f * glowAlpha),
+                            tint.copy(alpha = accentAlpha),
                             tint.copy(alpha = if (isDark) 0.08f else 0.05f),
                             Color.Transparent
                         ),
@@ -333,7 +366,7 @@ fun Modifier.liquidGlassButtonSurface(
                 width = (1.25f + 0.45f * glowAlpha).dp,
                 brush = style.borderBrush
             ),
-            shape = shape
+            shape = effectiveShape
         )
 }
 
@@ -360,7 +393,9 @@ fun LiquidGlassButton(
 ) {
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
-    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val appearance = LocalAppearanceConfig.current
+    val lab = appearance.liquidGlassLab
+    val reduceMotion = appearance.reduceMotionEnabled
     val isDark = isDarkOverride ?: preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -379,18 +414,21 @@ fun LiquidGlassButton(
         label = "liquid_glass_button_glow"
     )
 
-    val shape = RoundedCornerShape(cornerRadius)
+    val effectiveCorner = if (lab.enabled) lab.cornerRadiusDp.dp else cornerRadius
+    val shape = RoundedCornerShape(effectiveCorner)
     val style = resolveLiquidGlassStyle(
         preset = preset,
         isDark = isDark,
         coloredBorders = coloredBorders,
         accentTint = accentTint,
         isOutlined = false,
-        glowProgress = glowProgress
+        glowProgress = glowProgress,
+        lab = lab
     )
 
-    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(20.dp, BlurredEdgeTreatment(shape))
+    val blurDp = if (lab.enabled) lab.blurIntensity.dp else 20.dp
+    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurDp > 0.5.dp) {
+        Modifier.blur(blurDp, BlurredEdgeTreatment(shape))
     } else {
         Modifier
     }
@@ -771,7 +809,9 @@ private fun FluffyLiquidGlassContainerButton(
 ) {
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
-    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val appearance = LocalAppearanceConfig.current
+    val lab = appearance.liquidGlassLab
+    val reduceMotion = appearance.reduceMotionEnabled
     val isDark = preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -791,11 +831,13 @@ private fun FluffyLiquidGlassContainerButton(
         coloredBorders = coloredBorders,
         accentTint = accentTint,
         isOutlined = isOutlined,
-        glowProgress = glowProgress
+        glowProgress = glowProgress,
+        lab = lab
     )
-    val glassShape = RoundedCornerShape(24.dp)
-    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(if (isOutlined) 16.dp else 20.dp, BlurredEdgeTreatment(glassShape))
+    val glassShape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 24.dp)
+    val blurDp = if (lab.enabled) lab.blurIntensity.dp else if (isOutlined) 16.dp else 20.dp
+    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurDp > 0.5.dp) {
+        Modifier.blur(blurDp, BlurredEdgeTreatment(glassShape))
     } else {
         Modifier
     }

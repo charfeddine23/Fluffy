@@ -34,8 +34,10 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Toc
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -718,7 +721,7 @@ fun EditorOutlineBottomSheet(
 // ---------------------------------------------------------------------------
 
 enum class SlashCommandId {
-    ADD_IMAGE, H1, H2, H3, CHECKBOX, TOGGLE_BLOCK, TABLE, BULLET_LIST, NUMBERED_LIST,
+    ADD_IMAGE, SKETCH, TEMPLATE, POMODORO, H1, H2, H3, CHECKBOX, TOGGLE_BLOCK, TABLE, BULLET_LIST, NUMBERED_LIST,
     QUOTE, CALLOUT, CODE_BLOCK, DIVIDER, DATE_STAMP, TIME_STAMP, STATUS_BADGE, VOICE_MEMO, IMAGE_OCR
 }
 
@@ -733,6 +736,9 @@ data class SlashCommandItem(
 
 private val slashCommandsCatalog = listOf(
     SlashCommandItem(SlashCommandId.ADD_IMAGE, "image photo picture gallery add", "إضافة صورة", "Add Image", Icons.Default.AddPhotoAlternate, Color(0xFF38BDF8)),
+    SlashCommandItem(SlashCommandId.SKETCH, "sketch draw canvas pen ink", "رسم يدوي", "Sketch", Icons.Default.Draw, Color(0xFFA855F7)),
+    SlashCommandItem(SlashCommandId.TEMPLATE, "template preset structure layout", "قالب", "Template", Icons.Default.DashboardCustomize, Color(0xFF0EA5E9)),
+    SlashCommandItem(SlashCommandId.POMODORO, "pomodoro timer focus clock", "مؤقت تركيز", "Pomodoro", Icons.Default.Timer, Color(0xFFF59E0B)),
     SlashCommandItem(SlashCommandId.H1, "h1 heading1 title", "عنوان 1", "Heading 1", Icons.Default.Title, Color(0xFF38BDF8)),
     SlashCommandItem(SlashCommandId.H2, "h2 heading2 subtitle", "عنوان 2", "Heading 2", Icons.Default.Title, Color(0xFF60A5FA)),
     SlashCommandItem(SlashCommandId.CHECKBOX, "todo task check checkbox", "مهمة", "Todo", Icons.Default.CheckBox, Color(0xFF10B981)),
@@ -894,6 +900,10 @@ fun EditorQuickMetaStrip(
     onOpenOutline: () -> Unit,
     onAddImage: (() -> Unit)? = null,
     imageCount: Int = 0,
+    onOpenSketch: (() -> Unit)? = null,
+    onOpenTemplates: (() -> Unit)? = null,
+    isPomodoroOpen: Boolean = false,
+    onTogglePomodoro: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -920,6 +930,48 @@ fun EditorQuickMetaStrip(
                 isDark = isDark,
                 onClick = onAddImage,
                 testTag = "editor_add_image_chip"
+            )
+        }
+
+        if (onOpenSketch != null) {
+            MetaActionChip(
+                label = if (isArabic) "رسم" else "Sketch",
+                icon = Icons.Default.Draw,
+                isActive = false,
+                accentColor = Color(0xFFA855F7),
+                textColor = textColor,
+                pillFill = pillFill,
+                isDark = isDark,
+                onClick = onOpenSketch,
+                testTag = "editor_sketch_chip"
+            )
+        }
+
+        if (onOpenTemplates != null) {
+            MetaActionChip(
+                label = if (isArabic) "قالب" else "Template",
+                icon = Icons.Default.DashboardCustomize,
+                isActive = false,
+                accentColor = Color(0xFF0EA5E9),
+                textColor = textColor,
+                pillFill = pillFill,
+                isDark = isDark,
+                onClick = onOpenTemplates,
+                testTag = "editor_templates_chip"
+            )
+        }
+
+        if (onTogglePomodoro != null) {
+            MetaActionChip(
+                label = if (isArabic) "تركيز" else "Timer",
+                icon = Icons.Default.Timer,
+                isActive = isPomodoroOpen,
+                accentColor = Color(0xFFF59E0B),
+                textColor = textColor,
+                pillFill = pillFill,
+                isDark = isDark,
+                onClick = onTogglePomodoro,
+                testTag = "editor_pomodoro_chip"
             )
         }
 

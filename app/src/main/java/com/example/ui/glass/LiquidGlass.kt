@@ -419,27 +419,60 @@ fun Modifier.liquidGlass(
     val activePreset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
     val appearance = LocalAppearanceConfig.current
+    val lab = appearance.liquidGlassLab
+    val effectiveShape = if (lab.enabled && shape != CircleShape) {
+        RoundedCornerShape(lab.cornerRadiusDp.dp)
+    } else {
+        shape
+    }
     val glassIntensity = appearance.glassIntensity
     val effectiveDark = activePreset.isDark
     val presetFill = when {
-        customFill != null -> customFill
+        customFill != null -> if (lab.enabled) {
+            customFill.copy(alpha = (customFill.alpha * (0.45f + lab.tintScrim * 1.45f)).coerceIn(0.14f, 0.94f))
+        } else {
+            customFill
+        }
         tint == GlassTint.FROST -> activePreset.surface.copy(
-            alpha = when {
-                activePreset.isGlassStyle && effectiveDark -> glassIntensity.darkSurfaceAlpha
-                activePreset.isGlassStyle && !effectiveDark -> glassIntensity.lightSurfaceAlpha
-                !activePreset.isGlassStyle && effectiveDark -> glassIntensity.solidSurfaceAlphaDark
-                else -> glassIntensity.solidSurfaceAlphaLight
+            alpha = if (lab.enabled) {
+                (lab.tintScrim + if (effectiveDark) 0.16f else 0.34f).coerceIn(0.08f, 0.92f)
+            } else {
+                when {
+                    activePreset.isGlassStyle && effectiveDark -> glassIntensity.darkSurfaceAlpha
+                    activePreset.isGlassStyle && !effectiveDark -> glassIntensity.lightSurfaceAlpha
+                    !activePreset.isGlassStyle && effectiveDark -> glassIntensity.solidSurfaceAlphaDark
+                    else -> glassIntensity.solidSurfaceAlphaLight
+                }
             }
         )
         else -> {
             val baseTint = if (effectiveDark) tint.darkFill else tint.lightFill
-            val factor = (glassIntensity.darkSurfaceAlpha / 0.56f).coerceIn(0.45f, 1.35f)
-            baseTint.copy(alpha = (baseTint.alpha * factor).coerceIn(0.18f, 0.96f))
+            val factor = if (lab.enabled) {
+                (0.55f + lab.tintScrim * 1.55f).coerceIn(0.28f, 1.35f)
+            } else {
+                (glassIntensity.darkSurfaceAlpha / 0.56f).coerceIn(0.45f, 1.35f)
+            }
+            baseTint.copy(alpha = (baseTint.alpha * factor).coerceIn(0.16f, 0.96f))
         }
     }
 
-    val borderMul = glassIntensity.borderAlphaMultiplier
+    val borderMul = if (lab.enabled) {
+        (0.55f + lab.specularRim * 0.75f + lab.chromaticDispersion * 0.9f).coerceIn(0.35f, 1.5f)
+    } else {
+        glassIntensity.borderAlphaMultiplier
+    }
     val borderColors = when {
+        lab.enabled && lab.chromaticDispersion > 0.02f -> {
+            val dispAlpha = (0.35f + lab.chromaticDispersion * 2.1f).coerceIn(0.25f, 0.98f)
+            val rimAlpha = (0.30f + lab.specularRim * 0.65f).coerceIn(0.18f, 0.98f)
+            listOf(
+                Color.White.copy(alpha = rimAlpha),
+                Color(0xFF38BDF8).copy(alpha = dispAlpha),
+                activePreset.primary.copy(alpha = (dispAlpha * 0.92f).coerceIn(0.20f, 0.95f)),
+                Color(0xFFF472B6).copy(alpha = dispAlpha),
+                Color.White.copy(alpha = (rimAlpha * 0.65f).coerceIn(0.12f, 0.80f))
+            )
+        }
         !coloredBorders -> {
             if (effectiveDark) {
                 listOf(
@@ -477,10 +510,14 @@ fun Modifier.liquidGlass(
         }
     }
 
-    val highlightMul = glassIntensity.highlightAlphaMultiplier
+    val highlightMul = if (lab.enabled) {
+        (0.35f + lab.specularRim * 1.45f).coerceIn(0.15f, 1.85f)
+    } else {
+        glassIntensity.highlightAlphaMultiplier
+    }
 
     return this
-        .clip(shape)
+        .clip(effectiveShape)
         .drawBehind {
             val width = size.width
             val height = size.height
@@ -519,6 +556,23 @@ fun Modifier.liquidGlass(
                 )
             }
             drawRect(brush = specularSheen)
+
+            // 1b. Lab Accent Glow when Liquid Glass Lab is enabled
+            if (lab.enabled && lab.accentGlow > 0.01f) {
+                val glowColor = if (tint == GlassTint.FROST) activePreset.primary else tint.accentColor
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            glowColor.copy(alpha = (lab.accentGlow * 0.42f).coerceIn(0f, 0.48f)),
+                            Color.Transparent
+                        ),
+                        center = Offset(width * 0.28f, height * 0.25f),
+                        radius = maxOf(width, height) * 0.75f
+                    ),
+                    center = Offset(width * 0.28f, height * 0.25f),
+                    radius = maxOf(width, height) * 0.75f
+                )
+            }
 
             // 2. Inner Specular Highlight (Top/Left inner rim)
             val baseHighlightAlpha = if (effectiveDark) 0.34f else 0.60f
@@ -567,7 +621,7 @@ fun Modifier.liquidGlass(
                 start = Offset(0f, 0f),
                 end = Offset(1200f, 1200f)
             ),
-            shape = shape
+            shape = effectiveShape
         )
 }
 
@@ -627,9 +681,14 @@ fun LiquidGlassPill(
 ) {
     val activeTint = if (isSelected) tint else GlassTint.FROST
     val secondGlass = LocalSecondLiquidGlassEnabled.current
-    val shape = if (secondGlass) SecondLiquidGlassPillShape else CircleShape
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val shape = when {
+        secondGlass -> SecondLiquidGlassPillShape
+        lab.enabled -> RoundedCornerShape(lab.cornerRadiusDp.coerceAtMost(32f).dp)
+        else -> CircleShape
+    }
     val activeBorderWidth = if (isSelected) 2.dp else 1.dp
-    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || lab.enabled
     val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -709,7 +768,7 @@ fun Modifier.darkLiquidGlass(
             isSelected = isPressed
         )
     }
-    if (LocalLiquidGlassButtonsEnabled.current) {
+    if (LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled) {
         return this.liquidGlassButtonSurface(
             shape = shape,
             isDark = LocalAppThemePreset.current.isDark,

@@ -85,6 +85,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TextSnippet
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
@@ -180,6 +181,7 @@ import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
+import com.example.ui.components.PomodoroFocusBar
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.LocalColoredContainerBorders
 import com.example.ui.theme.LocalAppThemePreset
@@ -218,6 +220,7 @@ fun PdfReaderScreen(
     var loadError by remember(pdfEntry.key) { mutableStateOf(false) }
 
     var isFocusMode by remember(pdfEntry.key) { mutableStateOf(false) }
+    var showPomodoroBar by remember(pdfEntry.key) { mutableStateOf(false) }
     var fadeToLiquidGlass by remember(pdfEntry.key) { mutableStateOf(true) }
     var autoFadeChromeOnScroll by remember(pdfEntry.key) { mutableStateOf(false) }
     var keepScreenOn by remember(pdfEntry.key) { mutableStateOf(true) }
@@ -1065,6 +1068,27 @@ fun PdfReaderScreen(
                             )
                         }
 
+                        // Pomodoro Focus Timer Toggle
+                        IconButton(
+                            onClick = { showPomodoroBar = !showPomodoroBar },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .frostedReaderGlass(
+                                    shape = CircleShape,
+                                    glowAccent = showPomodoroBar,
+                                    accentTint = if (showPomodoroBar) ScannerGlassPalette.AmberGlow else null,
+                                    elevation = 16.dp
+                                )
+                                .testTag("pdf_reader_pomodoro_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Timer,
+                                contentDescription = if (isArabic) "مؤقت التركيز" else "Pomodoro Timer",
+                                tint = if (showPomodoroBar) ScannerGlassPalette.AmberGlow else ScannerGlassPalette.TextPrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+
                         // Focus Mode Toggle
                         IconButton(
                             onClick = { isFocusMode = true },
@@ -1086,6 +1110,17 @@ fun PdfReaderScreen(
                             )
                         }
                     }
+                }
+
+                AnimatedVisibility(visible = showPomodoroBar) {
+                    PomodoroFocusBar(
+                        isDark = true,
+                        accentColor = ScannerGlassPalette.AmberGlow,
+                        textColor = ScannerGlassPalette.TextPrimary,
+                        metaColor = ScannerGlassPalette.TextSecondary,
+                        onClose = { showPomodoroBar = false },
+                        modifier = Modifier.widthIn(max = 600.dp)
+                    )
                 }
 
                 if (showSearchBar) {

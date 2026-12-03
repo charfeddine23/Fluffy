@@ -10,6 +10,8 @@ import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.NoteTagExtractor
+import com.example.data.model.NoteTemplateOption
 import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
@@ -33,12 +35,14 @@ import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.CardCornerStyle
 import com.example.ui.theme.CardPreviewDensity
 import com.example.ui.theme.GlassIntensity
+import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.ThemeModeOption
 import com.example.ui.theme.translateText
 import com.example.reminders.NoteReminderScheduler
 import com.example.update.AppUpdateManager
 import com.example.update.ReleaseUpdateInfo
 import com.example.update.UpdateUiState
+import com.example.widget.FluffyWidgetCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -148,7 +152,20 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             cardShowDateFooter = prefs.getBoolean("appearance_card_show_date", true),
             useDynamicColor = prefs.getBoolean("appearance_dynamic_color", false),
             customAccentArgb = prefs.getLong("appearance_custom_accent_argb", 0L),
-            reduceMotionEnabled = prefs.getBoolean("appearance_reduce_motion", false)
+            reduceMotionEnabled = prefs.getBoolean("appearance_reduce_motion", false),
+            liquidGlassLab = LiquidGlassLabConfig(
+                enabled = prefs.getBoolean("liquid_glass_lab_enabled", false),
+                cornerRadiusDp = prefs.getFloat("liquid_glass_lab_corner_dp", 24f).coerceIn(8f, 42f),
+                blurIntensity = prefs.getFloat("liquid_glass_lab_blur", 20f).coerceIn(0f, 36f),
+                refractionStrength = prefs.getFloat("liquid_glass_lab_refraction", 0.24f).coerceIn(0f, 0.60f),
+                specularRim = prefs.getFloat("liquid_glass_lab_specular", 0.45f).coerceIn(0f, 1.0f),
+                tintScrim = prefs.getFloat("liquid_glass_lab_tint", 0.16f).coerceIn(0.02f, 0.55f),
+                accentGlow = prefs.getFloat("liquid_glass_lab_glow", 0.22f).coerceIn(0f, 0.75f),
+                edgeFalloff = prefs.getFloat("liquid_glass_lab_edge_falloff", 0.28f).coerceIn(0.10f, 0.60f),
+                lensZoom = prefs.getFloat("liquid_glass_lab_lens_zoom", 1.04f).coerceIn(0.90f, 1.15f),
+                refractionCurve = prefs.getFloat("liquid_glass_lab_refraction_curve", 2.2f).coerceIn(1.0f, 4.0f),
+                chromaticDispersion = prefs.getFloat("liquid_glass_lab_dispersion", 0.08f).coerceIn(0f, 0.30f)
+            )
         )
     )
 
@@ -344,6 +361,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 .collect { notes ->
                     withContext(Dispatchers.IO) {
                         LocalDeviceStorageManager.saveNotesLiteralSnapshot(getApplication(), notes)
+                        runCatching { FluffyWidgetCache.syncFromNotes(getApplication(), notes) }
                     }
                 }
         }
@@ -636,6 +654,14 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    val allActiveNotes: StateFlow<List<NoteEntity>> = repository.allNotes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allDiscoveredTags: StateFlow<List<Pair<String, Int>>> = repository.allNotes
+        .map { notes -> NoteTagExtractor.collectAllTags(notes) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Filtered Notes Flow
     val filteredNotes: StateFlow<List<NoteEntity>> = combine(
         repository.allNotes,
@@ -650,16 +676,27 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             list = list.filter {
                 it.title.lowercase().contains(q) ||
                     NotePagesCodec.searchableBody(it).lowercase().contains(q) ||
-                    it.category.lowercase().contains(q)
+                    it.category.lowercase().contains(q) ||
+                    NoteTagExtractor.extractTags(it).any { t -> "#${t.lowercase()}".contains(q) }
             }
         }
 
-        val categoryFiltered = when (category) {
-            "ALL" -> list
-            "PINNED" -> list.filter { it.isPinned }
-            "FAVORITES" -> list.filter { it.isFavorite }
-            "TODO" -> list.filter { it.checklistJson.isNotBlank() }
-            "REMINDERS" -> list.filter { it.reminderAt > 0L }.sortedBy { it.reminderAt }
+        val categoryFiltered = when {
+            category == "ALL" -> list
+            category == "PINNED" -> list.filter { it.isPinned }
+            category == "FAVORITES" -> list.filter { it.isFavorite }
+            category == "TODO" -> list.filter { it.checklistJson.isNotBlank() }
+            category == "REMINDERS" -> list.filter { it.reminderAt > 0L }.sortedBy { it.reminderAt }
+            category == "SMART_OPEN_TASKS" -> list.filter { n ->
+                ChecklistItem.jsonToList(n.checklistJson).any { !it.isDone }
+            }
+            category == "SMART_AUDIO" -> list.filter { it.audioDurationSec > 0 }
+            category == "SMART_IMAGES" -> list.filter { NoteImageStorageManager.countImages(it) > 0 }
+            category == "SMART_LOCAL_HEAVY" -> list.filter { NoteImageStorageManager.isNoteOverLocalLimit(it) }
+            category.startsWith("TAG:") -> {
+                val tagName = category.removePrefix("TAG:")
+                list.filter { NoteTagExtractor.hasTag(it, tagName) }
+            }
             else -> list.filter { it.category.equals(category, ignoreCase = true) }
         }
         if (category == "REMINDERS" || sortMode == NotesSortOrder.CUSTOM) {
@@ -736,6 +773,17 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean("appearance_dynamic_color", updated.useDynamicColor)
             putLong("appearance_custom_accent_argb", updated.customAccentArgb)
             putBoolean("appearance_reduce_motion", updated.reduceMotionEnabled)
+            putBoolean("liquid_glass_lab_enabled", updated.liquidGlassLab.enabled)
+            putFloat("liquid_glass_lab_corner_dp", updated.liquidGlassLab.cornerRadiusDp)
+            putFloat("liquid_glass_lab_blur", updated.liquidGlassLab.blurIntensity)
+            putFloat("liquid_glass_lab_refraction", updated.liquidGlassLab.refractionStrength)
+            putFloat("liquid_glass_lab_specular", updated.liquidGlassLab.specularRim)
+            putFloat("liquid_glass_lab_tint", updated.liquidGlassLab.tintScrim)
+            putFloat("liquid_glass_lab_glow", updated.liquidGlassLab.accentGlow)
+            putFloat("liquid_glass_lab_edge_falloff", updated.liquidGlassLab.edgeFalloff)
+            putFloat("liquid_glass_lab_lens_zoom", updated.liquidGlassLab.lensZoom)
+            putFloat("liquid_glass_lab_refraction_curve", updated.liquidGlassLab.refractionCurve)
+            putFloat("liquid_glass_lab_dispersion", updated.liquidGlassLab.chromaticDispersion)
         }
         persistSettingsSnapshot(syncToCloud = syncToCloud)
     }
@@ -850,6 +898,34 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setReduceMotionEnabled(enabled: Boolean) {
         updateAppearanceConfig { it.copy(reduceMotionEnabled = enabled) }
+    }
+
+    fun updateLiquidGlassLab(transform: (LiquidGlassLabConfig) -> LiquidGlassLabConfig) {
+        updateAppearanceConfig { current ->
+            val nextLab = transform(current.liquidGlassLab)
+            current.copy(
+                liquidGlassLab = nextLab.copy(
+                    cornerRadiusDp = nextLab.cornerRadiusDp.coerceIn(8f, 42f),
+                    blurIntensity = nextLab.blurIntensity.coerceIn(0f, 36f),
+                    refractionStrength = nextLab.refractionStrength.coerceIn(0f, 0.60f),
+                    specularRim = nextLab.specularRim.coerceIn(0f, 1.0f),
+                    tintScrim = nextLab.tintScrim.coerceIn(0.02f, 0.55f),
+                    accentGlow = nextLab.accentGlow.coerceIn(0f, 0.75f),
+                    edgeFalloff = nextLab.edgeFalloff.coerceIn(0.10f, 0.60f),
+                    lensZoom = nextLab.lensZoom.coerceIn(0.90f, 1.15f),
+                    refractionCurve = nextLab.refractionCurve.coerceIn(1.0f, 4.0f),
+                    chromaticDispersion = nextLab.chromaticDispersion.coerceIn(0f, 0.30f)
+                )
+            )
+        }
+    }
+
+    fun resetLiquidGlassLabDefaults() {
+        updateAppearanceConfig { current ->
+            current.copy(
+                liquidGlassLab = LiquidGlassLabConfig(enabled = current.liquidGlassLab.enabled)
+            )
+        }
     }
 
     fun resetAppearanceToDefaults() {
@@ -1297,7 +1373,18 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         cardShowDateFooter = appearanceConfig.value.cardShowDateFooter,
         useDynamicColor = appearanceConfig.value.useDynamicColor,
         customAccentArgb = appearanceConfig.value.customAccentArgb,
-        reduceMotionEnabled = appearanceConfig.value.reduceMotionEnabled
+        reduceMotionEnabled = appearanceConfig.value.reduceMotionEnabled,
+        liquidGlassLabEnabled = appearanceConfig.value.liquidGlassLab.enabled,
+        liquidGlassLabCornerRadiusDp = appearanceConfig.value.liquidGlassLab.cornerRadiusDp,
+        liquidGlassLabBlurIntensity = appearanceConfig.value.liquidGlassLab.blurIntensity,
+        liquidGlassLabRefractionStrength = appearanceConfig.value.liquidGlassLab.refractionStrength,
+        liquidGlassLabSpecularRim = appearanceConfig.value.liquidGlassLab.specularRim,
+        liquidGlassLabTintScrim = appearanceConfig.value.liquidGlassLab.tintScrim,
+        liquidGlassLabAccentGlow = appearanceConfig.value.liquidGlassLab.accentGlow,
+        liquidGlassLabEdgeFalloff = appearanceConfig.value.liquidGlassLab.edgeFalloff,
+        liquidGlassLabLensZoom = appearanceConfig.value.liquidGlassLab.lensZoom,
+        liquidGlassLabRefractionCurve = appearanceConfig.value.liquidGlassLab.refractionCurve,
+        liquidGlassLabChromaticDispersion = appearanceConfig.value.liquidGlassLab.chromaticDispersion
     )
 
     private fun persistSettingsSnapshot(syncToCloud: Boolean = true) {
@@ -1405,7 +1492,20 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             cardShowDateFooter = s.cardShowDateFooter,
             useDynamicColor = s.useDynamicColor,
             customAccentArgb = s.customAccentArgb,
-            reduceMotionEnabled = s.reduceMotionEnabled
+            reduceMotionEnabled = s.reduceMotionEnabled,
+            liquidGlassLab = LiquidGlassLabConfig(
+                enabled = s.liquidGlassLabEnabled,
+                cornerRadiusDp = s.liquidGlassLabCornerRadiusDp.coerceIn(8f, 42f),
+                blurIntensity = s.liquidGlassLabBlurIntensity.coerceIn(0f, 36f),
+                refractionStrength = s.liquidGlassLabRefractionStrength.coerceIn(0f, 0.60f),
+                specularRim = s.liquidGlassLabSpecularRim.coerceIn(0f, 1.0f),
+                tintScrim = s.liquidGlassLabTintScrim.coerceIn(0.02f, 0.55f),
+                accentGlow = s.liquidGlassLabAccentGlow.coerceIn(0f, 0.75f),
+                edgeFalloff = s.liquidGlassLabEdgeFalloff.coerceIn(0.10f, 0.60f),
+                lensZoom = s.liquidGlassLabLensZoom.coerceIn(0.90f, 1.15f),
+                refractionCurve = s.liquidGlassLabRefractionCurve.coerceIn(1.0f, 4.0f),
+                chromaticDispersion = s.liquidGlassLabChromaticDispersion.coerceIn(0f, 0.30f)
+            )
         )
         appearanceConfig.value = resolvedAppearance
 
@@ -1448,6 +1548,17 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean("appearance_dynamic_color", resolvedAppearance.useDynamicColor)
             putLong("appearance_custom_accent_argb", resolvedAppearance.customAccentArgb)
             putBoolean("appearance_reduce_motion", resolvedAppearance.reduceMotionEnabled)
+            putBoolean("liquid_glass_lab_enabled", resolvedAppearance.liquidGlassLab.enabled)
+            putFloat("liquid_glass_lab_corner_dp", resolvedAppearance.liquidGlassLab.cornerRadiusDp)
+            putFloat("liquid_glass_lab_blur", resolvedAppearance.liquidGlassLab.blurIntensity)
+            putFloat("liquid_glass_lab_refraction", resolvedAppearance.liquidGlassLab.refractionStrength)
+            putFloat("liquid_glass_lab_specular", resolvedAppearance.liquidGlassLab.specularRim)
+            putFloat("liquid_glass_lab_tint", resolvedAppearance.liquidGlassLab.tintScrim)
+            putFloat("liquid_glass_lab_glow", resolvedAppearance.liquidGlassLab.accentGlow)
+            putFloat("liquid_glass_lab_edge_falloff", resolvedAppearance.liquidGlassLab.edgeFalloff)
+            putFloat("liquid_glass_lab_lens_zoom", resolvedAppearance.liquidGlassLab.lensZoom)
+            putFloat("liquid_glass_lab_refraction_curve", resolvedAppearance.liquidGlassLab.refractionCurve)
+            putFloat("liquid_glass_lab_dispersion", resolvedAppearance.liquidGlassLab.chromaticDispersion)
             putBoolean("use_google_account_name", s.useGoogleAccountName)
             if (s.profileFirstName.isNotBlank() || !fromRemote) {
                 putString("profile_first_name", s.profileFirstName)
@@ -1507,6 +1618,22 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             category = defaultCat,
             colorPreset = GlassTint.FROST.id,
             checklistJson = emptyChecklist,
+            createdAt = System.currentTimeMillis(),
+            updatedAt = System.currentTimeMillis(),
+            syncId = UUID.randomUUID().toString()
+        )
+        isCreatingNew.value = true
+    }
+
+    fun openNewNoteFromTemplate(template: NoteTemplateOption) {
+        val lang = appLanguage.value
+        val checklist = template.localizedChecklist(lang)
+        editingNote.value = NoteEntity(
+            title = template.localizedTitle(lang),
+            content = template.localizedBody(lang),
+            category = template.category,
+            colorPreset = template.tint.id,
+            checklistJson = if (checklist.isNotEmpty()) ChecklistItem.listToJson(checklist) else "",
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis(),
             syncId = UUID.randomUUID().toString()

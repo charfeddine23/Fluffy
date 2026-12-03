@@ -52,9 +52,12 @@ import coil.compose.SubcomposeAsyncImage
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteBackgroundCanvas
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.example.data.model.NoteBackgroundCatalog
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.NoteTagExtractor
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.NoteImageStorageManager
 import com.example.reminders.NoteReminderScheduler
@@ -111,6 +114,9 @@ fun NoteCard(
     val isOverLocalLimit = remember(note.title, note.content, note.pagesJson, note.checklistJson) {
         NoteImageStorageManager.isNoteOverLocalLimit(note)
     }
+    val noteTags = remember(note.title, note.content, note.pagesJson, note.checklistJson) {
+        NoteTagExtractor.extractTags(note)
+    }
 
     val titleColor = surfaceColors.titleColor
     val bodyColor = surfaceColors.bodyColor
@@ -118,8 +124,13 @@ fun NoteCard(
     val cardAccent = surfaceColors.accentColor
 
     val appearance = LocalAppearanceConfig.current
-    val cardShape = remember(appearance.cardCornerStyle) {
-        RoundedCornerShape(appearance.cardCornerStyle.cardRadius)
+    val effectiveRadius = if (appearance.liquidGlassLab.enabled) {
+        appearance.liquidGlassLab.cornerRadiusDp.dp
+    } else {
+        appearance.cardCornerStyle.cardRadius
+    }
+    val cardShape = remember(effectiveRadius) {
+        RoundedCornerShape(effectiveRadius)
     }
     val innerMediaShape = remember(appearance.cardCornerStyle) {
         RoundedCornerShape(appearance.cardCornerStyle.innerMediaRadius)
@@ -507,6 +518,37 @@ fun NoteCard(
                     noteId = note.id,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
+            }
+
+            if (noteTags.isNotEmpty()) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    noteTags.take(3).forEach { tag ->
+                        Box(
+                            modifier = Modifier
+                                .testTag("note_card_tag_${note.id}_$tag")
+                                .clip(CircleShape)
+                                .background(cardAccent.copy(alpha = if (surfaceColors.effectiveDark) 0.16f else 0.11f))
+                                .border(0.8.dp, cardAccent.copy(alpha = 0.35f), CircleShape)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "#$tag",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cardAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
 
             // Card Footer: Timestamp + Quick Action Icons

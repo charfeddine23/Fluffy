@@ -2237,7 +2237,8 @@ fun SegmentedRichPageEditor(
     onDeleteTable: (MarkdownTableData) -> Unit,
     modifier: Modifier = Modifier,
     textAlign: TextAlign = TextAlign.Start,
-    onDeleteImage: ((EditorPageSegment.ImageSegment) -> Unit)? = null
+    onDeleteImage: ((EditorPageSegment.ImageSegment) -> Unit)? = null,
+    onExtractImageOcr: ((String) -> Unit)? = null
 ) {
     val segments = remember(pageText) { RichTextCodec.splitPageIntoEditorSegments(pageText) }
     val hasTables = segments.any { it !is EditorPageSegment.TextSegment }
@@ -2548,7 +2549,8 @@ fun SegmentedRichPageEditor(
                                 )
                                 onSegmentTextChanged(updated, 0, TextRange.Zero, null, emptySet())
                             }
-                        }
+                        },
+                        onExtractOcr = onExtractImageOcr?.let { cb -> { cb(seg.path) } }
                     )
                 }
             }
@@ -2574,6 +2576,7 @@ fun RichContentView(
     metaColor: Color,
     onToggleChecklistLine: ((Int) -> Unit)? = null,
     onEditTable: ((MarkdownTableData) -> Unit)? = null,
+    onExtractImageOcr: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     textAlign: TextAlign = TextAlign.Start
 ) {
@@ -2857,7 +2860,8 @@ fun RichContentView(
                         isArabic = isArabic,
                         accentColor = accentColor,
                         metaColor = metaColor,
-                        onDelete = null
+                        onDelete = null,
+                        onExtractOcr = onExtractImageOcr?.let { cb -> { cb(block.path) } }
                     )
                 }
 
@@ -3142,7 +3146,8 @@ private fun InlineMarkdownImageCard(
     isArabic: Boolean,
     accentColor: Color,
     metaColor: Color,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onExtractOcr: (() -> Unit)? = null
 ) {
     var showFullscreen by remember(path) { mutableStateOf(false) }
     val modelData = remember(path) {
@@ -3253,26 +3258,62 @@ private fun InlineMarkdownImageCard(
                 }
             }
 
-            if (onDelete != null) {
-                Box(
+            if (onExtractOcr != null || onDelete != null) {
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .minimumInteractiveComponentSize()
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0F172A).copy(alpha = 0.80f))
-                        .border(0.9.dp, Color(0xFFEF4444).copy(alpha = 0.70f), CircleShape)
-                        .clickable { onDelete() }
-                        .testTag("editor_delete_image_button"),
-                    contentAlignment = Alignment.Center
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = if (isArabic) "حذف الصورة" else "Delete Image",
-                        tint = Color(0xFFEF4444),
-                        modifier = Modifier.size(17.dp)
-                    )
+                    if (onExtractOcr != null) {
+                        Row(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0F172A).copy(alpha = 0.82f))
+                                .border(0.9.dp, accentColor.copy(alpha = 0.72f), CircleShape)
+                                .clickable { onExtractOcr() }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("editor_image_ocr_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DocumentScanner,
+                                contentDescription = tr("استخراج النص OCR", "Extraire texte OCR", "Extract Text OCR", "Kkes aḍris OCR"),
+                                tint = accentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "OCR",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    if (onDelete != null) {
+                        Box(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF0F172A).copy(alpha = 0.80f))
+                                .border(0.9.dp, Color(0xFFEF4444).copy(alpha = 0.70f), CircleShape)
+                                .clickable { onDelete() }
+                                .testTag("editor_delete_image_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = if (isArabic) "حذف الصورة" else "Delete Image",
+                                tint = Color(0xFFEF4444),
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

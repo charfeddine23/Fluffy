@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Icon
@@ -56,7 +61,11 @@ val defaultCategories = listOf(
     CategoryOption("REMINDERS", "التذكيرات", "Rappels", "Reminders", "Ismektiyen", Icons.Default.NotificationsActive, GlassTint.AMBER),
     CategoryOption("أفكار", "أفكار", "Idées", "Ideas", "Tiktiwin", Icons.Default.Lightbulb, GlassTint.AMETHYST),
     CategoryOption("عمل", "عمل", "Travail", "Work", "Amahil", Icons.Default.Work, GlassTint.CYAN),
-    CategoryOption("شخصي", "شخصي", "Personnel", "Personal", "Udmawan", Icons.Default.Person, GlassTint.EMERALD)
+    CategoryOption("شخصي", "شخصي", "Personnel", "Personal", "Udmawan", Icons.Default.Person, GlassTint.EMERALD),
+    CategoryOption("SMART_OPEN_TASKS", "مهام مفتوحة", "Tâches ouvertes", "Open Tasks", "Timahalin yeldin", Icons.Default.PendingActions, GlassTint.AMBER),
+    CategoryOption("SMART_AUDIO", "صوتيات", "Vocaux", "Voice Notes", "Imesliyen", Icons.Default.GraphicEq, GlassTint.ROSE),
+    CategoryOption("SMART_IMAGES", "صور", "Photos", "With Photos", "Tugniwin", Icons.Default.Image, GlassTint.CYAN),
+    CategoryOption("SMART_LOCAL_HEAVY", "محلي >900 ك.ب", "Local >900 Ko", "Local >900 KB", "Tilifun >900 KB", Icons.Default.CloudOff, GlassTint.AMBER)
 )
 
 @Composable
@@ -65,6 +74,7 @@ fun CategoryChips(
     isArabic: Boolean,
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
+    discoveredTags: List<Pair<String, Int>> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -109,6 +119,7 @@ fun CategoryChips(
                 isArabic = isArabic,
                 selectedCategory = selectedCategory,
                 onSelectCategory = onSelectCategory,
+                discoveredTags = discoveredTags,
                 includeTestTags = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -157,6 +168,7 @@ private fun CategoryChipsRow(
     isArabic: Boolean,
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
+    discoveredTags: List<Pair<String, Int>> = emptyList(),
     includeTestTags: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -203,6 +215,46 @@ private fun CategoryChipsRow(
                     Text(
                         text = label,
                         fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = textColor
+                    )
+                }
+            }
+        }
+
+        discoveredTags.take(15).forEach { (tagName, count) ->
+            val tagFilterId = "TAG:$tagName"
+            val isSelected = selectedCategory.equals(tagFilterId, ignoreCase = true)
+            val textColor = if (isSelected) {
+                if (isDark) Color.White else Color(0xFF0F172A)
+            } else {
+                if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+            }
+
+            LiquidGlassPill(
+                isDark = isDark,
+                isSelected = isSelected,
+                tint = GlassTint.AMETHYST,
+                onClick = {
+                    if (isSelected) onSelectCategory("ALL") else onSelectCategory(tagFilterId)
+                },
+                testTag = if (includeTestTags) "category_chip_tag_$tagName" else "category_chip_blur_tag_$tagName",
+                modifier = Modifier.padding(vertical = 2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tag,
+                        contentDescription = if (includeTestTags) "#$tagName" else null,
+                        tint = if (isSelected) GlassTint.AMETHYST.accentColor else textColor,
+                        modifier = Modifier.padding(end = 1.dp)
+                    )
+                    Text(
+                        text = "$tagName ($count)",
+                        fontSize = 12.5.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = textColor
                     )

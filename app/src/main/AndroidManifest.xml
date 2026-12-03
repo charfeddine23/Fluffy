@@ -84,6 +84,33 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".widget.FluffyPinnedWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_pinned_note_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.widget.ACTION_PREV_NOTE" />
+                <action android:name="com.example.widget.ACTION_NEXT_NOTE" />
+                <action android:name="com.example.widget.ACTION_TOGGLE_TASK" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/fluffy_pinned_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.FluffyQuickCaptureWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_quick_capture_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/fluffy_quick_capture_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

@@ -27,6 +27,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,9 +50,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -68,8 +71,11 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -131,8 +137,11 @@ import com.example.data.model.InsertFeatureType
 import com.example.data.model.MarkdownTableData
 import com.example.data.model.NoteBackgroundCanvas
 import com.example.data.model.NoteBackgroundCatalog
+import com.example.data.model.NoteBacklinkCodec
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.NoteTagExtractor
+import com.example.data.model.NoteTemplateOption
 import com.example.data.model.RichFormatAction
 import com.example.data.model.RichTextCodec
 import com.example.data.storage.AudioCloudPolicy
@@ -148,10 +157,14 @@ import com.example.ui.components.EditorQuickMetaStrip
 import com.example.ui.components.EditorTopAppBar
 import com.example.ui.components.EditorUndoRedoController
 import com.example.ui.components.InsertFeaturesBottomSheet
+import com.example.ui.components.NoteExportSheet
 import com.example.ui.components.NoteReminderDialog
+import com.example.ui.components.NoteTemplatesDialog
+import com.example.ui.components.PomodoroFocusBar
 import com.example.ui.components.ProgressBarPickerDialog
 import com.example.ui.components.RichContentView
 import com.example.ui.components.SegmentedRichPageEditor
+import com.example.ui.components.SketchCanvasDialog
 import com.example.ui.components.SlashCommandId
 import com.example.ui.components.SlashCommandPalette
 import com.example.ui.components.StarRatingPickerDialog
@@ -238,7 +251,10 @@ fun NoteEditorScreen(
     initialFontSizeSp: Float = 16f,
     initialTextAlign: TextAlign = TextAlign.Start,
     onFontSizeChanged: (Float) -> Unit = {},
-    onTextAlignChanged: (TextAlign) -> Unit = {}
+    onTextAlignChanged: (TextAlign) -> Unit = {},
+    allNotes: List<NoteEntity> = emptyList(),
+    onOpenLinkedNote: (NoteEntity) -> Unit = {},
+    onFilterByTag: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val playbackController = rememberAudioPlaybackController()
@@ -302,6 +318,11 @@ fun NoteEditorScreen(
     var showProgressBarDialog by remember { mutableStateOf(false) }
     var showStatusBadgeDialog by remember { mutableStateOf(false) }
     var showImageScanDialog by remember { mutableStateOf(false) }
+    var showSketchDialog by remember { mutableStateOf(false) }
+    var showTemplatesDialog by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var showPomodoroBar by remember(noteIdentityKey) { mutableStateOf(false) }
+    var ocrPreviewText by remember { mutableStateOf<String?>(null) }
     var isExtractingOcr by remember { mutableStateOf(false) }
     var isAttachingImage by remember { mutableStateOf(false) }
     var showLocalSize900KbWarningDialog by remember(noteIdentityKey) { mutableStateOf(false) }
@@ -782,6 +803,106 @@ fun NoteEditorScreen(
 
     val currentLang = LocalAppLanguage.current
 
+    fun extractOcrFromLocalImagePath(rawPath: String) {
+        if (isExtractingOcr) return
+        val normalized = NoteImageStorageManager.normalizeLocalPath(rawPath)
+        val targetPageIdx = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        coroutineScope.launch {
+            isExtractingOcr = true
+            try {
+                val extracted = withContext(Dispatchers.IO) {
+                    val bmp = BitmapFactory.decodeFile(normalized) ?: return@withContext ""
+                    try {
+                        OfflineOcrAndBarcodeEngine.extractTextOffline(bmp, context).fullText.trim()
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
+                if (extracted.isNotBlank()) {
+                    if (isEditMode) {
+                        undoRedoController.recordChange(
+                            EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), targetPageIdx)
+                        )
+                        val segResult = insertSnippetInSegmentedPage(
+                            pageText = pages[targetPageIdx],
+                            preferredSegmentIndex = activeSegmentByPage[targetPageIdx] ?: 0,
+                            segmentSelections = pageSegmentSelections(targetPageIdx),
+                            snippet = extracted,
+                            ensureNewLinePrefix = true
+                        )
+                        updatePageTextBounded(targetPageIdx, segResult.updatedPageText)
+                        val latestSegments = RichTextCodec.splitPageIntoEditorSegments(pages[targetPageIdx])
+                        val (_, newSeg) = resolveActiveTextSegment(latestSegments, segResult.targetSegmentIndex)
+                        activeSegmentByPage[targetPageIdx] = segResult.targetSegmentIndex
+                        segmentSelections["$targetPageIdx:${segResult.targetSegmentIndex}"] = TextRange(
+                            segResult.updatedSelection.start.coerceIn(0, newSeg.text.length),
+                            segResult.updatedSelection.end.coerceIn(0, newSeg.text.length)
+                        )
+                        segmentCompositions["$targetPageIdx:${segResult.targetSegmentIndex}"] = null
+                        pendingStylesByPage.remove(targetPageIdx)
+                        justCopiedPage = true
+                        copyFeedbackMessage = translateText(
+                            currentLang,
+                            ar = "تم استخراج النص من الصورة وإدراجه ✓",
+                            fr = "Texte extrait et inséré ✓",
+                            en = "Text extracted from photo & inserted ✓",
+                            tzm = "Aḍris yettwakkes-d seg tugna ✓"
+                        )
+                    } else {
+                        ocrPreviewText = extracted
+                    }
+                } else {
+                    justCopiedPage = false
+                    copyFeedbackMessage = translateText(
+                        currentLang,
+                        ar = "لم يتم العثور على نص واضح في الصورة",
+                        fr = "Aucun texte détecté dans l'image",
+                        en = "No readable text found in image",
+                        tzm = "Ulac aḍris ibanen deg tugna"
+                    )
+                }
+            } finally {
+                isExtractingOcr = false
+            }
+        }
+    }
+
+    fun applyTemplateToDraft(tpl: NoteTemplateOption) {
+        val targetPageIdx = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        undoRedoController.recordChange(
+            EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), targetPageIdx)
+        )
+        if (title.isBlank()) {
+            updateTitleBounded(tpl.localizedTitle(currentLang))
+        }
+        val bodySnippet = tpl.localizedBody(currentLang)
+        if (pages[targetPageIdx].isBlank()) {
+            updatePageTextBounded(targetPageIdx, bodySnippet)
+            clearPageSegments(targetPageIdx)
+            activeSegmentByPage[targetPageIdx] = 0
+        } else {
+            applySnippetToPage(targetPageIdx, bodySnippet, ensureNewLinePrefix = true)
+        }
+        if (category.isBlank()) {
+            category = tpl.category
+        }
+        if (selectedTint == GlassTint.FROST) {
+            selectedTint = tpl.tint
+        }
+        val tplChecklist = tpl.localizedChecklist(currentLang)
+        if (checklistItems.isEmpty() && tplChecklist.isNotEmpty()) {
+            checklistItems.addAll(tplChecklist)
+        }
+        justCopiedPage = true
+        copyFeedbackMessage = translateText(
+            currentLang,
+            ar = "تم تطبيق القالب ✓",
+            fr = "Modèle appliqué ✓",
+            en = "Template applied ✓",
+            tzm = "Amud yettwasnas ✓"
+        )
+    }
+
     fun attachImageUrisToActivePage(uris: List<Uri>) {
         if (uris.isEmpty() || isAttachingImage) return
         val targetPageIdx = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
@@ -1148,7 +1269,7 @@ fun NoteEditorScreen(
                     onMoveToVault(buildCurrentEditorNote())
                 },
                 onExportNote = {
-                    shareNoteText(context, title, encodedPageEntries, checklistItems, isArabic)
+                    showExportSheet = true
                 },
                 onCopyPage = {
                     val currentReadPageIdx = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
@@ -1238,27 +1359,171 @@ fun NoteEditorScreen(
                 val wordCount = remember(encodedPageEntries) {
                     NotePagesCodec.countWords(encodedPageEntries)
                 }
-                EditorQuickMetaStrip(
-                    category = category,
-                    selectedTint = selectedTint,
-                    wordCount = wordCount,
-                    audioDurationSec = audioDurationSec,
-                    isFindOpen = showFindBar,
+                val detectedTags = remember(title, pagesSnapshot, pageTitlesSnapshot, checklistItems.toList()) {
+                    val set = LinkedHashSet<String>()
+                    set.addAll(NoteTagExtractor.extractTagsFromText(title))
+                    pageTitlesSnapshot.forEach { set.addAll(NoteTagExtractor.extractTagsFromText(it)) }
+                    pagesSnapshot.forEach { set.addAll(NoteTagExtractor.extractTagsFromText(it)) }
+                    checklistItems.forEach { set.addAll(NoteTagExtractor.extractTagsFromText(it.text)) }
+                    set.toList()
+                }
+                val outgoingLinkTitles = remember(title, pagesSnapshot, checklistItems.toList()) {
+                    val set = LinkedHashSet<String>()
+                    set.addAll(NoteBacklinkCodec.extractOutgoingLinks(title))
+                    pagesSnapshot.forEach { set.addAll(NoteBacklinkCodec.extractOutgoingLinks(it)) }
+                    checklistItems.forEach { set.addAll(NoteBacklinkCodec.extractOutgoingLinks(it.text)) }
+                    set.toList()
+                }
+                val resolvedOutgoing = remember(outgoingLinkTitles, note.id, allNotes) {
+                    NoteBacklinkCodec.resolveLinkedNotes(outgoingLinkTitles, note.id, allNotes)
+                }
+                val incomingBacklinks = remember(note.id, title, allNotes) {
+                    NoteBacklinkCodec.findIncomingBacklinks(note.id, title, allNotes)
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    EditorQuickMetaStrip(
+                        category = category,
+                        selectedTint = selectedTint,
+                        wordCount = wordCount,
+                        audioDurationSec = audioDurationSec,
+                        isFindOpen = showFindBar,
+                        isDark = effectiveDark,
+                        isArabic = isArabic,
+                        accentColor = accentColor,
+                        textColor = textColor,
+                        metaColor = metaColor,
+                        pillFill = pillFill,
+                        onOpenStyleSheet = {
+                            styleSheetInitialTab = if (activeBgPreset != null) 1 else 0
+                            showStyleSheet = true
+                        },
+                        onToggleFind = { showFindBar = !showFindBar },
+                        onOpenOutline = { showOutlineSheet = true },
+                        onAddImage = if (isEditMode) ::launchAddImagePicker else null,
+                        imageCount = attachedImagesCount,
+                        onOpenSketch = if (isEditMode) { { showSketchDialog = true } } else null,
+                        onOpenTemplates = if (isEditMode) { { showTemplatesDialog = true } } else null,
+                        isPomodoroOpen = showPomodoroBar,
+                        onTogglePomodoro = { showPomodoroBar = !showPomodoroBar },
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    )
+
+                    if (detectedTags.isNotEmpty() || resolvedOutgoing.isNotEmpty() || incomingBacklinks.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .padding(bottom = 6.dp)
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("editor_tags_backlinks_strip"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            detectedTags.forEach { tag ->
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 28.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = if (effectiveDark) 0.20f else 0.12f))
+                                        .border(0.8.dp, accentColor.copy(alpha = 0.42f), CircleShape)
+                                        .clickable { onFilterByTag(tag) }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        .testTag("editor_tag_chip_$tag"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Tag,
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = tag,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            resolvedOutgoing.forEach { (linkTitle, targetNote) ->
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 28.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (targetNote != null) Color(0xFF0EA5E9).copy(alpha = if (effectiveDark) 0.20f else 0.12f)
+                                            else pillFill.copy(alpha = 0.55f)
+                                        )
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = if (targetNote != null) Color(0xFF0EA5E9).copy(alpha = 0.45f) else metaColor.copy(alpha = 0.25f),
+                                            shape = CircleShape
+                                        )
+                                        .clickable(enabled = targetNote != null) {
+                                            targetNote?.let(onOpenLinkedNote)
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        .testTag("editor_outgoing_backlink_$linkTitle"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Link,
+                                        contentDescription = null,
+                                        tint = if (targetNote != null) Color(0xFF38BDF8) else metaColor,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = linkTitle,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (targetNote != null) Color(0xFF38BDF8) else metaColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            incomingBacklinks.forEach { sourceNote ->
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 28.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFA855F7).copy(alpha = if (effectiveDark) 0.20f else 0.12f))
+                                        .border(0.8.dp, Color(0xFFA855F7).copy(alpha = 0.42f), CircleShape)
+                                        .clickable { onOpenLinkedNote(sourceNote) }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        .testTag("editor_incoming_backlink_${sourceNote.id}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = "← ${sourceNote.title}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFC084FC),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showPomodoroBar) {
+                PomodoroFocusBar(
                     isDark = effectiveDark,
-                    isArabic = isArabic,
                     accentColor = accentColor,
                     textColor = textColor,
                     metaColor = metaColor,
-                    pillFill = pillFill,
-                    onOpenStyleSheet = {
-                        styleSheetInitialTab = if (activeBgPreset != null) 1 else 0
-                        showStyleSheet = true
-                    },
-                    onToggleFind = { showFindBar = !showFindBar },
-                    onOpenOutline = { showOutlineSheet = true },
-                    onAddImage = if (isEditMode) ::launchAddImagePicker else null,
-                    imageCount = attachedImagesCount,
-                    modifier = Modifier.padding(horizontal = 20.dp)
+                    onClose = { showPomodoroBar = false },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
                 )
             }
 
@@ -1698,7 +1963,8 @@ fun NoteEditorScreen(
                                         activeSegmentByPage[pageIndex] = 0
                                         pendingStylesByPage.remove(pageIndex)
                                     },
-                                    textAlign = editorTextAlign
+                                    textAlign = editorTextAlign,
+                                    onExtractImageOcr = { imgPath -> extractOcrFromLocalImagePath(imgPath) }
                                 )
                             } else {
                                 SelectionContainer {
@@ -1718,6 +1984,7 @@ fun NoteEditorScreen(
                                                 triggerImmediateSaveIfViewMode()
                                             }
                                         },
+                                        onExtractImageOcr = { imgPath -> extractOcrFromLocalImagePath(imgPath) },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = remainingMinHeight)
@@ -1869,6 +2136,77 @@ fun NoteEditorScreen(
                             color = accentColor.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
                         )
                     }
+                    val activeBacklinkQuery = NoteBacklinkCodec.extractActiveBacklinkQuery(resolvedSeg.text, activeSegSel.max)
+                    val matchingBacklinkNotes = remember(activeBacklinkQuery?.query, allNotes, note.id) {
+                        if (activeBacklinkQuery == null) emptyList()
+                        else NoteBacklinkCodec.filterCandidateNotes(activeBacklinkQuery.query, note.id, allNotes)
+                    }
+                    if (activeBacklinkQuery != null && matchingBacklinkNotes.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (effectiveDark) Color(0xFF0F172A).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.95f))
+                                .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("backlink_autocomplete_bar"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(matchingBacklinkNotes, key = { it.id }) { candidate ->
+                                Row(
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF38BDF8).copy(alpha = if (effectiveDark) 0.18f else 0.12f))
+                                        .border(0.8.dp, Color(0xFF38BDF8).copy(alpha = 0.4f), CircleShape)
+                                        .clickable {
+                                            val bStart = activeBacklinkQuery.bracketStartInSegment.coerceIn(0, resolvedSeg.text.length)
+                                            val bEnd = activeBacklinkQuery.cursorInSegment.coerceIn(bStart, resolvedSeg.text.length)
+                                            val replacement = "[[${candidate.title.trim()}]] "
+                                            val newSegText = resolvedSeg.text.substring(0, bStart) + replacement + resolvedSeg.text.substring(bEnd)
+                                            val segments = RichTextCodec.splitPageIntoEditorSegments(pages[activePageIdx])
+                                            val hasTableBefore = resolvedSegIdx > 0 && segments.getOrNull(resolvedSegIdx - 1) !is EditorPageSegment.TextSegment
+                                            val hasTableAfter = resolvedSegIdx < segments.lastIndex && segments.getOrNull(resolvedSegIdx + 1) !is EditorPageSegment.TextSegment
+                                            val updatedPage = RichTextCodec.replaceSegmentInPage(
+                                                rawText = pages[activePageIdx],
+                                                segStart = resolvedSeg.startOffset,
+                                                segEnd = resolvedSeg.endOffset,
+                                                newSegmentText = newSegText,
+                                                hasTableBefore = hasTableBefore,
+                                                hasTableAfter = hasTableAfter
+                                            )
+                                            updatePageTextBounded(activePageIdx, updatedPage)
+                                            val newCursor = (bStart + replacement.length).coerceIn(0, newSegText.length)
+                                            activeSegmentByPage[activePageIdx] = resolvedSegIdx
+                                            segmentSelections["$activePageIdx:$resolvedSegIdx"] = TextRange(newCursor)
+                                            segmentCompositions["$activePageIdx:$resolvedSegIdx"] = null
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        .testTag("backlink_suggestion_${candidate.id}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Link,
+                                        contentDescription = null,
+                                        tint = Color(0xFF38BDF8),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = candidate.title,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     val activeSlashQuery = extractActiveSlashQuery(resolvedSeg.text, activeSegSel.max)
                     val matchingSlashCmds = remember(activeSlashQuery?.query, isArabic) {
                         if (activeSlashQuery == null) emptyList()
@@ -1918,6 +2256,9 @@ fun NoteEditorScreen(
                                     SlashCommandId.STATUS_BADGE -> showStatusBadgeDialog = true
                                     SlashCommandId.VOICE_MEMO -> showVoiceRecorderDialog = true
                                     SlashCommandId.ADD_IMAGE -> launchAddImagePicker()
+                                    SlashCommandId.SKETCH -> showSketchDialog = true
+                                    SlashCommandId.TEMPLATE -> showTemplatesDialog = true
+                                    SlashCommandId.POMODORO -> showPomodoroBar = true
                                     SlashCommandId.IMAGE_OCR -> showImageScanDialog = true
                                 }
                             }
@@ -2743,6 +3084,169 @@ fun NoteEditorScreen(
                 },
                 onDismiss = { showOutlineSheet = false }
             )
+        }
+
+        if (showSketchDialog) {
+            val activeIdx = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+            SketchCanvasDialog(
+                isDark = effectiveDark,
+                accentColor = accentColor,
+                onDismiss = { showSketchDialog = false },
+                onSaveSketch = { filePath, _ ->
+                    showSketchDialog = false
+                    undoRedoController.recordChange(
+                        EditorPageSnapshot(title, pages.toList(), pageTitles.toList(), activeIdx)
+                    )
+                    val updatedPage = insertImageInSegmentedPage(
+                        pageText = pages[activeIdx],
+                        preferredSegmentIndex = activeSegmentByPage[activeIdx] ?: 0,
+                        segmentSelections = pageSegmentSelections(activeIdx),
+                        imagePath = filePath,
+                        alt = "Sketch"
+                    )
+                    pages[activeIdx] = updatedPage
+                    clearPageSegments(activeIdx)
+                    val latestSegments = RichTextCodec.splitPageIntoEditorSegments(updatedPage)
+                    val tailIdx = latestSegments.indexOfLast { it is EditorPageSegment.TextSegment }.coerceAtLeast(0)
+                    activeSegmentByPage[activeIdx] = tailIdx
+                    segmentSelections["$activeIdx:$tailIdx"] = TextRange(0)
+                    pendingStylesByPage.remove(activeIdx)
+
+                    val updatedEncodedPages = pages.indices.map { idx ->
+                        NotePagesCodec.encodePageEntry(pageTitles.getOrElse(idx) { "" }, pages[idx])
+                    }
+                    val newTotalBytes = NoteImageStorageManager.calculateTotalNoteBytes(
+                        title = title,
+                        encodedPages = updatedEncodedPages,
+                        checklist = checklistItems.toList()
+                    )
+                    if (NoteImageStorageManager.isOverLocalThreshold(newTotalBytes)) {
+                        warned900KbForCurrentNote = true
+                        previousIsOver900Kb = true
+                        showLocalSize900KbWarningDialog = true
+                    }
+                    justCopiedPage = true
+                    copyFeedbackMessage = translateText(
+                        currentLang,
+                        ar = "تم إدراج الرسم في الصفحة ✓",
+                        fr = "Croquis inséré ✓",
+                        en = "Sketch inserted ✓",
+                        tzm = "Asuneɣ yerna ✓"
+                    )
+                }
+            )
+        }
+
+        if (showTemplatesDialog) {
+            NoteTemplatesDialog(
+                isDark = effectiveDark,
+                accentColor = accentColor,
+                textColor = textColor,
+                metaColor = metaColor,
+                onSelectTemplate = { tpl -> applyTemplateToDraft(tpl) },
+                onDismiss = { showTemplatesDialog = false }
+            )
+        }
+
+        if (showExportSheet) {
+            NoteExportSheet(
+                title = title,
+                pages = encodedPageEntries,
+                checklist = checklistItems.toList(),
+                isDark = effectiveDark,
+                isArabic = isArabic,
+                accentColor = accentColor,
+                textColor = textColor,
+                metaColor = metaColor,
+                onSharePlainText = {
+                    shareNoteText(context, title, encodedPageEntries, checklistItems, isArabic)
+                },
+                onDismiss = { showExportSheet = false }
+            )
+        }
+
+        ocrPreviewText?.let { recognizedText ->
+            Dialog(onDismissRequest = { ocrPreviewText = null }) {
+                LiquidGlassCard(
+                    isDark = effectiveDark,
+                    tint = selectedTint,
+                    shape = RoundedCornerShape(24.dp),
+                    borderWidth = 1.2.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("image_ocr_preview_dialog")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = tr("النص المستخرج من الصورة (OCR)", "Texte extrait (OCR)", "Extracted Photo Text (OCR)", "Aḍris yettwaksen (OCR)"),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textColor
+                        )
+                        SelectionContainer {
+                            Text(
+                                text = recognizedText,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                color = bodyColor,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 260.dp)
+                                    .verticalScroll(rememberScrollState())
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FluffyButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("OCR Text", recognizedText))
+                                    ocrPreviewText = null
+                                    justCopiedPage = true
+                                    copyFeedbackMessage = translateText(
+                                        currentLang,
+                                        ar = "تم نسخ النص المستخرج ✓",
+                                        fr = "Texte copié ✓",
+                                        en = "Extracted text copied ✓",
+                                        tzm = "Aḍris yenɣel ✓"
+                                    )
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                accentTint = accentColor,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 46.dp)
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(tr("نسخ", "Copier", "Copy", "Nɣel"), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                            FluffyButton(
+                                onClick = {
+                                    val targetIdx = pagerState.currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+                                    ocrPreviewText = null
+                                    isEditMode = true
+                                    applySnippetToPage(targetIdx, recognizedText, ensureNewLinePrefix = true)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                accentTint = Color(0xFF10B981),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 46.dp)
+                            ) {
+                                Text(tr("إدراج في الملاحظة", "Insérer", "Insert", "Sekcem"), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

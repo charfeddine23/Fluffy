@@ -92,6 +92,7 @@ import com.example.ui.components.KanbanBoardView
 import com.example.ui.components.MagazineNoteCard
 import com.example.ui.components.NoteCard
 import com.example.ui.components.NoteReminderDialog
+import com.example.ui.components.NoteTemplatesDialog
 import com.example.ui.components.SettingsDrawer
 import com.example.ui.components.SmartStacksView
 import com.example.ui.components.SpotlightCommandSheet
@@ -160,6 +161,7 @@ fun FluffyHomeScreen(
     val profileAvatarChoice by viewModel.profileAvatarChoice.collectAsState()
     val useGoogleAccountName by viewModel.useGoogleAccountName.collectAsState()
     val appearanceConfig by viewModel.appearanceConfig.collectAsState()
+    val discoveredTags by viewModel.allDiscoveredTags.collectAsState()
     val systemIsDark = androidx.compose.foundation.isSystemInDarkTheme()
     val archivedNotes by viewModel.archivedNotes.collectAsState()
     val trashedNotes by viewModel.trashedNotes.collectAsState()
@@ -176,6 +178,7 @@ fun FluffyHomeScreen(
     var selectedNoteIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var reminderTargetNote by remember { mutableStateOf<NoteEntity?>(null) }
     var showSpotlightSheet by remember { mutableStateOf(false) }
+    var showTemplatesDialog by remember { mutableStateOf(false) }
     var currentPointerPos by remember { mutableStateOf(Offset.Zero) }
     var grabOffsetInsideCard by remember { mutableStateOf(Offset.Zero) }
     var pendingCommitOrderIds by remember { mutableStateOf<List<Long>?>(null) }
@@ -568,6 +571,7 @@ fun FluffyHomeScreen(
                         isDark = isDark,
                         isArabic = isArabic,
                         selectedCategory = selectedCategory,
+                        discoveredTags = discoveredTags,
                         onSelectCategory = { viewModel.selectCategory(it) }
                     )
                 }
@@ -1588,7 +1592,9 @@ fun FluffyHomeScreen(
                     onToggleDynamicColor = { viewModel.setUseDynamicColor(it) },
                     onSelectCustomAccent = { viewModel.setCustomAccentArgb(it) },
                     onToggleReduceMotion = { viewModel.setReduceMotionEnabled(it) },
-                    onResetAppearance = { viewModel.resetAppearanceToDefaults() }
+                    onResetAppearance = { viewModel.resetAppearanceToDefaults() },
+                    onUpdateLiquidGlassLab = { transform -> viewModel.updateLiquidGlassLab(transform) },
+                    onResetLiquidGlassLab = { viewModel.resetLiquidGlassLabDefaults() }
                 )
             )
         }
@@ -1629,7 +1635,25 @@ fun FluffyHomeScreen(
                 onOpenPdfStudio = onOpenPdfStudio,
                 onOpenVault = { viewModel.openVault() },
                 onOpenStats = { viewModel.showStatsSheet.value = true },
-                onOpenThemes = { viewModel.openThemesScreen(fromSettings = false) }
+                onOpenThemes = { viewModel.openThemesScreen(fromSettings = false) },
+                onOpenTemplates = { showTemplatesDialog = true }
+            )
+        }
+
+        if (showTemplatesDialog) {
+            val activeAccent = LocalAppThemePreset.current.primary
+            val tplTextColor = if (isDark) Color.White else Color(0xFF0F172A)
+            val tplMetaColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+            NoteTemplatesDialog(
+                isDark = isDark,
+                accentColor = activeAccent,
+                textColor = tplTextColor,
+                metaColor = tplMetaColor,
+                onSelectTemplate = { tpl ->
+                    showTemplatesDialog = false
+                    viewModel.openNewNoteFromTemplate(tpl)
+                },
+                onDismiss = { showTemplatesDialog = false }
             )
         }
 
