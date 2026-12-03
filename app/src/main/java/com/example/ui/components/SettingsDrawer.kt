@@ -661,12 +661,31 @@ fun SettingsDrawer(
                         label = "settings_page_transition",
                         modifier = Modifier.weight(1f)
                     ) { page ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            when (page) {
+                        if (page == SettingsPage.LIQUID_GLASS_LAB) {
+                            LiquidGlassLabContent(
+                                labConfig = appearanceConfig.liquidGlassLab,
+                                callbacks = LiquidGlassLabCallbacks(
+                                    onUpdateLab = appearanceCallbacks.onUpdateLiquidGlassLab,
+                                    onResetDefaults = appearanceCallbacks.onResetLiquidGlassLab
+                                ),
+                                activePreset = activePreset,
+                                effectiveDark = effectiveDark,
+                                isArabic = isArabic,
+                                cardTileColor = cardTileColor,
+                                dividerColor = dividerColor,
+                                primaryAccent = primaryAccent,
+                                secondaryAccent = secondaryAccent,
+                                tertiaryAccent = tertiaryAccent,
+                                textColor = textColor,
+                                subTextColor = subTextColor
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                            ) {
+                                when (page) {
                                 SettingsPage.ROOT -> {
                                     // 1. Topmost Button: Account & Cloud
                                     LiquidGlassCard(
@@ -1797,25 +1816,7 @@ fun SettingsDrawer(
                                     )
                                 }
 
-                                SettingsPage.LIQUID_GLASS_LAB -> {
-                                    LiquidGlassLabContent(
-                                        labConfig = appearanceConfig.liquidGlassLab,
-                                        callbacks = LiquidGlassLabCallbacks(
-                                            onUpdateLab = appearanceCallbacks.onUpdateLiquidGlassLab,
-                                            onResetDefaults = appearanceCallbacks.onResetLiquidGlassLab
-                                        ),
-                                        activePreset = activePreset,
-                                        effectiveDark = effectiveDark,
-                                        isArabic = isArabic,
-                                        cardTileColor = cardTileColor,
-                                        dividerColor = dividerColor,
-                                        primaryAccent = primaryAccent,
-                                        secondaryAccent = secondaryAccent,
-                                        tertiaryAccent = tertiaryAccent,
-                                        textColor = textColor,
-                                        subTextColor = subTextColor
-                                    )
-                                }
+                                SettingsPage.LIQUID_GLASS_LAB -> Unit
 
                                 SettingsPage.FAB_MENU_DESIGN -> {
                                     // 1. Master Enable/Disable Switch (Disable reverts to Original)
@@ -2568,6 +2569,7 @@ fun SettingsDrawer(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
@@ -107,99 +109,10 @@ fun LiquidGlassLabContent(
 
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .testTag("liquid_glass_lab_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .fillMaxSize()
+            .testTag("liquid_glass_lab_screen")
     ) {
-        // 1. Master Enable Toggle Card
-        LiquidGlassCard(
-            isDark = effectiveDark,
-            tint = if (labConfig.enabled) GlassTint.CYAN else GlassTint.FROST,
-            shape = RoundedCornerShape(20.dp),
-            borderWidth = 1.dp,
-            customFill = cardTileColor,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 64.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = true)
-                    ) {
-                        callbacks.onUpdateLab { it.copy(enabled = !it.enabled) }
-                    }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(primaryAccent.copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Science,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = tr(
-                                "تفعيل الزجاج السائل في التطبيق",
-                                "Activer Liquid Glass global",
-                                "Enable Liquid Glass App-Wide",
-                                "Rmed Liquid Glass deg usnas"
-                            ),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor
-                        )
-                        Text(
-                            text = if (labConfig.enabled) {
-                                tr(
-                                    "مفعّل — كل الأزرار والنوافذ تتبع تعديلاتك الآن",
-                                    "Actif — boutons et fenêtres adaptés en direct",
-                                    "Active — All buttons & panels use your AGSL optics",
-                                    "Yermed — tiqeffalin s tefses n AGSL"
-                                )
-                            } else {
-                                tr(
-                                    "جرّب الإعدادات في الأعلى ثم فعّل للتطبيق الكامل",
-                                    "Ajustez ci-dessous puis activez pour tout l'app",
-                                    "Tune optics below, then enable across buttons & windows",
-                                    "Sefled ddaw-a sakin rmed"
-                                )
-                            },
-                            fontSize = 11.5.sp,
-                            color = if (labConfig.enabled) Color(0xFF34D399) else subTextColor
-                        )
-                    }
-                }
-                Switch(
-                    checked = labConfig.enabled,
-                    onCheckedChange = { enabled ->
-                        callbacks.onUpdateLab { it.copy(enabled = enabled) }
-                    },
-                    modifier = Modifier.testTag("liquid_glass_lab_master_switch"),
-                    colors = switchColors
-                )
-            }
-        }
-
-        // 2. Live Interactive AGSL Optical Refraction Preview Stage
+        // 1. Pinned / Fixed Live Interactive AGSL Optical Refraction Preview Stage
         LiquidGlassPreviewStage(
             labConfig = labConfig,
             activePreset = activePreset,
@@ -213,6 +126,104 @@ fun LiquidGlassLabContent(
             sampleTapCount = sampleTapCount,
             onSampleTap = { sampleTapCount++ }
         )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 2. Independently Scrollable Controls (Master Switch, Presets & Sliders)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Master Enable Toggle Card
+            LiquidGlassCard(
+                isDark = effectiveDark,
+                tint = if (labConfig.enabled) GlassTint.CYAN else GlassTint.FROST,
+                shape = RoundedCornerShape(20.dp),
+                borderWidth = 1.dp,
+                customFill = cardTileColor,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 64.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = true)
+                        ) {
+                            callbacks.onUpdateLab { it.copy(enabled = !it.enabled) }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(primaryAccent.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Science,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = tr(
+                                    "تفعيل الزجاج السائل في التطبيق",
+                                    "Activer Liquid Glass global",
+                                    "Enable Liquid Glass App-Wide",
+                                    "Rmed Liquid Glass deg usnas"
+                                ),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                            Text(
+                                text = if (labConfig.enabled) {
+                                    tr(
+                                        "مفعّل — كل الأزرار والنوافذ تتبع تعديلاتك الآن",
+                                        "Actif — boutons et fenêtres adaptés en direct",
+                                        "Active — All buttons & panels use your AGSL optics",
+                                        "Yermed — tiqeffalin s tefses n AGSL"
+                                    )
+                                } else {
+                                    tr(
+                                        "جرّب الإعدادات في الأسفل ثم فعّل للتطبيق الكامل",
+                                        "Ajustez ci-dessous puis activez pour tout l'app",
+                                        "Tune optics below, then enable across buttons & windows",
+                                        "Sefled ddaw-a sakin rmed"
+                                    )
+                                },
+                                fontSize = 11.5.sp,
+                                color = if (labConfig.enabled) Color(0xFF34D399) else subTextColor
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = labConfig.enabled,
+                        onCheckedChange = { enabled ->
+                            callbacks.onUpdateLab { it.copy(enabled = enabled) }
+                        },
+                        modifier = Modifier.testTag("liquid_glass_lab_master_switch"),
+                        colors = switchColors
+                    )
+                }
+            }
 
         // Quick 1-Tap Optical Presets for Practical Editing
         FlowRow(
@@ -487,6 +498,7 @@ fun LiquidGlassLabContent(
                 ) { v -> callbacks.onUpdateLab { it.copy(chromaticDispersion = v) } }
             }
         }
+        }
     }
 }
 
@@ -603,7 +615,7 @@ private fun LiquidGlassPreviewStage(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(216.dp)
+            .height(178.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(stageBg)
             .border(1.dp, primaryAccent.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
@@ -623,7 +635,7 @@ private fun LiquidGlassPreviewStage(
                     translationX = (if (reduceMotion) 0f else sin(phase.toDouble()).toFloat() * 44f) +
                         dragShiftState.floatValue
                 }
-                .padding(horizontal = 12.dp, vertical = 18.dp)
+                .padding(horizontal = 12.dp, vertical = 14.dp)
         )
 
         // Central Glass Specimen Card driven directly by AGSL RuntimeShader uniforms
@@ -631,7 +643,7 @@ private fun LiquidGlassPreviewStage(
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth(0.88f)
-                .height(148.dp)
+                .height(132.dp)
                 .clip(previewCorner)
         ) {
             // Optical refraction / blur shader backdrop layer (renders colorful cards directly through uContent)

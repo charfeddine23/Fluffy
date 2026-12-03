@@ -326,11 +326,13 @@ class PowerFeaturesAndLiquidGlassLabTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("liquid_glass_lab_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("liquid_glass_lab_preview_stage").assertIsDisplayed()
         composeRule.onNodeWithTag("liquid_glass_lab_master_switch").assertIsDisplayed()
         composeRule.onNodeWithTag("lab_slider_edge_falloff").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_slider_lens_zoom").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_slider_refraction_curve").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_slider_chromatic_dispersion").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("liquid_glass_lab_preview_stage").assertIsDisplayed()
 
         composeRule.onNodeWithTag("liquid_glass_lab_reset_btn").performScrollTo().performClick()
         assertTrue(resetTriggered)
