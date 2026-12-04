@@ -542,4 +542,52 @@ class PowerFeaturesAndLiquidGlassLabTest {
         composeRule.onNodeWithTag("dock_add_btn").performScrollTo().assertIsDisplayed()
         audioController.release()
     }
+
+    @Test
+    fun overlaySurfaces_useFivePercentTransparencyWhenLiquidGlassLabEnabled() {
+        var resolvedLabOverlayAlpha = 0f
+        var resolvedSolidFallbackAlpha = 0f
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalAppLanguage provides AppLanguage.ENGLISH,
+                LocalAppThemePreset provides AppThemeRegistry.defaultDark,
+                LocalAppearanceConfig provides AppearanceConfig(
+                    liquidGlassLab = LiquidGlassLabConfig(enabled = true, tintScrim = 0.08f)
+                )
+            ) {
+                resolvedLabOverlayAlpha = com.example.ui.glass.liquidGlassOverlayContainerColor(
+                    baseColor = Color(0xFF0F172A),
+                    fallbackAlpha = 1f
+                ).alpha
+                LiquidGlassCard(
+                    isDark = true,
+                    isOverlaySurface = true,
+                    testTag = "overlay_surface_card"
+                ) {
+                    Text("Overlay Dialog")
+                }
+            }
+
+            val solidPreset = AppThemeRegistry.defaultDark.copy(group = com.example.ui.theme.AppThemeGroup.CLASSIC)
+            CompositionLocalProvider(
+                LocalAppLanguage provides AppLanguage.ENGLISH,
+                LocalAppThemePreset provides solidPreset,
+                LocalAppearanceConfig provides AppearanceConfig(
+                    liquidGlassLab = LiquidGlassLabConfig(enabled = false)
+                )
+            ) {
+                resolvedSolidFallbackAlpha = com.example.ui.glass.liquidGlassOverlayContainerColor(
+                    baseColor = Color.White,
+                    fallbackAlpha = 0.98f
+                ).alpha
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(0.95f, com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA, 0.001f)
+        assertEquals(0.95f, resolvedLabOverlayAlpha, 0.001f)
+        assertEquals(0.98f, resolvedSolidFallbackAlpha, 0.001f)
+        composeRule.onNodeWithTag("overlay_surface_card").assertIsDisplayed()
+    }
 }

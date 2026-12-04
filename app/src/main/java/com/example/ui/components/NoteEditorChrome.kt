@@ -104,6 +104,7 @@ import com.example.ui.theme.tr
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
+import com.example.ui.glass.liquidGlassOverlayContainerColor
 import com.example.ui.theme.LocalAppFontFamily
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
@@ -413,7 +414,7 @@ fun EditorTopAppBar(
                 DropdownMenu(
                     expanded = showOverflowMenu,
                     onDismissRequest = { showOverflowMenu = false },
-                    containerColor = if (lab.enabled) menuBase.copy(alpha = (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f)) else menuBase,
+                    containerColor = liquidGlassOverlayContainerColor(menuBase, fallbackAlpha = 1f),
                     shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
                 ) {
                     if (isEditMode) {
@@ -1373,14 +1374,15 @@ fun UnifiedWritingBottomBar(
                         isDark = isDark,
                         tint = GlassTint.FROST,
                         shape = RoundedCornerShape(lab.cornerRadiusDp.dp),
-                        borderWidth = 1.2.dp
+                        borderWidth = 1.2.dp,
+                        isOverlaySurface = true
                     )
                 } else {
                     Modifier
                         .clip(RoundedCornerShape(24.dp))
                         .background(
-                            if (isDark) Color(0xFF0F172A).copy(alpha = 0.86f)
-                            else Color.White.copy(alpha = 0.90f)
+                            if (isDark) Color(0xFF0F172A).copy(alpha = 0.95f)
+                            else Color.White.copy(alpha = 0.95f)
                         )
                         .border(
                             width = 1.dp,

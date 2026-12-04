@@ -175,6 +175,7 @@ fun UpdateAvailableDialog(
                     shape = RoundedCornerShape(30.dp),
                     borderWidth = 1.6.dp,
                     customFill = cardFill,
+                    isOverlaySurface = true,
                     modifier = Modifier
                         .fillMaxWidth(0.88f)
                         .widthIn(max = 368.dp)

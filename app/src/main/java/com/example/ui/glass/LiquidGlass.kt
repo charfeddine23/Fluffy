@@ -67,6 +67,24 @@ import kotlin.math.sin
 
 val LocalColoredContainerBorders = staticCompositionLocalOf { true }
 
+/** 95% opacity (5% transparency) for overlapping menus, dialogs, bottom sheets, drawers, and toolbars. */
+const val LIQUID_GLASS_OVERLAY_ALPHA = 0.95f
+
+@Composable
+fun liquidGlassOverlayContainerColor(
+    baseColor: Color = LocalAppThemePreset.current.surface,
+    fallbackAlpha: Float = 0.98f
+): Color {
+    val activePreset = LocalAppThemePreset.current
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val alpha = if (lab.enabled || activePreset.isGlassStyle) {
+        LIQUID_GLASS_OVERLAY_ALPHA
+    } else {
+        fallbackAlpha
+    }
+    return baseColor.copy(alpha = alpha)
+}
+
 /**
  * Resolves the exact 2mm physical screen dimension into Dp using DisplayMetrics,
  * with a canonical 160dpi-density fallback (~12.6.dp) if xdpi is irregular.
@@ -560,7 +578,8 @@ fun Modifier.liquidGlass(
     tint: GlassTint = GlassTint.FROST,
     shape: Shape = RoundedCornerShape(24.dp),
     borderWidth: Dp = 1.5.dp,
-    customFill: Color? = null
+    customFill: Color? = null,
+    isOverlaySurface: Boolean = false
 ): Modifier {
     val activePreset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
@@ -573,7 +592,11 @@ fun Modifier.liquidGlass(
     }
     val glassIntensity = appearance.glassIntensity
     val effectiveDark = activePreset.isDark
+    val overlayOpacity = if (lab.enabled || activePreset.isGlassStyle) LIQUID_GLASS_OVERLAY_ALPHA else 0.98f
     val presetFill = when {
+        isOverlaySurface && customFill != null -> customFill.copy(alpha = overlayOpacity)
+        isOverlaySurface && tint == GlassTint.FROST -> activePreset.surface.copy(alpha = overlayOpacity)
+        isOverlaySurface -> (if (effectiveDark) tint.darkFill else tint.lightFill).copy(alpha = overlayOpacity)
         customFill != null -> if (lab.enabled) {
             customFill.copy(alpha = (customFill.alpha * (0.45f + lab.tintScrim * 1.45f)).coerceIn(0.14f, 0.94f))
         } else {
@@ -790,6 +813,7 @@ fun LiquidGlassCard(
     shape: Shape = RoundedCornerShape(24.dp),
     borderWidth: Dp = 1.5.dp,
     customFill: Color? = null,
+    isOverlaySurface: Boolean = false,
     onClick: (() -> Unit)? = null,
     testTag: String = "liquid_glass_card",
     content: @Composable BoxScope.() -> Unit
@@ -813,7 +837,8 @@ fun LiquidGlassCard(
                 tint = tint,
                 shape = shape,
                 borderWidth = borderWidth,
-                customFill = customFill
+                customFill = customFill,
+                isOverlaySurface = isOverlaySurface
             )
             .then(clickModifier),
         content = content

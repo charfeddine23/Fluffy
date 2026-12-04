@@ -266,9 +266,7 @@ fun TrashScreen(
                         DropdownMenu(
                             expanded = showViewMenu,
                             onDismissRequest = { showViewMenu = false },
-                            containerColor = activePreset.surface.copy(
-                                alpha = if (lab.enabled) (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
-                            ),
+                            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface),
                             shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
                         ) {
                             listOf(NotesViewMode.LIST, NotesViewMode.GRID, NotesViewMode.COMPACT, NotesViewMode.TIMELINE).forEach { mode ->
@@ -315,9 +313,7 @@ fun TrashScreen(
                         DropdownMenu(
                             expanded = showSortMenu,
                             onDismissRequest = { showSortMenu = false },
-                            containerColor = activePreset.surface.copy(
-                                alpha = if (labSort.enabled) (0.76f + labSort.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
-                            ),
+                            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface),
                             shape = RoundedCornerShape(if (labSort.enabled) labSort.cornerRadiusDp.dp else 18.dp)
                         ) {
                             NotesSortOrder.entries.forEach { order ->
@@ -681,11 +677,7 @@ fun TrashScreen(
             val labDlg = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { showEmptyConfirm = false },
-                containerColor = if (labDlg.enabled) {
-                    activePreset.surface.copy(alpha = (0.74f + labDlg.tintScrim * 0.24f).coerceIn(0.66f, 0.95f))
-                } else {
-                    activePreset.surface
-                },
+                containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface, fallbackAlpha = 1f),
                 shape = RoundedCornerShape(if (labDlg.enabled) labDlg.cornerRadiusDp.dp else 26.dp),
                 title = {
                     Text(

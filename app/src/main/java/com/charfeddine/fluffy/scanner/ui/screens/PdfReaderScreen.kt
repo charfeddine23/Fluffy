@@ -1420,9 +1420,7 @@ fun PdfReaderScreen(
         ModalBottomSheet(
             onDismissRequest = { showViewSettingsSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ScannerGlassPalette.FrostedElevated.copy(
-                alpha = if (readerLab.enabled) (0.72f + readerLab.tintScrim * 0.25f).coerceIn(0.64f, 0.95f) else 0.97f
-            ),
+            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.FrostedElevated, fallbackAlpha = 0.97f),
             shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
         ) {
             Column(
@@ -1677,9 +1675,7 @@ fun PdfReaderScreen(
         ModalBottomSheet(
             onDismissRequest = { showPagesSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ScannerGlassPalette.FrostedElevated.copy(
-                alpha = if (pagesLab.enabled) (0.72f + pagesLab.tintScrim * 0.25f).coerceIn(0.64f, 0.95f) else 0.97f
-            ),
+            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.FrostedElevated, fallbackAlpha = 0.97f),
             shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
         ) {
             Column(
@@ -1867,9 +1863,7 @@ fun PdfReaderScreen(
         ModalBottomSheet(
             onDismissRequest = { showSaveSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ScannerGlassPalette.FrostedElevated.copy(
-                alpha = if (saveLab.enabled) (0.72f + saveLab.tintScrim * 0.25f).coerceIn(0.64f, 0.95f) else 0.97f
-            ),
+            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.FrostedElevated, fallbackAlpha = 0.97f),
             shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
         ) {
             Column(

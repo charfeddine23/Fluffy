@@ -570,11 +570,7 @@ fun DocumentDetailEditorScreen(
                     DropdownMenu(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false },
-                        containerColor = if (moreMenuLab.enabled) {
-                            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + moreMenuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
-                        } else {
-                            ScannerGlassPalette.MidnightNavy
-                        },
+                        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
                         shape = RoundedCornerShape(if (moreMenuLab.enabled) moreMenuLab.cornerRadiusDp.dp else 18.dp)
                     ) {
                         DropdownMenuItem(
@@ -1369,11 +1365,7 @@ private fun DocumentPagesManagerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (pagesLab.enabled) {
-            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.72f + pagesLab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f))
-        } else {
-            ScannerGlassPalette.MidnightNavy
-        },
+        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
         contentColor = ScannerGlassPalette.TextPrimary,
         shape = RoundedCornerShape(topStart = pagesCorner, topEnd = pagesCorner)
     ) {
@@ -2318,11 +2310,7 @@ private fun DocumentExportSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (exportLab.enabled) {
-            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.72f + exportLab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f))
-        } else {
-            ScannerGlassPalette.MidnightNavy
-        },
+        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
         contentColor = ScannerGlassPalette.TextPrimary,
         shape = RoundedCornerShape(topStart = exportCorner, topEnd = exportCorner)
     ) {

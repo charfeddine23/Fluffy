@@ -79,6 +79,7 @@ fun NoteExportSheet(
             tint = GlassTint.FROST,
             shape = RoundedCornerShape(26.dp),
             borderWidth = 1.2.dp,
+            isOverlaySurface = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("note_export_sheet")

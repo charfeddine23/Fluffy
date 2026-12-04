@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.model.GlassTint
+import com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
 import com.example.ui.glass.LocalColoredContainerBorders
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.LocalSecondLiquidGlassEnabled
@@ -323,6 +324,7 @@ fun Modifier.scannerGlassSurface(
 ): Modifier {
     val preset = LocalAppThemePreset.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val isOverlayPanel = fillAlpha >= 0.90f
     if (lab.enabled) {
         val adaptedShape = if (shape == CircleShape) shape else RoundedCornerShape(lab.cornerRadiusDp.dp)
         return this.liquidGlass(
@@ -330,13 +332,16 @@ fun Modifier.scannerGlassSurface(
             tint = if (glowBorder) GlassTint.CYAN else GlassTint.FROST,
             shape = adaptedShape,
             borderWidth = if (glowBorder) 1.4.dp else borderWidth.coerceAtLeast(1.1.dp),
-            customFill = preset.surface.copy(alpha = fillAlpha.coerceIn(0.24f, 0.96f))
+            customFill = preset.surface.copy(
+                alpha = if (isOverlayPanel) LIQUID_GLASS_OVERLAY_ALPHA else fillAlpha.coerceIn(0.24f, 0.96f)
+            ),
+            isOverlaySurface = isOverlayPanel
         )
     }
-    val effectiveAlpha = if (preset.isDark) {
-        fillAlpha.coerceIn(0.25f, 0.96f)
-    } else {
-        (fillAlpha + 0.14f).coerceIn(0.65f, 0.96f)
+    val effectiveAlpha = when {
+        isOverlayPanel -> LIQUID_GLASS_OVERLAY_ALPHA
+        preset.isDark -> fillAlpha.coerceIn(0.25f, 0.96f)
+        else -> (fillAlpha + 0.14f).coerceIn(0.65f, 0.96f)
     }
     val topFill = preset.surface.copy(alpha = effectiveAlpha)
     val bottomFill = lerp(preset.surface, preset.background, 0.26f).copy(
@@ -373,10 +378,27 @@ fun Modifier.iosLiquidGlass(
 ): Modifier {
     val preset = LocalAppThemePreset.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
-    if (LocalSecondLiquidGlassEnabled.current) {
+    val isOverlayPanel = fillAlpha >= 0.90f
+    if (LocalSecondLiquidGlassEnabled.current && !isOverlayPanel) {
         return this.secondLiquidGlass(
             shape = shape,
             isSelected = glowAccent
+        )
+    }
+    if (isOverlayPanel) {
+        val adaptedShape = if (lab.enabled) {
+            if (shape == CircleShape) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 32f).dp)
+            else RoundedCornerShape(lab.cornerRadiusDp.dp)
+        } else {
+            shape
+        }
+        return this.liquidGlass(
+            isDark = preset.isDark,
+            tint = if (glowAccent) GlassTint.CYAN else GlassTint.FROST,
+            shape = adaptedShape,
+            borderWidth = if (glowAccent) 1.4.dp else 1.1.dp,
+            customFill = preset.surface.copy(alpha = LIQUID_GLASS_OVERLAY_ALPHA),
+            isOverlaySurface = true
         )
     }
     if (LocalLiquidGlassButtonsEnabled.current || lab.enabled) {

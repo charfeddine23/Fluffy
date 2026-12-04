@@ -146,7 +146,7 @@ fun StatsBottomSheet(
             topStart = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp,
             topEnd = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
         ),
-        containerColor = if (lab.enabled) sheetBaseColor.copy(alpha = (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f)) else sheetBaseColor,
+        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(sheetBaseColor, fallbackAlpha = 1f),
         dragHandle = null
     ) {
         CompositionLocalProvider(LocalAppLanguage provides resolvedLang) {

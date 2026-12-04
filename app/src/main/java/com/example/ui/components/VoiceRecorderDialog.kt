@@ -263,6 +263,7 @@ fun VoiceRecorderDialog(
             shape = RoundedCornerShape(28.dp),
             borderWidth = 1.8.dp,
             customFill = recorderFill,
+            isOverlaySurface = true,
             testTag = "voice_recorder_dialog"
         ) {
             Column(

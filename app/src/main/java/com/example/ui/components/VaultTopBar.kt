@@ -99,6 +99,7 @@ import com.example.ui.glass.SecondLiquidGlassPillShape
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
+import com.example.ui.glass.liquidGlassOverlayContainerColor
 import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
@@ -369,10 +370,12 @@ fun VaultTopBar(
                                 onClick = { showViewModeMenu = true }
                             )
 
+                            val viewLab = LocalAppearanceConfig.current.liquidGlassLab
                             DropdownMenu(
                                 expanded = showViewModeMenu,
                                 onDismissRequest = { showViewModeMenu = false },
-                                containerColor = activePreset.surface.copy(alpha = 0.98f)
+                                containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
+                                shape = RoundedCornerShape(if (viewLab.enabled) viewLab.cornerRadiusDp.dp else 18.dp)
                             ) {
                                 NotesViewMode.entries.forEach { mode ->
                                     val selected = mode == viewMode
@@ -454,7 +457,8 @@ fun VaultTopBar(
                                     isDark = isDark,
                                     tint = GlassTint.FROST,
                                     shape = RoundedCornerShape(24.dp),
-                                    borderWidth = 1.2.dp
+                                    borderWidth = 1.2.dp,
+                                    isOverlaySurface = true
                                 )
                             }
                         )
@@ -538,9 +542,8 @@ fun VaultTopBar(
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                containerColor = activePreset.surface.copy(
-                                    alpha = if (vaultLab.enabled) (0.76f + vaultLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
-                                )
+                                containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
+                                shape = RoundedCornerShape(if (vaultLab.enabled) vaultLab.cornerRadiusDp.dp else 18.dp)
                             ) {
                                 NotesSortOrder.entries.forEach { order ->
                                     val isSelected = order == sortOrder
@@ -815,7 +818,8 @@ private fun VaultContextualTopActionBar(
                             isDark = isDark,
                             tint = GlassTint.FROST,
                             shape = RoundedCornerShape(24.dp),
-                            borderWidth = 1.2.dp
+                            borderWidth = 1.2.dp,
+                            isOverlaySurface = true
                         )
                     }
                 )

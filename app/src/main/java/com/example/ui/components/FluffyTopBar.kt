@@ -125,6 +125,7 @@ import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.SecondLiquidGlassPillShape
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
+import com.example.ui.glass.liquidGlassOverlayContainerColor
 import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
@@ -418,9 +419,8 @@ fun FluffyTopBar(
                     DropdownMenu(
                         expanded = showViewModeMenu,
                         onDismissRequest = { showViewModeMenu = false },
-                        containerColor = activePreset.surface.copy(
-                            alpha = if (lab.enabled) (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
-                        )
+                        containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
+                        shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
                     ) {
                         NotesViewMode.entries.forEach { mode ->
                             val selected = mode == viewMode
@@ -525,7 +525,8 @@ fun FluffyTopBar(
                             isDark = isDark,
                             tint = GlassTint.FROST,
                             shape = RoundedCornerShape(24.dp),
-                            borderWidth = 1.2.dp
+                            borderWidth = 1.2.dp,
+                            isOverlaySurface = true
                         )
                     }
                 )
@@ -609,9 +610,8 @@ fun FluffyTopBar(
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
-                        containerColor = activePreset.surface.copy(
-                            alpha = if (sortLab.enabled) (0.76f + sortLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
-                        )
+                        containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
+                        shape = RoundedCornerShape(if (sortLab.enabled) sortLab.cornerRadiusDp.dp else 18.dp)
                     ) {
                         NotesSortOrder.entries.forEach { order ->
                             val isSelected = order == sortOrder
@@ -933,7 +933,8 @@ private fun ContextualTopActionBar(
                             isDark = isDark,
                             tint = GlassTint.FROST,
                             shape = RoundedCornerShape(24.dp),
-                            borderWidth = 1.2.dp
+                            borderWidth = 1.2.dp,
+                            isOverlaySurface = true
                         )
                     }
                 )

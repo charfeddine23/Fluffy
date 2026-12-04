@@ -187,6 +187,7 @@ fun NoteReminderDialog(
                 tint = GlassTint.AMBER,
                 shape = RoundedCornerShape(26.dp),
                 borderWidth = 1.6.dp,
+                isOverlaySurface = true,
                 testTag = "note_reminder_dialog",
                 modifier = Modifier
                     .widthIn(max = 380.dp)
@@ -533,7 +534,8 @@ fun NoteReminderDialog(
                 isDark = isDark,
                 tint = GlassTint.FROST,
                 shape = RoundedCornerShape(24.dp),
-                borderWidth = 1.4.dp
+                borderWidth = 1.4.dp,
+                isOverlaySurface = true
             ) {
                 Column(
                     modifier = Modifier.padding(18.dp),

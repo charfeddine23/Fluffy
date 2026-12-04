@@ -134,9 +134,7 @@ fun AvatarPickerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = activePreset.surface.copy(
-            alpha = if (lab.enabled) (0.74f + lab.tintScrim * 0.23f).coerceIn(0.66f, 0.95f) else 0.97f
-        ),
+        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface, fallbackAlpha = 0.97f),
         contentColor = textColor,
         shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     ) {

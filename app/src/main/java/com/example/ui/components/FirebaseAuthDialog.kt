@@ -122,6 +122,7 @@ fun FirebaseAuthDialog(
                 shape = RoundedCornerShape(28.dp),
                 borderWidth = 1.6.dp,
                 customFill = cardFill,
+                isOverlaySurface = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp)

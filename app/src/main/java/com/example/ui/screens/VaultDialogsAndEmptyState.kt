@@ -632,7 +632,8 @@ internal fun VaultBinaryPreviewDialog(
             tint = GlassTint.AMETHYST,
             shape = RoundedCornerShape(26.dp),
             borderWidth = 1.4.dp,
-            customFill = activePreset.surface.copy(alpha = 0.96f),
+            customFill = activePreset.surface.copy(alpha = 0.95f),
+            isOverlaySurface = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
@@ -772,7 +773,8 @@ internal fun VaultDeleteConfirmDialog(
             tint = GlassTint.ROSE,
             shape = RoundedCornerShape(28.dp),
             borderWidth = 1.4.dp,
-            customFill = activePreset.surface.copy(alpha = 0.94f),
+            customFill = activePreset.surface.copy(alpha = 0.95f),
+            isOverlaySurface = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 380.dp)

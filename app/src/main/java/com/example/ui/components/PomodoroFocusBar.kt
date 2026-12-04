@@ -96,6 +96,7 @@ fun PomodoroFocusBar(
         tint = GlassTint.FROST,
         shape = RoundedCornerShape(18.dp),
         borderWidth = 1.dp,
+        isOverlaySurface = true,
         modifier = modifier
             .fillMaxWidth()
             .testTag("pomodoro_focus_bar")

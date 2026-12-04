@@ -2302,6 +2302,7 @@ fun NoteEditorScreen(
                     tint = selectedTint,
                     shape = RoundedCornerShape(24.dp),
                     borderWidth = 1.4.dp,
+                    isOverlaySurface = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -2520,6 +2521,7 @@ fun NoteEditorScreen(
                     tint = selectedTint,
                     shape = RoundedCornerShape(24.dp),
                     borderWidth = 1.2.dp,
+                    isOverlaySurface = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -2764,6 +2766,7 @@ fun NoteEditorScreen(
                     tint = selectedTint,
                     shape = RoundedCornerShape(26.dp),
                     borderWidth = 1.4.dp,
+                    isOverlaySurface = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("note_size_900kb_warning_dialog")
@@ -3172,6 +3175,7 @@ fun NoteEditorScreen(
                     tint = selectedTint,
                     shape = RoundedCornerShape(24.dp),
                     borderWidth = 1.2.dp,
+                    isOverlaySurface = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("image_ocr_preview_dialog")

@@ -722,7 +722,7 @@ fun InsertFeaturesBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (lab.enabled) sheetBase.copy(alpha = (0.72f + lab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f)) else sheetBase,
+        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(sheetBase, fallbackAlpha = 1f),
         contentColor = textColor,
         shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     ) {
@@ -1186,6 +1186,7 @@ fun TableEditorDialog(
                 tint = GlassTint.FROST,
                 shape = RoundedCornerShape(26.dp),
                 borderWidth = 1.4.dp,
+                isOverlaySurface = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
@@ -1553,6 +1554,7 @@ fun StarRatingPickerDialog(
                 tint = GlassTint.FROST,
                 shape = RoundedCornerShape(26.dp),
                 borderWidth = 1.4.dp,
+                isOverlaySurface = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 380.dp)
@@ -1702,6 +1704,7 @@ fun ProgressBarPickerDialog(
                 tint = GlassTint.FROST,
                 shape = RoundedCornerShape(26.dp),
                 borderWidth = 1.4.dp,
+                isOverlaySurface = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 400.dp)
@@ -1914,6 +1917,7 @@ fun StatusBadgePickerDialog(
                 tint = GlassTint.FROST,
                 shape = RoundedCornerShape(26.dp),
                 borderWidth = 1.4.dp,
+                isOverlaySurface = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp)
@@ -3348,7 +3352,7 @@ private fun InlineMarkdownImageCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF020617).copy(alpha = 0.94f))
+                    .background(Color(0xFF020617).copy(alpha = 0.95f))
                     .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars))
                     .padding(16.dp)
             ) {

@@ -664,11 +664,7 @@ fun AuthWelcomeScreen(
             val lab = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { showForgotPasswordDialog = false },
-                containerColor = if (lab.enabled) {
-                    cardSurface.copy(alpha = (0.74f + lab.tintScrim * 0.24f).coerceIn(0.66f, 0.95f))
-                } else {
-                    cardSurface
-                },
+                containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(cardSurface, fallbackAlpha = 1f),
                 titleContentColor = textPrimary,
                 textContentColor = textSecondary,
                 shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 26.dp),

@@ -251,7 +251,8 @@ fun BatchSelectionTopBar(
                             isDark = isDark,
                             tint = GlassTint.FROST,
                             shape = RoundedCornerShape(24.dp),
-                            borderWidth = 1.2.dp
+                            borderWidth = 1.2.dp,
+                            isOverlaySurface = true
                         )
                     }
                 )
@@ -358,7 +359,7 @@ fun BatchSelectionTopBar(
         AlertDialog(
             onDismissRequest = { showCategoryDialog = false },
             shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 24.dp),
-            containerColor = if (lab.enabled) preset.surface.copy(alpha = (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f)) else preset.surface,
+            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(preset.surface, fallbackAlpha = 1f),
             title = {
                 Text(
                     text = tr("نقل إلى قسم", "Déplacer vers", "Move to Category", "Smutti ɣer taggayt"),

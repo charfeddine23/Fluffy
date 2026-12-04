@@ -339,7 +339,11 @@ fun SettingsDrawer(
     // Dynamic palette derived strictly from the active AppThemePreset
     val drawerBackground by animateColorAsState(
         targetValue = activePreset.background.copy(
-            alpha = if (activePreset.isGlassStyle) 0.92f else 0.98f
+            alpha = if (activePreset.isGlassStyle || appearanceConfig.liquidGlassLab.enabled) {
+                com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
+            } else {
+                0.98f
+            }
         ),
         animationSpec = tween(320),
         label = "drawer_surface"
@@ -2686,7 +2690,8 @@ private fun LanguagePickerDialog(
             tint = GlassTint.FROST,
             shape = RoundedCornerShape(26.dp),
             borderWidth = 1.4.dp,
-            customFill = surfaceColor.copy(alpha = 0.96f),
+            customFill = surfaceColor.copy(alpha = 0.95f),
+            isOverlaySurface = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("language_picker_dialog")
@@ -2834,7 +2839,8 @@ private fun VaultPasskeySetupDialog(
             tint = GlassTint.FROST,
             shape = RoundedCornerShape(26.dp),
             borderWidth = 1.4.dp,
-            customFill = surfaceColor.copy(alpha = 0.96f),
+            customFill = surfaceColor.copy(alpha = 0.95f),
+            isOverlaySurface = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("vault_passkey_setup_dialog")

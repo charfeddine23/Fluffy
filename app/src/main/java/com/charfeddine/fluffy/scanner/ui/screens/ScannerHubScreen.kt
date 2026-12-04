@@ -976,11 +976,7 @@ fun ScannerHubScreen(
                                         DropdownMenu(
                                             expanded = showTagMenu,
                                             onDismissRequest = { showTagMenu = false },
-                                            containerColor = if (tagMenuLab.enabled) {
-                                                ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + tagMenuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
-                                            } else {
-                                                ScannerGlassPalette.MidnightNavy
-                                            },
+                                            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
                                             shape = RoundedCornerShape(if (tagMenuLab.enabled) tagMenuLab.cornerRadiusDp.dp else 18.dp)
                                         ) {
                                             DropdownMenuItem(
@@ -1147,11 +1143,7 @@ fun ScannerHubScreen(
                                         DropdownMenu(
                                             expanded = showSortMenu,
                                             onDismissRequest = { showSortMenu = false },
-                                            containerColor = if (sortMenuLab.enabled) {
-                                                ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + sortMenuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
-                                            } else {
-                                                ScannerGlassPalette.MidnightNavy
-                                            },
+                                            containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
                                             shape = RoundedCornerShape(if (sortMenuLab.enabled) sortMenuLab.cornerRadiusDp.dp else 18.dp)
                                         ) {
                                             SortOption.entries.forEach { opt ->

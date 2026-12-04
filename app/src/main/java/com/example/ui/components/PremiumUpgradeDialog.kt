@@ -287,6 +287,7 @@ fun PremiumUpgradeDialog(
                 shape = RoundedCornerShape(30.dp),
                 borderWidth = 0.dp,
                 customFill = activePreset.surface.copy(alpha = if (effectiveDark) 0.94f else 0.97f),
+                isOverlaySurface = true,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

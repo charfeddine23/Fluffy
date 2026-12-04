@@ -573,7 +573,7 @@ fun EditorOutlineBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (lab.enabled) sheetBase.copy(alpha = (0.72f + lab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f)) else sheetBase,
+        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(sheetBase, fallbackAlpha = 1f),
         contentColor = textColor,
         shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     ) {

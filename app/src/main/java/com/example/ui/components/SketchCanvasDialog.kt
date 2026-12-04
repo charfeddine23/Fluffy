@@ -169,6 +169,7 @@ fun SketchCanvasDialog(
                     tint = GlassTint.FROST,
                     shape = RoundedCornerShape(20.dp),
                     borderWidth = 1.dp,
+                    isOverlaySurface = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -452,6 +453,7 @@ fun SketchCanvasDialog(
                     tint = GlassTint.FROST,
                     shape = RoundedCornerShape(22.dp),
                     borderWidth = 1.dp,
+                    isOverlaySurface = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(

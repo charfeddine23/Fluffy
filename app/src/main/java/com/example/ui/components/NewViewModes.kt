@@ -76,6 +76,7 @@ import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.adaptiveGlassButtonSurface
+import com.example.ui.glass.liquidGlassOverlayContainerColor
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
@@ -290,11 +291,7 @@ fun KanbanBoardView(
                                                 DropdownMenu(
                                                     expanded = showMoveMenu,
                                                     onDismissRequest = { showMoveMenu = false },
-                                                    containerColor = if (menuLab.enabled) {
-                                                        preset.surface.copy(alpha = (0.76f + menuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
-                                                    } else {
-                                                        preset.surface
-                                                    },
+                                                    containerColor = liquidGlassOverlayContainerColor(preset.surface, fallbackAlpha = 1f),
                                                     shape = RoundedCornerShape(if (menuLab.enabled) menuLab.cornerRadiusDp.dp else 18.dp)
                                                 ) {
                                                     allTargets.filter { !it.equals(columnName, true) }.forEach { target ->

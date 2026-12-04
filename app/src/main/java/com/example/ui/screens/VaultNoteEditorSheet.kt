@@ -1421,6 +1421,7 @@ fun VaultNoteEditorSheet(
                 tint = selectedTint,
                 shape = RoundedCornerShape(26.dp),
                 borderWidth = 1.4.dp,
+                isOverlaySurface = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("vault_size_900kb_warning_dialog")

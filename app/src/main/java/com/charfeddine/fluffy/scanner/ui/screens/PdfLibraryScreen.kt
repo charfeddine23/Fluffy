@@ -550,11 +550,7 @@ fun PdfLibraryScreen(
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
-                        containerColor = if (labMenu.enabled) {
-                            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + labMenu.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
-                        } else {
-                            ScannerGlassPalette.MidnightNavy
-                        },
+                        containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
                         shape = RoundedCornerShape(if (labMenu.enabled) labMenu.cornerRadiusDp.dp else 18.dp)
                     ) {
                         PdfLibrarySort.entries.forEach { option ->
@@ -831,11 +827,7 @@ fun PdfLibraryScreen(
             val labDlg = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { if (!isDeleting) showDeleteConfirmDialog = false },
-                containerColor = if (labDlg.enabled) {
-                    ScannerGlassPalette.FrostedElevated.copy(alpha = (0.74f + labDlg.tintScrim * 0.24f).coerceIn(0.66f, 0.95f))
-                } else {
-                    ScannerGlassPalette.FrostedElevated
-                },
+                containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.FrostedElevated, fallbackAlpha = 1f),
                 shape = RoundedCornerShape(if (labDlg.enabled) labDlg.cornerRadiusDp.dp else 26.dp),
                 titleContentColor = ScannerGlassPalette.TextPrimary,
                 textContentColor = ScannerGlassPalette.TextSecondary,

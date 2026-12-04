@@ -55,6 +55,7 @@ fun NoteTemplatesDialog(
             tint = GlassTint.FROST,
             shape = RoundedCornerShape(26.dp),
             borderWidth = 1.2.dp,
+            isOverlaySurface = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("note_templates_dialog")
