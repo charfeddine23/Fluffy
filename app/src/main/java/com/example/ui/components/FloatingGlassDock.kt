@@ -50,11 +50,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.SecondLiquidGlassPillShape
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
+import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 
 @Composable
@@ -196,15 +200,30 @@ fun FloatingGlassDock(
 
             Spacer(modifier = Modifier.padding(horizontal = 2.dp))
 
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
+            val useGlassAdd = lab.enabled || LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
+            val addShape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 24f).dp) else CircleShape
             Box(
                 modifier = Modifier
                     .size(48.dp)
                     .minimumInteractiveComponentSize()
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(preset.primary, preset.secondary)
-                        )
+                    .then(
+                        if (useGlassAdd) {
+                            Modifier.liquidGlassButtonSurface(
+                                shape = addShape,
+                                isDark = isDark,
+                                accentTint = preset.primary,
+                                elevation = 14.dp
+                            )
+                        } else {
+                            Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(preset.primary, preset.secondary)
+                                    )
+                                )
+                        }
                     )
                     .clickable { showCreateTray = !showCreateTray }
                     .testTag("dock_add_btn"),
@@ -213,7 +232,7 @@ fun FloatingGlassDock(
                 Icon(
                     imageVector = if (showCreateTray) Icons.Default.Close else Icons.Default.Add,
                     contentDescription = tr("إنشاء سريع", "Création rapide", "Quick Create", "Rnu"),
-                    tint = Color.White,
+                    tint = if (useGlassAdd && !preset.isDark) preset.onSurface else Color.White,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -233,6 +252,8 @@ private fun DockDestinationItem(
 ) {
     val preset = LocalAppThemePreset.current
     val useSecondGlass = LocalSecondLiquidGlassEnabled.current
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current || useSecondGlass
     val pillBg = when {
         selected && useSecondGlass -> Color(0x33FFFFFF)
         selected -> tint.copy(alpha = 0.16f)
@@ -241,8 +262,19 @@ private fun DockDestinationItem(
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(pillBg)
+            .then(
+                if (selected && glassActive) {
+                    Modifier.adaptiveGlassButtonSurface(
+                        shape = RoundedCornerShape(24.dp),
+                        isDark = preset.isDark,
+                        accentTint = tint
+                    )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 24.dp))
+                        .background(pillBg)
+                }
+            )
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp, horizontal = 4.dp)
             .testTag(testTag),
@@ -277,8 +309,12 @@ private fun DockMiniCreateButton(
     Row(
         modifier = Modifier
             .defaultMinSize(minHeight = 40.dp)
-            .clip(CircleShape)
-            .background(tint.copy(alpha = 0.16f))
+            .adaptiveGlassButtonSurface(
+                shape = CircleShape,
+                isDark = preset.isDark,
+                accentTint = tint,
+                fallbackBackground = tint.copy(alpha = 0.16f)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag(testTag),

@@ -90,6 +90,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -971,10 +972,16 @@ fun ScannerHubScreen(
                                             )
                                         }
 
+                                        val tagMenuLab = LocalAppearanceConfig.current.liquidGlassLab
                                         DropdownMenu(
                                             expanded = showTagMenu,
                                             onDismissRequest = { showTagMenu = false },
-                                            containerColor = ScannerGlassPalette.MidnightNavy
+                                            containerColor = if (tagMenuLab.enabled) {
+                                                ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + tagMenuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
+                                            } else {
+                                                ScannerGlassPalette.MidnightNavy
+                                            },
+                                            shape = RoundedCornerShape(if (tagMenuLab.enabled) tagMenuLab.cornerRadiusDp.dp else 18.dp)
                                         ) {
                                             DropdownMenuItem(
                                                 text = {
@@ -1136,10 +1143,16 @@ fun ScannerHubScreen(
                                                 fontWeight = FontWeight.Medium
                                             )
                                         }
+                                        val sortMenuLab = LocalAppearanceConfig.current.liquidGlassLab
                                         DropdownMenu(
                                             expanded = showSortMenu,
                                             onDismissRequest = { showSortMenu = false },
-                                            containerColor = ScannerGlassPalette.MidnightNavy
+                                            containerColor = if (sortMenuLab.enabled) {
+                                                ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + sortMenuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
+                                            } else {
+                                                ScannerGlassPalette.MidnightNavy
+                                            },
+                                            shape = RoundedCornerShape(if (sortMenuLab.enabled) sortMenuLab.cornerRadiusDp.dp else 18.dp)
                                         ) {
                                             SortOption.entries.forEach { opt ->
                                                 DropdownMenuItem(

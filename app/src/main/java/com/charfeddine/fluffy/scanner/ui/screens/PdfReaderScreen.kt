@@ -100,6 +100,7 @@ import androidx.compose.material3.OutlinedButton
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -1414,10 +1415,15 @@ fun PdfReaderScreen(
 
     // View Modes & Reading Comfort Bottom Sheet
     if (showViewSettingsSheet) {
+        val readerLab = LocalAppearanceConfig.current.liquidGlassLab
+        val sheetCorner = if (readerLab.enabled) readerLab.cornerRadiusDp.dp else 28.dp
         ModalBottomSheet(
             onDismissRequest = { showViewSettingsSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ScannerGlassPalette.FrostedElevated.copy(alpha = 0.97f)
+            containerColor = ScannerGlassPalette.FrostedElevated.copy(
+                alpha = if (readerLab.enabled) (0.72f + readerLab.tintScrim * 0.25f).coerceIn(0.64f, 0.95f) else 0.97f
+            ),
+            shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
         ) {
             Column(
                 modifier = Modifier
@@ -1666,10 +1672,15 @@ fun PdfReaderScreen(
     // Pages Overview & Saved/Bookmarked Pages Sheet
     if (showPagesSheet) {
         var sheetTab by remember { mutableIntStateOf(0) } // 0=All Pages, 1=Bookmarked
+        val pagesLab = LocalAppearanceConfig.current.liquidGlassLab
+        val sheetCorner = if (pagesLab.enabled) pagesLab.cornerRadiusDp.dp else 28.dp
         ModalBottomSheet(
             onDismissRequest = { showPagesSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ScannerGlassPalette.FrostedElevated.copy(alpha = 0.97f)
+            containerColor = ScannerGlassPalette.FrostedElevated.copy(
+                alpha = if (pagesLab.enabled) (0.72f + pagesLab.tintScrim * 0.25f).coerceIn(0.64f, 0.95f) else 0.97f
+            ),
+            shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
         ) {
             Column(
                 modifier = Modifier
@@ -1851,10 +1862,15 @@ fun PdfReaderScreen(
 
     // Save / Export Page Tools Sheet
     if (showSaveSheet) {
+        val saveLab = LocalAppearanceConfig.current.liquidGlassLab
+        val sheetCorner = if (saveLab.enabled) saveLab.cornerRadiusDp.dp else 28.dp
         ModalBottomSheet(
             onDismissRequest = { showSaveSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ScannerGlassPalette.FrostedElevated.copy(alpha = 0.97f)
+            containerColor = ScannerGlassPalette.FrostedElevated.copy(
+                alpha = if (saveLab.enabled) (0.72f + saveLab.tintScrim * 0.25f).coerceIn(0.64f, 0.95f) else 0.97f
+            ),
+            shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
         ) {
             Column(
                 modifier = Modifier

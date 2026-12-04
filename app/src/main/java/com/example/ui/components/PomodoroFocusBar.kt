@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import kotlinx.coroutines.delay
 
@@ -163,11 +165,16 @@ fun PomodoroFocusBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
                     Box(
                         modifier = Modifier
                             .size(38.dp)
-                            .clip(CircleShape)
-                            .background(accentColor)
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = accentColor,
+                                fallbackBackground = accentColor
+                            )
                             .clickable { isRunning = !isRunning }
                             .testTag("pomodoro_play_pause_btn"),
                         contentAlignment = Alignment.Center
@@ -175,7 +182,7 @@ fun PomodoroFocusBar(
                         Icon(
                             imageVector = if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isRunning) "Pause" else "Start",
-                            tint = Color.White,
+                            tint = if (labEnabled && !isDark) textColor else Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -183,8 +190,12 @@ fun PomodoroFocusBar(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (isDark) Color(0x22FFFFFF) else Color(0x12000000))
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                fallbackBackground = if (isDark) Color(0x22FFFFFF) else Color(0x12000000),
+                                isOutlined = true
+                            )
                             .clickable {
                                 isRunning = false
                                 remainingSec = preset.minutes * 60
@@ -203,7 +214,12 @@ fun PomodoroFocusBar(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                fallbackBackground = Color.Transparent,
+                                isOutlined = true
+                            )
                             .clickable {
                                 isRunning = false
                                 onClose()
@@ -245,15 +261,13 @@ fun PomodoroFocusBar(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (selected) accentColor.copy(alpha = 0.20f)
-                                else Color.Transparent
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) accentColor else (if (isDark) Color(0x28FFFFFF) else Color(0x1E000000)),
-                                shape = RoundedCornerShape(10.dp)
+                            .adaptiveGlassButtonSurface(
+                                shape = RoundedCornerShape(10.dp),
+                                isDark = isDark,
+                                accentTint = if (selected) accentColor else null,
+                                fallbackBackground = if (selected) accentColor.copy(alpha = 0.20f) else Color.Transparent,
+                                fallbackBorderColor = if (selected) accentColor else (if (isDark) Color(0x28FFFFFF) else Color(0x1E000000)),
+                                isOutlined = !selected
                             )
                             .clickable {
                                 isRunning = false

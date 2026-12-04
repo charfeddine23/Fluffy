@@ -84,6 +84,7 @@ import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -660,12 +661,17 @@ fun AuthWelcomeScreen(
         // Password Reset Dialog styled to match the active theme
         if (showForgotPasswordDialog) {
             var resetEmail by remember { mutableStateOf(email) }
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { showForgotPasswordDialog = false },
-                containerColor = cardSurface,
+                containerColor = if (lab.enabled) {
+                    cardSurface.copy(alpha = (0.74f + lab.tintScrim * 0.24f).coerceIn(0.66f, 0.95f))
+                } else {
+                    cardSurface
+                },
                 titleContentColor = textPrimary,
                 textContentColor = textSecondary,
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 26.dp),
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

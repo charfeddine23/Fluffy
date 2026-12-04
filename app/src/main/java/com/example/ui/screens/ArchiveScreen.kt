@@ -85,6 +85,7 @@ import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -252,10 +253,14 @@ fun ArchiveScreen(
                         ) {
                             Icon(modeIcon, tr("طريقة العرض", "Affichage", "View Mode", "Timeẓri"), tint = textColor, modifier = Modifier.size(19.dp))
                         }
+                        val lab = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showViewMenu,
                             onDismissRequest = { showViewMenu = false },
-                            containerColor = activePreset.surface.copy(alpha = 0.98f)
+                            containerColor = activePreset.surface.copy(
+                                alpha = if (lab.enabled) (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
+                            ),
+                            shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
                         ) {
                             listOf(NotesViewMode.LIST, NotesViewMode.GRID, NotesViewMode.COMPACT, NotesViewMode.TIMELINE).forEach { mode ->
                                 val selected = archiveViewMode == mode
@@ -297,10 +302,14 @@ fun ArchiveScreen(
                         ) {
                             Icon(Icons.Default.SwapVert, tr("ترتيب", "Trier", "Sort", "Smizzwer"), tint = activePreset.primary, modifier = Modifier.size(19.dp))
                         }
+                        val labSort = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showSortMenu,
                             onDismissRequest = { showSortMenu = false },
-                            containerColor = activePreset.surface.copy(alpha = 0.98f)
+                            containerColor = activePreset.surface.copy(
+                                alpha = if (labSort.enabled) (0.76f + labSort.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
+                            ),
+                            shape = RoundedCornerShape(if (labSort.enabled) labSort.cornerRadiusDp.dp else 18.dp)
                         ) {
                             NotesSortOrder.entries.forEach { order ->
                                 val isSel = sortOrder == order

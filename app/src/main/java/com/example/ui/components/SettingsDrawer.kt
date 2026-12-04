@@ -152,6 +152,7 @@ import com.example.data.repository.CloudSyncStatus
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.AppFontCatalog
 import com.example.ui.theme.AppFontOption
@@ -432,11 +433,13 @@ fun SettingsDrawer(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.CenterStart
         ) {
+            val lab = appearanceConfig.liquidGlassLab
+            val panelCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
             val panelShape = RoundedCornerShape(
                 topStart = 0.dp,
                 bottomStart = 0.dp,
-                topEnd = 28.dp,
-                bottomEnd = 28.dp
+                topEnd = panelCorner,
+                bottomEnd = panelCorner
             )
             val dismissThresholdPx = with(density) { 96.dp.toPx() }
 
@@ -544,9 +547,12 @@ fun SettingsDrawer(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .testTag("settings_subpage_back")
-                                        .clip(CircleShape)
-                                        .background(activePreset.surfaceVariant.copy(alpha = 0.72f))
-                                        .border(1.dp, dividerColor, CircleShape)
+                                        .adaptiveGlassButtonSurface(
+                                            shape = CircleShape,
+                                            isDark = effectiveDark,
+                                            fallbackBackground = activePreset.surfaceVariant.copy(alpha = 0.72f),
+                                            fallbackBorderColor = dividerColor
+                                        )
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = ripple(bounded = true)
@@ -622,9 +628,12 @@ fun SettingsDrawer(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
-                                .background(activePreset.surfaceVariant.copy(alpha = 0.72f))
-                                .border(1.dp, dividerColor, CircleShape)
+                                .adaptiveGlassButtonSurface(
+                                    shape = CircleShape,
+                                    isDark = effectiveDark,
+                                    fallbackBackground = activePreset.surfaceVariant.copy(alpha = 0.72f),
+                                    fallbackBorderColor = dividerColor
+                                )
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true),
@@ -1484,25 +1493,37 @@ fun SettingsDrawer(
 
                                                 HorizontalDivider(color = dividerColor)
 
-                                                if (!isLinked) {
+                                                    val labEnabled = appearanceConfig.liquidGlassLab.enabled
+                                                    if (!isLinked) {
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .defaultMinSize(minHeight = 46.dp)
                                                             .testTag("firebase_auth_open_button")
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .background(
-                                                                Brush.horizontalGradient(
-                                                                    listOf(
-                                                                        Color(0xFFEF4444).copy(alpha = 0.20f),
-                                                                        Color(0xFF10B981).copy(alpha = 0.22f)
+                                                            .then(
+                                                                if (labEnabled) {
+                                                                    Modifier.adaptiveGlassButtonSurface(
+                                                                        shape = RoundedCornerShape(14.dp),
+                                                                        isDark = effectiveDark,
+                                                                        accentTint = lightPrimary
                                                                     )
-                                                                )
-                                                            )
-                                                            .border(
-                                                                width = 1.dp,
-                                                                color = lightPrimary.copy(alpha = 0.45f),
-                                                                shape = RoundedCornerShape(14.dp)
+                                                                } else {
+                                                                    Modifier
+                                                                        .clip(RoundedCornerShape(14.dp))
+                                                                        .background(
+                                                                            Brush.horizontalGradient(
+                                                                                listOf(
+                                                                                    Color(0xFFEF4444).copy(alpha = 0.20f),
+                                                                                    Color(0xFF10B981).copy(alpha = 0.22f)
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                        .border(
+                                                                            width = 1.dp,
+                                                                            color = lightPrimary.copy(alpha = 0.45f),
+                                                                            shape = RoundedCornerShape(14.dp)
+                                                                        )
+                                                                }
                                                             )
                                                             .clickable(
                                                                 interactionSource = remember { MutableInteractionSource() },
@@ -1544,12 +1565,12 @@ fun SettingsDrawer(
                                                                 .weight(1f)
                                                                 .defaultMinSize(minHeight = 44.dp)
                                                                 .testTag("firebase_sync_now_button")
-                                                                .clip(RoundedCornerShape(14.dp))
-                                                                .background(Color(0xFF10B981).copy(alpha = 0.16f))
-                                                                .border(
-                                                                    1.dp,
-                                                                    Color(0xFF10B981).copy(alpha = 0.40f),
-                                                                    RoundedCornerShape(14.dp)
+                                                                .adaptiveGlassButtonSurface(
+                                                                    shape = RoundedCornerShape(14.dp),
+                                                                    isDark = effectiveDark,
+                                                                    accentTint = Color(0xFF10B981),
+                                                                    fallbackBackground = Color(0xFF10B981).copy(alpha = 0.16f),
+                                                                    fallbackBorderColor = Color(0xFF10B981).copy(alpha = 0.40f)
                                                                 )
                                                                 .clickable(
                                                                     enabled = !isSyncBusy,
@@ -1590,12 +1611,12 @@ fun SettingsDrawer(
                                                                 .weight(1f)
                                                                 .defaultMinSize(minHeight = 44.dp)
                                                                 .testTag("firebase_sign_out_button")
-                                                                .clip(RoundedCornerShape(14.dp))
-                                                                .background(Color(0xFFF43F5E).copy(alpha = 0.15f))
-                                                                .border(
-                                                                    1.dp,
-                                                                    Color(0xFFF43F5E).copy(alpha = 0.35f),
-                                                                    RoundedCornerShape(14.dp)
+                                                                .adaptiveGlassButtonSurface(
+                                                                    shape = RoundedCornerShape(14.dp),
+                                                                    isDark = effectiveDark,
+                                                                    accentTint = Color(0xFFF43F5E),
+                                                                    fallbackBackground = Color(0xFFF43F5E).copy(alpha = 0.15f),
+                                                                    fallbackBorderColor = Color(0xFFF43F5E).copy(alpha = 0.35f)
                                                                 )
                                                                 .clickable(
                                                                     interactionSource = remember { MutableInteractionSource() },
@@ -1703,12 +1724,12 @@ fun SettingsDrawer(
                                                         .weight(1f)
                                                         .defaultMinSize(minHeight = 44.dp)
                                                         .testTag("settings_local_backup_export")
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(Color(0xFF10B981).copy(alpha = 0.15f))
-                                                        .border(
-                                                            1.dp,
-                                                            Color(0xFF10B981).copy(alpha = 0.34f),
-                                                            RoundedCornerShape(14.dp)
+                                                        .adaptiveGlassButtonSurface(
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            isDark = effectiveDark,
+                                                            accentTint = Color(0xFF10B981),
+                                                            fallbackBackground = Color(0xFF10B981).copy(alpha = 0.15f),
+                                                            fallbackBorderColor = Color(0xFF10B981).copy(alpha = 0.34f)
                                                         )
                                                         .clickable {
                                                             exportBackupLauncher.launch(
@@ -1741,12 +1762,12 @@ fun SettingsDrawer(
                                                         .weight(1f)
                                                         .defaultMinSize(minHeight = 44.dp)
                                                         .testTag("settings_local_backup_import")
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(Color(0xFFF59E0B).copy(alpha = 0.15f))
-                                                        .border(
-                                                            1.dp,
-                                                            Color(0xFFF59E0B).copy(alpha = 0.34f),
-                                                            RoundedCornerShape(14.dp)
+                                                        .adaptiveGlassButtonSurface(
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            isDark = effectiveDark,
+                                                            accentTint = Color(0xFFF59E0B),
+                                                            fallbackBackground = Color(0xFFF59E0B).copy(alpha = 0.15f),
+                                                            fallbackBorderColor = Color(0xFFF59E0B).copy(alpha = 0.34f)
                                                         )
                                                         .clickable {
                                                             importBackupLauncher.launch(arrayOf("application/json", "*/*"))
@@ -2313,8 +2334,12 @@ fun SettingsDrawer(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .defaultMinSize(minHeight = 44.dp)
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .background(primaryAccent.copy(alpha = 0.12f))
+                                                            .adaptiveGlassButtonSurface(
+                                                                shape = RoundedCornerShape(14.dp),
+                                                                isDark = effectiveDark,
+                                                                accentTint = primaryAccent,
+                                                                fallbackBackground = primaryAccent.copy(alpha = 0.12f)
+                                                            )
                                                             .clickable(
                                                                 interactionSource = remember { MutableInteractionSource() },
                                                                 indication = ripple(bounded = true)
@@ -2525,8 +2550,12 @@ fun SettingsDrawer(
                                                     .fillMaxWidth()
                                                     .defaultMinSize(minHeight = 44.dp)
                                                     .testTag("change_vault_passkey_button")
-                                                    .clip(RoundedCornerShape(14.dp))
-                                                    .background(secondaryAccent.copy(alpha = 0.14f))
+                                                    .adaptiveGlassButtonSurface(
+                                                        shape = RoundedCornerShape(14.dp),
+                                                        isDark = effectiveDark,
+                                                        accentTint = secondaryAccent,
+                                                        fallbackBackground = secondaryAccent.copy(alpha = 0.14f)
+                                                    )
                                                     .clickable(
                                                         interactionSource = remember { MutableInteractionSource() },
                                                         indication = ripple(bounded = true)
@@ -2717,15 +2746,15 @@ private fun LanguagePickerDialog(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
                                 .testTag("language_option_${lang.code}")
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (selected) primaryAccent.copy(alpha = 0.16f)
-                                    else subTextColor.copy(alpha = 0.08f)
-                                )
-                                .border(
-                                    width = if (selected) 1.5.dp else 0.75.dp,
-                                    color = if (selected) primaryAccent else dividerColor,
-                                    shape = RoundedCornerShape(16.dp)
+                                .adaptiveGlassButtonSurface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    isDark = effectiveDark,
+                                    isPressed = selected,
+                                    accentTint = if (selected) primaryAccent else null,
+                                    fallbackBackground = if (selected) primaryAccent.copy(alpha = 0.16f) else subTextColor.copy(alpha = 0.08f),
+                                    fallbackBorderColor = if (selected) primaryAccent else dividerColor,
+                                    fallbackBorderWidth = if (selected) 1.5.dp else 0.75.dp,
+                                    isOutlined = !selected
                                 )
                                 .clickable { onSelect(lang) }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),

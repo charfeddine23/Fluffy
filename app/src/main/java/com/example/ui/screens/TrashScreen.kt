@@ -88,8 +88,10 @@ import com.example.ui.components.TimelineSectionHeader
 import com.example.ui.components.groupChronologically
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import com.example.viewmodel.FluffyViewModel
 import kotlin.math.ceil
@@ -260,10 +262,14 @@ fun TrashScreen(
                         ) {
                             Icon(modeIcon, tr("طريقة العرض", "Affichage", "View Mode", "Timeẓri"), tint = textColor, modifier = Modifier.size(18.dp))
                         }
+                        val lab = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showViewMenu,
                             onDismissRequest = { showViewMenu = false },
-                            containerColor = activePreset.surface.copy(alpha = 0.98f)
+                            containerColor = activePreset.surface.copy(
+                                alpha = if (lab.enabled) (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
+                            ),
+                            shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
                         ) {
                             listOf(NotesViewMode.LIST, NotesViewMode.GRID, NotesViewMode.COMPACT, NotesViewMode.TIMELINE).forEach { mode ->
                                 val selected = trashViewMode == mode
@@ -305,10 +311,14 @@ fun TrashScreen(
                         ) {
                             Icon(Icons.Default.SwapVert, tr("ترتيب", "Trier", "Sort", "Smizzwer"), tint = activePreset.primary, modifier = Modifier.size(18.dp))
                         }
+                        val labSort = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showSortMenu,
                             onDismissRequest = { showSortMenu = false },
-                            containerColor = activePreset.surface.copy(alpha = 0.98f)
+                            containerColor = activePreset.surface.copy(
+                                alpha = if (labSort.enabled) (0.76f + labSort.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
+                            ),
+                            shape = RoundedCornerShape(if (labSort.enabled) labSort.cornerRadiusDp.dp else 18.dp)
                         ) {
                             NotesSortOrder.entries.forEach { order ->
                                 val isSel = sortOrder == order
@@ -346,8 +356,12 @@ fun TrashScreen(
                         Row(
                             modifier = Modifier
                                 .testTag("empty_trash_button")
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFFEF4444).copy(alpha = 0.20f))
+                                .adaptiveGlassButtonSurface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    isDark = isDark,
+                                    accentTint = Color(0xFFEF4444),
+                                    fallbackBackground = Color(0xFFEF4444).copy(alpha = 0.20f)
+                                )
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true)
@@ -664,9 +678,15 @@ fun TrashScreen(
         }
 
         if (showEmptyConfirm) {
+            val labDlg = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { showEmptyConfirm = false },
-                containerColor = activePreset.surface,
+                containerColor = if (labDlg.enabled) {
+                    activePreset.surface.copy(alpha = (0.74f + labDlg.tintScrim * 0.24f).coerceIn(0.66f, 0.95f))
+                } else {
+                    activePreset.surface
+                },
+                shape = RoundedCornerShape(if (labDlg.enabled) labDlg.cornerRadiusDp.dp else 26.dp),
                 title = {
                     Text(
                         text = if (isArabic) "تفريغ سلة المهملات؟" else "Empty Trash?",

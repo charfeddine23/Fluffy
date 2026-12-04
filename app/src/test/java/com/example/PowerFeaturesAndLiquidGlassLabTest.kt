@@ -2,15 +2,25 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.style.TextAlign
 import androidx.test.core.app.ApplicationProvider
+import com.example.audio.AudioPlaybackController
 import com.example.data.model.ChecklistItem
 import com.example.data.model.NoteBacklinkCodec
 import com.example.data.model.NoteEntity
@@ -20,12 +30,22 @@ import com.example.data.model.NoteTemplatesCatalog
 import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.ui.components.AppearanceCallbacks
+import com.example.ui.components.AudioPlayerCard
+import com.example.ui.components.CompactNoteCard
+import com.example.ui.components.FloatingGlassDock
+import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.NoteExportSheet
 import com.example.ui.components.NoteTemplatesDialog
 import com.example.ui.components.PomodoroFocusBar
 import com.example.ui.components.SettingsDrawer
 import com.example.ui.components.SketchCanvasDialog
+import com.example.ui.components.UnifiedWritingBottomBar
+import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LIQUID_GLASS_LAB_AGSL_SRC
+import com.example.ui.glass.LiquidGlassButton
+import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.LiquidGlassPillButton
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.AppearanceConfig
@@ -386,5 +406,140 @@ class PowerFeaturesAndLiquidGlassLabTest {
         composeRule.onNodeWithTag("note_templates_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("note_export_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("sketch_canvas_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun liquidGlassLab_whenEnabled_rendersAllGlassSurfacesButtonsDocksCardsAndEditorCleanly() {
+        val activeLab = LiquidGlassLabConfig(
+            enabled = true,
+            cornerRadiusDp = 14f,
+            blurIntensity = 22f,
+            refractionStrength = 0.42f,
+            specularRim = 0.72f,
+            tintScrim = 0.24f,
+            accentGlow = 0.48f,
+            edgeFalloff = 0.48f,
+            lensZoom = 1.12f,
+            refractionCurve = 3.4f,
+            chromaticDispersion = 0.24f
+        )
+        val appearance = AppearanceConfig(liquidGlassLab = activeLab)
+        val sampleNote = NoteEntity(
+            id = 99L,
+            title = "Optical Lab Note",
+            content = "Refraction test body",
+            syncId = "lab99"
+        )
+        val audioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
+        val audioController = AudioPlaybackController(app, audioScope)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalAppLanguage provides AppLanguage.ENGLISH,
+                LocalAppThemePreset provides AppThemeRegistry.defaultDark,
+                LocalAppearanceConfig provides appearance
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    FluffyTopBar(
+                        isDark = true,
+                        isArabic = false,
+                        isGridView = true,
+                        searchQuery = "",
+                        onSearchChange = {},
+                        onOpenProfile = {},
+                        onToggleViewMode = {},
+                        onOpenStats = {},
+                        onOpenSettings = {},
+                        onOpenSpotlight = {}
+                    )
+                    LiquidGlassCard(isDark = true, testTag = "lab_global_card") {
+                        Text("Card")
+                    }
+                    LiquidGlassButton(
+                        text = "Primary Glass",
+                        onClick = {},
+                        testTag = "lab_global_button"
+                    )
+                    LiquidGlassPillButton(
+                        icon = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Sparkle",
+                        label = "Pill",
+                        onClick = {},
+                        testTag = "lab_global_pill"
+                    )
+                    FluffyButton(onClick = {}, modifier = Modifier.testTag("lab_fluffy_btn")) {
+                        Text("Fluffy")
+                    }
+                    FluffyOutlinedButton(onClick = {}, modifier = Modifier.testTag("lab_fluffy_outlined")) {
+                        Text("Outlined")
+                    }
+                    CompactNoteCard(
+                        note = sampleNote,
+                        isDark = true,
+                        isArabic = false,
+                        onClick = {}
+                    )
+                    PomodoroFocusBar(
+                        isDark = true,
+                        accentColor = Color(0xFF38BDF8),
+                        textColor = Color.White,
+                        metaColor = Color.Gray,
+                        onClose = {}
+                    )
+                    AudioPlayerCard(
+                        trackId = "track_1",
+                        title = "Voice Memo",
+                        filePathOrUri = "",
+                        durationSec = 18,
+                        byteSize = 4096L,
+                        playbackController = audioController,
+                        isDark = true,
+                        isArabic = false,
+                        modifier = Modifier.testTag("lab_audio_card")
+                    )
+                    UnifiedWritingBottomBar(
+                        activeStyles = emptySet(),
+                        currentAlignment = TextAlign.Start,
+                        hasCustomStyle = false,
+                        isDark = true,
+                        isArabic = false,
+                        accentColor = Color(0xFF38BDF8),
+                        textColor = Color.White,
+                        metaColor = Color.Gray,
+                        pillFill = Color(0xFF1E293B),
+                        onFormatAction = {},
+                        onOpenAddMenu = {},
+                        onCycleAlignment = {},
+                        onOpenStyleSheet = {}
+                    )
+                    FloatingGlassDock(
+                        isDark = true,
+                        isArabic = false,
+                        onNotes = {},
+                        onScanner = {},
+                        onSpotlight = {},
+                        onVault = {},
+                        onAddNote = {},
+                        onAddChecklist = {},
+                        onAddVoice = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("menu_drawer_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("spotlight_search_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lab_global_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lab_global_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lab_global_pill").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lab_fluffy_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lab_fluffy_outlined").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("compact_note_card_99").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("pomodoro_focus_bar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("lab_audio_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("editor_insert_add_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_btn").performScrollTo().assertIsDisplayed()
+        audioController.release()
     }
 }

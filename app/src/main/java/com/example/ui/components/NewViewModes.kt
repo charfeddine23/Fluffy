@@ -75,6 +75,7 @@ import com.example.data.model.NotePagesCodec
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
@@ -237,15 +238,17 @@ fun KanbanBoardView(
                                             .firstOrNull()?.text.orEmpty()
                                     }
                                 }
+                                val lab = LocalAppearanceConfig.current.liquidGlassLab
+                                val kanbanRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp
                                 LiquidGlassCard(
                                     isDark = surfaceColors.effectiveDark,
                                     tint = tint,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(kanbanRadius),
                                     borderWidth = if (isSelected) 2.4.dp else 1.2.dp,
                                     customFill = if (note.customColorArgb != 0L) Color(note.customColorArgb.toInt()).copy(alpha = 0.9f) else null,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(kanbanRadius))
                                         .combinedClickable(
                                             onClick = { onNoteClick(note) },
                                             onLongClick = { onNoteLongPress(note) }
@@ -283,10 +286,16 @@ fun KanbanBoardView(
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                 }
+                                                val menuLab = LocalAppearanceConfig.current.liquidGlassLab
                                                 DropdownMenu(
                                                     expanded = showMoveMenu,
                                                     onDismissRequest = { showMoveMenu = false },
-                                                    containerColor = preset.surface
+                                                    containerColor = if (menuLab.enabled) {
+                                                        preset.surface.copy(alpha = (0.76f + menuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
+                                                    } else {
+                                                        preset.surface
+                                                    },
+                                                    shape = RoundedCornerShape(if (menuLab.enabled) menuLab.cornerRadiusDp.dp else 18.dp)
                                                 ) {
                                                     allTargets.filter { !it.equals(columnName, true) }.forEach { target ->
                                                         DropdownMenuItem(
@@ -426,15 +435,17 @@ fun VaultKanbanBoardView(
                                 val visuals = rememberVaultVisuals(item, metaMap[item.id], isDark, isArabic)
                                 val isSelected = item.id in selectedIds
                                 // Keep Vault cards 100% pure (zero inline buttons)
+                                val lab = LocalAppearanceConfig.current.liquidGlassLab
+                                val vaultKanbanRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp
                                 LiquidGlassCard(
                                     isDark = visuals.surfaceColors.effectiveDark,
                                     tint = visuals.glassTint,
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(vaultKanbanRadius),
                                     borderWidth = if (isSelected) 2.4.dp else 1.2.dp,
                                     customFill = visuals.customFillColor,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(vaultKanbanRadius))
                                         .combinedClickable(
                                             onClick = { onItemClick(item) },
                                             onLongClick = { onItemLongPress(item) }
@@ -510,10 +521,11 @@ fun CalendarAgendaView(
         bottomPadding = bottomPadding,
         testTag = "notes_calendar",
         renderItemCard = { note ->
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
                     .combinedClickable(
                         onClick = { onNoteClick(note) },
                         onLongClick = { onNoteLongPress(note) }
@@ -564,10 +576,11 @@ fun VaultCalendarAgendaView(
         bottomPadding = bottomPadding,
         testTag = "vault_notes_calendar",
         renderItemCard = { item ->
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
                     .combinedClickable(
                         onClick = { onItemClick(item) },
                         onLongClick = { onItemLongPress(item) }
@@ -700,8 +713,12 @@ private fun <T> CalendarAgendaShell(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(preset.primary.copy(alpha = 0.16f))
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = preset.isDark,
+                                        accentTint = preset.primary,
+                                        fallbackBackground = preset.primary.copy(alpha = 0.16f)
+                                    )
                                     .clickable {
                                         displayedYear = todayCal.get(Calendar.YEAR)
                                         displayedMonth = todayCal.get(Calendar.MONTH)
@@ -937,16 +954,18 @@ fun FocusDeckView(
             val snippet = remember(note.content, note.pagesJson) { NotePagesCodec.plainTextSnippet(note) }
             val isSelected = note.id in selectedNoteIds
 
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
+            val focusRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
             LiquidGlassCard(
                 isDark = surfaceColors.effectiveDark,
                 tint = tint,
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(focusRadius),
                 borderWidth = if (isSelected) 2.8.dp else 1.5.dp,
                 customFill = if (note.customColorArgb != 0L) Color(note.customColorArgb.toInt()).copy(alpha = 0.92f) else null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 320.dp, max = 460.dp)
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(focusRadius))
                     .combinedClickable(
                         onClick = { onNoteClick(note) },
                         onLongClick = { onNoteLongPress(note) }
@@ -1104,17 +1123,19 @@ fun VaultFocusDeckView(
             val item = items[page]
             val visuals = rememberVaultVisuals(item, metaMap[item.id], isDark, isArabic)
             val isSelected = item.id in selectedIds
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
+            val vaultFocusRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
             // Keep Vault cards button-free
             LiquidGlassCard(
                 isDark = visuals.surfaceColors.effectiveDark,
                 tint = visuals.glassTint,
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(vaultFocusRadius),
                 borderWidth = if (isSelected) 2.8.dp else 1.5.dp,
                 customFill = visuals.customFillColor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 320.dp, max = 460.dp)
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(vaultFocusRadius))
                     .combinedClickable(
                         onClick = { onItemClick(item) },
                         onLongClick = { onItemLongPress(item) }
@@ -1206,9 +1227,13 @@ private fun FocusDeckPagerControls(
     val preset = LocalAppThemePreset.current
     Row(
         modifier = Modifier
-            .clip(CircleShape)
-            .background(preset.surface.copy(alpha = 0.85f))
-            .border(1.dp, accentColor.copy(alpha = 0.35f), CircleShape)
+            .adaptiveGlassButtonSurface(
+                shape = CircleShape,
+                isDark = preset.isDark,
+                accentTint = accentColor,
+                fallbackBackground = preset.surface.copy(alpha = 0.85f),
+                fallbackBorderColor = accentColor.copy(alpha = 0.35f)
+            )
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1294,10 +1319,11 @@ fun SmartStacksView(
         bottomPadding = bottomPadding,
         testTag = "notes_stacks",
         renderRow = { note ->
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
                     .combinedClickable(
                         onClick = { onNoteClick(note) },
                         onLongClick = { onNoteLongPress(note) }
@@ -1368,10 +1394,11 @@ fun VaultSmartStacksView(
         bottomPadding = bottomPadding,
         testTag = "vault_notes_stacks",
         renderRow = { item ->
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
                     .combinedClickable(
                         onClick = { onItemClick(item) },
                         onLongClick = { onItemLongPress(item) }

@@ -44,6 +44,7 @@ import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteTagExtractor
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.tr
 import com.example.utils.NoteExportManager
 import kotlinx.coroutines.launch
@@ -233,9 +234,13 @@ private fun ExportOptionTile(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (isDark) Color(0x18FFFFFF) else Color(0x10000000))
-            .border(1.dp, tint.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+            .adaptiveGlassButtonSurface(
+                shape = RoundedCornerShape(16.dp),
+                isDark = isDark,
+                accentTint = tint,
+                fallbackBackground = if (isDark) Color(0x18FFFFFF) else Color(0x10000000),
+                fallbackBorderColor = tint.copy(alpha = 0.25f)
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag(testTag),

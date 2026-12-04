@@ -111,6 +111,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -565,10 +566,16 @@ fun DocumentDetailEditorScreen(
                         }
                     }
 
+                    val moreMenuLab = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false },
-                        containerColor = ScannerGlassPalette.MidnightNavy
+                        containerColor = if (moreMenuLab.enabled) {
+                            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + moreMenuLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
+                        } else {
+                            ScannerGlassPalette.MidnightNavy
+                        },
+                        shape = RoundedCornerShape(if (moreMenuLab.enabled) moreMenuLab.cornerRadiusDp.dp else 18.dp)
                     ) {
                         DropdownMenuItem(
                             leadingIcon = {
@@ -1357,12 +1364,18 @@ private fun DocumentPagesManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectedPage = pages.getOrNull(activePageIndex)
 
+    val pagesLab = LocalAppearanceConfig.current.liquidGlassLab
+    val pagesCorner = if (pagesLab.enabled) pagesLab.cornerRadiusDp.dp else 28.dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ScannerGlassPalette.MidnightNavy,
+        containerColor = if (pagesLab.enabled) {
+            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.72f + pagesLab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f))
+        } else {
+            ScannerGlassPalette.MidnightNavy
+        },
         contentColor = ScannerGlassPalette.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = pagesCorner, topEnd = pagesCorner)
     ) {
         Column(
             modifier = Modifier
@@ -2300,12 +2313,18 @@ private fun DocumentExportSheet(
     var usePassword by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
 
+    val exportLab = LocalAppearanceConfig.current.liquidGlassLab
+    val exportCorner = if (exportLab.enabled) exportLab.cornerRadiusDp.dp else 28.dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = ScannerGlassPalette.MidnightNavy,
+        containerColor = if (exportLab.enabled) {
+            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.72f + exportLab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f))
+        } else {
+            ScannerGlassPalette.MidnightNavy
+        },
         contentColor = ScannerGlassPalette.TextPrimary,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = exportCorner, topEnd = exportCorner)
     ) {
         Column(
             modifier = Modifier

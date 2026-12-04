@@ -83,7 +83,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlassButtonSurface
+import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -265,7 +267,8 @@ fun FluffyTopBar(
                 // Menu / Settings Hamburger Button
                 val menuInteraction = remember { MutableInteractionSource() }
                 val menuPressed by menuInteraction.collectIsPressedAsState()
-                val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
+                val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
+                val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || labEnabled
                 val secondGlass = LocalSecondLiquidGlassEnabled.current
                 val menuScale by animateFloatAsState(
                     targetValue = if ((liquidGlassBtns || secondGlass) && menuPressed) 0.92f else 1f,
@@ -411,10 +414,13 @@ fun FluffyTopBar(
                         onClick = { showViewModeMenu = true }
                     )
 
+                    val lab = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showViewModeMenu,
                         onDismissRequest = { showViewModeMenu = false },
-                        containerColor = activePreset.surface.copy(alpha = 0.98f)
+                        containerColor = activePreset.surface.copy(
+                            alpha = if (lab.enabled) (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
+                        )
                     ) {
                         NotesViewMode.entries.forEach { mode ->
                             val selected = mode == viewMode
@@ -577,13 +583,16 @@ fun FluffyTopBar(
 
                 // Sort Dropdown inside Search Bar
                 Box {
+                    val sortActive = sortOrder != NotesSortOrder.CUSTOM
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (sortOrder != NotesSortOrder.CUSTOM) activePreset.primary.copy(alpha = 0.20f)
-                                else Color.Transparent
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = if (sortActive) activePreset.primary else null,
+                                fallbackBackground = if (sortActive) activePreset.primary.copy(alpha = 0.20f) else Color.Transparent,
+                                isOutlined = !sortActive
                             )
                             .clickable { showSortMenu = true }
                             .testTag("notes_sort_toggle"),
@@ -592,14 +601,17 @@ fun FluffyTopBar(
                         Icon(
                             imageVector = Icons.Default.SwapVert,
                             contentDescription = tr("ترتيب الملاحظات", "Trier les notes", "Sort notes", "Smizzwer tira"),
-                            tint = if (sortOrder != NotesSortOrder.CUSTOM) activePreset.primary else hintColor,
+                            tint = if (sortActive) activePreset.primary else hintColor,
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    val sortLab = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
-                        containerColor = activePreset.surface.copy(alpha = 0.98f)
+                        containerColor = activePreset.surface.copy(
+                            alpha = if (sortLab.enabled) (0.76f + sortLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
+                        )
                     ) {
                         NotesSortOrder.entries.forEach { order ->
                             val isSelected = order == sortOrder
@@ -642,8 +654,12 @@ fun FluffyTopBar(
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .clip(CircleShape)
-                            .background(activePreset.primary.copy(alpha = 0.14f))
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = activePreset.primary,
+                                fallbackBackground = activePreset.primary.copy(alpha = 0.14f)
+                            )
                             .clickable(onClick = onOpenSpotlight)
                             .testTag("spotlight_search_button"),
                         contentAlignment = Alignment.Center
@@ -660,7 +676,7 @@ fun FluffyTopBar(
                 Spacer(modifier = Modifier.width(6.dp))
 
                 if (searchQuery.isEmpty()) {
-                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
                     val useSecondGlass = LocalSecondLiquidGlassEnabled.current
                     val cloudPillColor = if (isCloudSignedIn) Color(0xFF10B981) else Color(0xFF38BDF8)
                     Row(
@@ -717,8 +733,12 @@ fun FluffyTopBar(
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
-                                .clip(CircleShape)
-                                .background(if (isDark) Color(0x33FFFFFF) else Color(0x22000000))
+                                .adaptiveGlassButtonSurface(
+                                    shape = CircleShape,
+                                    isDark = isDark,
+                                    fallbackBackground = if (isDark) Color(0x33FFFFFF) else Color(0x22000000),
+                                    isOutlined = true
+                                )
                                 .clickable { onSearchChange("") },
                             contentAlignment = Alignment.Center
                         ) {
@@ -784,7 +804,7 @@ private fun ContextualTopActionBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
                 val useSecondGlass = LocalSecondLiquidGlassEnabled.current
                 Box(
                     modifier = Modifier
@@ -859,9 +879,13 @@ private fun ContextualTopActionBar(
                 if (totalNotesCount > 1) {
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = if (isDark) 0.22f else 0.14f))
-                            .border(1.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = accentColor,
+                                fallbackBackground = accentColor.copy(alpha = if (isDark) 0.22f else 0.14f),
+                                fallbackBorderColor = accentColor.copy(alpha = 0.45f)
+                            )
                             .clickable(onClick = onSelectAll)
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                             .testTag("note_popup_select_all")
@@ -1004,8 +1028,13 @@ private fun ContextualTopActionPill(
     Row(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(fillColor)
+            .adaptiveGlassButtonSurface(
+                shape = RoundedCornerShape(18.dp),
+                isDark = LocalAppThemePreset.current.isDark,
+                accentTint = if (fillColor != Color.Transparent) tint else null,
+                fallbackBackground = fillColor,
+                isOutlined = fillColor == Color.Transparent
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true, color = tint),
@@ -1045,7 +1074,8 @@ private fun GlassIconAction(
     onClick: () -> Unit
 ) {
     val iconColor = LocalAppThemePreset.current.onBackground
-    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
+    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
+    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || labEnabled
     val secondGlass = LocalSecondLiquidGlassEnabled.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -1054,6 +1084,11 @@ private fun GlassIconAction(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "topbar_icon_scale"
     )
+    val actionShape = if (labEnabled) {
+        RoundedCornerShape((LocalAppearanceConfig.current.liquidGlassLab.cornerRadiusDp * 0.72f).coerceIn(8f, 20f).dp)
+    } else {
+        CircleShape
+    }
     Box(
         modifier = Modifier
             .size(38.dp)
@@ -1069,7 +1104,7 @@ private fun GlassIconAction(
                         isSelected = pressed
                     )
                     liquidGlassBtns -> Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
+                        shape = actionShape,
                         isDark = isDark,
                         isPressed = pressed,
                         elevation = 10.dp
@@ -1077,7 +1112,7 @@ private fun GlassIconAction(
                     else -> Modifier.liquidGlass(
                         isDark = isDark,
                         tint = GlassTint.FROST,
-                        shape = CircleShape,
+                        shape = actionShape,
                         borderWidth = 1.2.dp
                     )
                 }

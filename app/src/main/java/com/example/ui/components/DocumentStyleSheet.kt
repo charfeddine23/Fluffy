@@ -57,7 +57,9 @@ import com.example.data.model.GlassTint
 import com.example.data.model.NoteBackgroundCanvas
 import com.example.data.model.NoteBackgroundCatalog
 import com.example.data.model.NoteBackgroundPreset
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,7 +85,15 @@ fun DocumentStyleBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
-    val sheetSurface = if (effectiveDark) activePreset.surface else Color(0xFFF8FAFC)
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val sheetSurface = if (lab.enabled) {
+        activePreset.surface.copy(alpha = (0.72f + lab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f))
+    } else if (effectiveDark) {
+        activePreset.surface
+    } else {
+        Color(0xFFF8FAFC)
+    }
+    val sheetCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
     val textColor = if (effectiveDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
     val metaColor = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (effectiveDark) Color(0x22FFFFFF) else Color(0x0D0F172A)
@@ -93,7 +103,7 @@ fun DocumentStyleBottomSheet(
         sheetState = sheetState,
         containerColor = sheetSurface,
         contentColor = textColor,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     ) {
         Column(
             modifier = Modifier
@@ -206,14 +216,15 @@ fun DocumentStyleBottomSheet(
                             val isDefaultColor = customColorArgb == 0L && backgroundId == NoteBackgroundCatalog.NONE_ID
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(
-                                        if (isDefaultColor) activePreset.primary.copy(alpha = 0.22f) else cardBg
-                                    )
-                                    .border(
-                                        width = if (isDefaultColor) 1.5.dp else 0.75.dp,
-                                        color = if (isDefaultColor) activePreset.primary else metaColor.copy(alpha = 0.25f),
-                                        shape = RoundedCornerShape(12.dp)
+                                    .adaptiveGlassButtonSurface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        isDark = effectiveDark,
+                                        isPressed = isDefaultColor,
+                                        accentTint = if (isDefaultColor) activePreset.primary else null,
+                                        fallbackBackground = if (isDefaultColor) activePreset.primary.copy(alpha = 0.22f) else cardBg,
+                                        fallbackBorderColor = if (isDefaultColor) activePreset.primary else metaColor.copy(alpha = 0.25f),
+                                        fallbackBorderWidth = if (isDefaultColor) 1.5.dp else 0.75.dp,
+                                        isOutlined = !isDefaultColor
                                     )
                                     .clickable { onSelectCustomColor(0L) }
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -356,14 +367,15 @@ fun DocumentStyleBottomSheet(
                                 val isSelected = category.equals(cat, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isSelected) activePreset.primary.copy(alpha = 0.25f) else cardBg
-                                        )
-                                        .border(
-                                            width = if (isSelected) 1.5.dp else 0.75.dp,
-                                            color = if (isSelected) activePreset.primary else metaColor.copy(alpha = 0.25f),
-                                            shape = CircleShape
+                                        .adaptiveGlassButtonSurface(
+                                            shape = CircleShape,
+                                            isDark = effectiveDark,
+                                            isPressed = isSelected,
+                                            accentTint = if (isSelected) activePreset.primary else null,
+                                            fallbackBackground = if (isSelected) activePreset.primary.copy(alpha = 0.25f) else cardBg,
+                                            fallbackBorderColor = if (isSelected) activePreset.primary else metaColor.copy(alpha = 0.25f),
+                                            fallbackBorderWidth = if (isSelected) 1.5.dp else 0.75.dp,
+                                            isOutlined = !isSelected
                                         )
                                         .clickable { onSelectCategory(cat) }
                                         .padding(horizontal = 14.dp, vertical = 7.dp)
@@ -469,12 +481,14 @@ private fun StyleTabPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else Color.Transparent)
-            .border(
-                width = if (selected) 1.dp else 0.dp,
-                color = if (selected) accent.copy(alpha = 0.6f) else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
+            .adaptiveGlassButtonSurface(
+                shape = RoundedCornerShape(12.dp),
+                isPressed = selected,
+                accentTint = if (selected) accent else null,
+                fallbackBackground = if (selected) accent.copy(alpha = 0.22f) else Color.Transparent,
+                fallbackBorderColor = if (selected) accent.copy(alpha = 0.6f) else null,
+                fallbackBorderWidth = if (selected) 1.dp else 0.dp,
+                isOutlined = !selected
             )
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),

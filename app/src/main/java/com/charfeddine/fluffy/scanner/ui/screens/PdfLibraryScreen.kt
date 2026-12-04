@@ -113,6 +113,7 @@ import com.charfeddine.fluffy.scanner.ui.theme.formatScannerBytes
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.charfeddine.fluffy.scanner.ui.theme.scannerGlassSurface
 import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
+import com.example.ui.theme.LocalAppearanceConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -545,9 +546,16 @@ fun PdfLibraryScreen(
                         )
                     }
 
+                    val labMenu = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showSortMenu,
-                        onDismissRequest = { showSortMenu = false }
+                        onDismissRequest = { showSortMenu = false },
+                        containerColor = if (labMenu.enabled) {
+                            ScannerGlassPalette.MidnightNavy.copy(alpha = (0.76f + labMenu.tintScrim * 0.22f).coerceIn(0.68f, 0.94f))
+                        } else {
+                            ScannerGlassPalette.MidnightNavy
+                        },
+                        shape = RoundedCornerShape(if (labMenu.enabled) labMenu.cornerRadiusDp.dp else 18.dp)
                     ) {
                         PdfLibrarySort.entries.forEach { option ->
                             DropdownMenuItem(
@@ -820,9 +828,15 @@ fun PdfLibraryScreen(
             val targets = pdfEntries.filter { it.key in selectedKeys }
             val deleteCount = targets.size
             val singleTitle = targets.singleOrNull()?.title
+            val labDlg = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { if (!isDeleting) showDeleteConfirmDialog = false },
-                containerColor = ScannerGlassPalette.FrostedElevated,
+                containerColor = if (labDlg.enabled) {
+                    ScannerGlassPalette.FrostedElevated.copy(alpha = (0.74f + labDlg.tintScrim * 0.24f).coerceIn(0.66f, 0.95f))
+                } else {
+                    ScannerGlassPalette.FrostedElevated
+                },
+                shape = RoundedCornerShape(if (labDlg.enabled) labDlg.cornerRadiusDp.dp else 26.dp),
                 titleContentColor = ScannerGlassPalette.TextPrimary,
                 textContentColor = ScannerGlassPalette.TextSecondary,
                 modifier = Modifier.testTag("pdf_library_delete_confirm_dialog"),

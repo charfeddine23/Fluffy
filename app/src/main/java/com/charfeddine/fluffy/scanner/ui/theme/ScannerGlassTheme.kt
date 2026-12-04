@@ -24,12 +24,15 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.data.model.GlassTint
 import com.example.ui.glass.LocalColoredContainerBorders
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.LocalSecondLiquidGlassEnabled
+import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import java.util.Locale
 
 /**
@@ -319,6 +322,17 @@ fun Modifier.scannerGlassSurface(
     fillAlpha: Float = 0.72f
 ): Modifier {
     val preset = LocalAppThemePreset.current
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    if (lab.enabled) {
+        val adaptedShape = if (shape == CircleShape) shape else RoundedCornerShape(lab.cornerRadiusDp.dp)
+        return this.liquidGlass(
+            isDark = preset.isDark,
+            tint = if (glowBorder) GlassTint.CYAN else GlassTint.FROST,
+            shape = adaptedShape,
+            borderWidth = if (glowBorder) 1.4.dp else borderWidth.coerceAtLeast(1.1.dp),
+            customFill = preset.surface.copy(alpha = fillAlpha.coerceIn(0.24f, 0.96f))
+        )
+    }
     val effectiveAlpha = if (preset.isDark) {
         fillAlpha.coerceIn(0.25f, 0.96f)
     } else {
@@ -358,15 +372,22 @@ fun Modifier.iosLiquidGlass(
     fillAlpha: Float = 0.68f
 ): Modifier {
     val preset = LocalAppThemePreset.current
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
     if (LocalSecondLiquidGlassEnabled.current) {
         return this.secondLiquidGlass(
             shape = shape,
             isSelected = glowAccent
         )
     }
-    if (LocalLiquidGlassButtonsEnabled.current) {
+    if (LocalLiquidGlassButtonsEnabled.current || lab.enabled) {
+        val adaptedShape = if (lab.enabled) {
+            if (shape == CircleShape) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 32f).dp)
+            else RoundedCornerShape(lab.cornerRadiusDp.dp)
+        } else {
+            shape
+        }
         return this.liquidGlassButtonSurface(
-            shape = shape,
+            shape = adaptedShape,
             isDark = preset.isDark,
             isPressed = false,
             accentTint = if (glowAccent) preset.primary else null,

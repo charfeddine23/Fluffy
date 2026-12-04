@@ -59,10 +59,12 @@ import com.example.data.model.GlassTint
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.SecondLiquidGlassPillShape
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 
 @Composable
@@ -112,7 +114,7 @@ fun BatchSelectionTopBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
                 val useSecondGlass = LocalSecondLiquidGlassEnabled.current
                 Box(
                     modifier = Modifier
@@ -199,15 +201,14 @@ fun BatchSelectionTopBar(
                         .height(40.dp)
                         .minimumInteractiveComponentSize()
                         .testTag("batch_select_all")
-                        .clip(CircleShape)
-                        .background(
-                            if (allSelected) accentColor.copy(alpha = if (isDark) 0.28f else 0.16f)
-                            else preset.surface.copy(alpha = if (isDark) 0.7f else 0.85f)
-                        )
-                        .border(
-                            1.dp,
-                            accentColor.copy(alpha = if (allSelected) 0.72f else 0.32f),
-                            CircleShape
+                        .adaptiveGlassButtonSurface(
+                            shape = CircleShape,
+                            isDark = isDark,
+                            accentTint = accentColor,
+                            isOutlined = !allSelected,
+                            fallbackBackground = if (allSelected) accentColor.copy(alpha = if (isDark) 0.28f else 0.16f)
+                            else preset.surface.copy(alpha = if (isDark) 0.7f else 0.85f),
+                            fallbackBorderColor = accentColor.copy(alpha = if (allSelected) 0.72f else 0.32f)
                         )
                         .clickable(onClick = onSelectAll)
                         .padding(horizontal = 12.dp),
@@ -353,9 +354,11 @@ fun BatchSelectionTopBar(
             base.addAll(availableCategories.filter { it.isNotBlank() && !it.equals("All", true) && !it.equals("Favorites", true) && !it.equals("Pinned", true) && !it.equals("Checklists", true) })
             base.toList()
         }
+        val lab = LocalAppearanceConfig.current.liquidGlassLab
         AlertDialog(
             onDismissRequest = { showCategoryDialog = false },
-            containerColor = preset.surface,
+            shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 24.dp),
+            containerColor = if (lab.enabled) preset.surface.copy(alpha = (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f)) else preset.surface,
             title = {
                 Text(
                     text = tr("نقل إلى قسم", "Déplacer vers", "Move to Category", "Smutti ɣer taggayt"),
@@ -370,9 +373,13 @@ fun BatchSelectionTopBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(preset.primary.copy(alpha = 0.08f))
-                                .border(1.dp, preset.primary.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                                .adaptiveGlassButtonSurface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    isDark = isDark,
+                                    accentTint = preset.primary,
+                                    fallbackBackground = preset.primary.copy(alpha = 0.08f),
+                                    fallbackBorderColor = preset.primary.copy(alpha = 0.22f)
+                                )
                                 .clickable {
                                     showCategoryDialog = false
                                     onMoveCategorySelected(cat)
@@ -422,8 +429,13 @@ private fun BatchTopActionPill(
         modifier = modifier
             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
             .height(44.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(fillColor)
+            .adaptiveGlassButtonSurface(
+                shape = RoundedCornerShape(18.dp),
+                isDark = LocalAppThemePreset.current.isDark,
+                accentTint = if (fillColor != Color.Transparent) tint else null,
+                fallbackBackground = fillColor,
+                isOutlined = fillColor == Color.Transparent
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true, color = tint),

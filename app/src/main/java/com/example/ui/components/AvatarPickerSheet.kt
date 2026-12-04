@@ -69,7 +69,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -127,12 +129,16 @@ fun AvatarPickerSheet(
         }
     }
 
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val sheetCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 32.dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = activePreset.surface.copy(alpha = 0.97f),
+        containerColor = activePreset.surface.copy(
+            alpha = if (lab.enabled) (0.74f + lab.tintScrim * 0.23f).coerceIn(0.66f, 0.95f) else 0.97f
+        ),
         contentColor = textColor,
-        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     ) {
         Column(
             modifier = Modifier
@@ -170,8 +176,11 @@ fun AvatarPickerSheet(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(CircleShape)
-                        .background(metaColor.copy(alpha = 0.12f))
+                        .adaptiveGlassButtonSurface(
+                            shape = CircleShape,
+                            isDark = isDark,
+                            fallbackBackground = metaColor.copy(alpha = 0.12f)
+                        )
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) {
@@ -439,16 +448,16 @@ fun AvatarPickerSheet(
                     val active = cat == selectedCategory
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (active) activePreset.primary.copy(alpha = 0.22f)
-                                else metaColor.copy(alpha = 0.10f)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (active) activePreset.primary.copy(alpha = 0.65f)
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                isPressed = active,
+                                accentTint = if (active) activePreset.primary else null,
+                                fallbackBackground = if (active) activePreset.primary.copy(alpha = 0.22f)
+                                else metaColor.copy(alpha = 0.10f),
+                                fallbackBorderColor = if (active) activePreset.primary.copy(alpha = 0.65f)
                                 else metaColor.copy(alpha = 0.20f),
-                                shape = CircleShape
+                                isOutlined = !active
                             )
                             .clickable { selectedCategory = cat }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -568,14 +577,14 @@ private fun QuickSourcePill(
     Row(
         modifier = Modifier
             .testTag(testTag)
-            .clip(CircleShape)
-            .background(
-                if (isSelected) accent.copy(alpha = 0.22f) else accent.copy(alpha = 0.12f)
-            )
-            .border(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) accent else accent.copy(alpha = 0.35f),
-                shape = CircleShape
+            .adaptiveGlassButtonSurface(
+                shape = CircleShape,
+                isPressed = isSelected,
+                accentTint = accent,
+                fallbackBackground = if (isSelected) accent.copy(alpha = 0.22f) else accent.copy(alpha = 0.12f),
+                fallbackBorderColor = if (isSelected) accent else accent.copy(alpha = 0.35f),
+                fallbackBorderWidth = if (isSelected) 1.5.dp else 1.dp,
+                isOutlined = !isSelected
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

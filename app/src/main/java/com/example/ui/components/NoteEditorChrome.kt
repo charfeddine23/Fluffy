@@ -101,8 +101,12 @@ import com.example.data.model.RichFormatAction
 import com.example.data.storage.NoteImageStorageManager
 import com.example.reminders.NoteReminderScheduler
 import com.example.ui.theme.tr
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
+import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppFontFamily
+import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 
 /**
  * Minimal Dark Liquid Glass Top App Bar:
@@ -245,12 +249,12 @@ fun EditorTopAppBar(
                 Row(
                     modifier = Modifier
                         .defaultMinSize(minHeight = 36.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = if (isDark) 0.22f else 0.14f))
-                        .border(
-                            width = 1.dp,
-                            color = accentColor.copy(alpha = 0.45f),
-                            shape = CircleShape
+                        .adaptiveGlassButtonSurface(
+                            shape = CircleShape,
+                            isDark = isDark,
+                            accentTint = accentColor,
+                            fallbackBackground = accentColor.copy(alpha = if (isDark) 0.22f else 0.14f),
+                            fallbackBorderColor = accentColor.copy(alpha = 0.45f)
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -404,11 +408,13 @@ fun EditorTopAppBar(
                     )
                 }
 
+                val lab = LocalAppearanceConfig.current.liquidGlassLab
+                val menuBase = if (isDark) Color(0xFF0F172A) else Color.White
                 DropdownMenu(
                     expanded = showOverflowMenu,
                     onDismissRequest = { showOverflowMenu = false },
-                    containerColor = if (isDark) Color(0xFF0F172A) else Color.White,
-                    shape = RoundedCornerShape(18.dp)
+                    containerColor = if (lab.enabled) menuBase.copy(alpha = (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f)) else menuBase,
+                    shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
                 ) {
                     if (isEditMode) {
                         DropdownMenuItem(
@@ -871,19 +877,32 @@ fun EditorNoteHeader(
                     else -> metaColor
                 }
 
+                val lab = LocalAppearanceConfig.current.liquidGlassLab
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (isDark) Color(0xFF0F172A).copy(alpha = 0.52f)
-                            else Color.White.copy(alpha = 0.65f)
-                        )
-                        .border(
-                            width = 0.9.dp,
-                            color = accentColor.copy(alpha = if (isDark) 0.24f else 0.16f),
-                            shape = RoundedCornerShape(16.dp)
+                        .then(
+                            if (lab.enabled) {
+                                Modifier.liquidGlass(
+                                    isDark = isDark,
+                                    tint = GlassTint.FROST,
+                                    shape = RoundedCornerShape(lab.cornerRadiusDp.dp),
+                                    borderWidth = 1.dp
+                                )
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (isDark) Color(0xFF0F172A).copy(alpha = 0.52f)
+                                        else Color.White.copy(alpha = 0.65f)
+                                    )
+                                    .border(
+                                        width = 0.9.dp,
+                                        color = accentColor.copy(alpha = if (isDark) 0.24f else 0.16f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                            }
                         )
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -893,12 +912,13 @@ fun EditorNoteHeader(
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 32.dp)
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = if (isDark) 0.22f else 0.13f))
-                            .border(
-                                width = 0.8.dp,
-                                color = accentColor.copy(alpha = 0.42f),
-                                shape = CircleShape
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = accentColor,
+                                fallbackBackground = accentColor.copy(alpha = if (isDark) 0.22f else 0.13f),
+                                fallbackBorderColor = accentColor.copy(alpha = 0.42f),
+                                fallbackBorderWidth = 0.8.dp
                             )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -941,10 +961,13 @@ fun EditorNoteHeader(
                                 Box(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isSelectedPage) accentColor
-                                            else pillFill.copy(alpha = 0.72f)
+                                        .adaptiveGlassButtonSurface(
+                                            shape = CircleShape,
+                                            isDark = isDark,
+                                            accentTint = if (isSelectedPage) accentColor else null,
+                                            fallbackBackground = if (isSelectedPage) accentColor
+                                            else pillFill.copy(alpha = 0.72f),
+                                            isOutlined = !isSelectedPage
                                         )
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
@@ -958,7 +981,7 @@ fun EditorNoteHeader(
                                         text = "${idx + 1}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSelectedPage) Color.White else metaColor
+                                        color = if (isSelectedPage && !lab.enabled) Color.White else if (isSelectedPage && isDark) Color.White else if (isSelectedPage) accentColor else metaColor
                                     )
                                 }
                             }
@@ -992,8 +1015,12 @@ fun EditorNoteHeader(
                             Box(
                                 modifier = Modifier
                                     .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEF4444).copy(alpha = 0.14f))
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = isDark,
+                                        accentTint = Color(0xFFEF4444),
+                                        fallbackBackground = Color(0xFFEF4444).copy(alpha = 0.14f)
+                                    )
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = ripple(bounded = true)
@@ -1013,10 +1040,13 @@ fun EditorNoteHeader(
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (canAppendAnotherPage) accentColor.copy(alpha = if (isDark) 0.26f else 0.16f)
-                                    else metaColor.copy(alpha = 0.14f)
+                                .adaptiveGlassButtonSurface(
+                                    shape = CircleShape,
+                                    isDark = isDark,
+                                    accentTint = if (canAppendAnotherPage) accentColor else null,
+                                    fallbackBackground = if (canAppendAnotherPage) accentColor.copy(alpha = if (isDark) 0.26f else 0.16f)
+                                    else metaColor.copy(alpha = 0.14f),
+                                    isOutlined = !canAppendAnotherPage
                                 )
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -1041,13 +1071,26 @@ fun EditorNoteHeader(
         AnimatedVisibility(visible = isLocalOnlyOverLimit) {
             val formattedSize = NoteImageStorageManager.formatByteSize(totalNoteBytes, isArabic)
             val warningTint = Color(0xFFF59E0B)
+            val warnLab = LocalAppearanceConfig.current.liquidGlassLab
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(warningTint.copy(alpha = if (isDark) 0.18f else 0.13f))
-                    .border(1.dp, warningTint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .then(
+                        if (warnLab.enabled) {
+                            Modifier.liquidGlass(
+                                isDark = isDark,
+                                tint = GlassTint.AMBER,
+                                shape = RoundedCornerShape(warnLab.cornerRadiusDp.dp),
+                                borderWidth = 1.2.dp
+                            )
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(warningTint.copy(alpha = if (isDark) 0.18f else 0.13f))
+                                .border(1.dp, warningTint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        }
+                    )
                     .padding(horizontal = 12.dp, vertical = 9.dp)
                     .testTag("editor_local_size_warning_banner"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1319,19 +1362,32 @@ fun UnifiedWritingBottomBar(
     onOpenStyleSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                if (isDark) Color(0xFF0F172A).copy(alpha = 0.86f)
-                else Color.White.copy(alpha = 0.90f)
-            )
-            .border(
-                width = 1.dp,
-                color = accentColor.copy(alpha = if (isDark) 0.30f else 0.22f),
-                shape = RoundedCornerShape(24.dp)
+            .then(
+                if (lab.enabled) {
+                    Modifier.liquidGlass(
+                        isDark = isDark,
+                        tint = GlassTint.FROST,
+                        shape = RoundedCornerShape(lab.cornerRadiusDp.dp),
+                        borderWidth = 1.2.dp
+                    )
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(
+                            if (isDark) Color(0xFF0F172A).copy(alpha = 0.86f)
+                            else Color.White.copy(alpha = 0.90f)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = accentColor.copy(alpha = if (isDark) 0.30f else 0.22f),
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                }
             )
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1341,14 +1397,26 @@ fun UnifiedWritingBottomBar(
         Row(
             modifier = Modifier
                 .defaultMinSize(minHeight = 40.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            accentColor.copy(alpha = 0.96f),
-                            accentColor.copy(alpha = 0.78f)
+                .then(
+                    if (lab.enabled) {
+                        Modifier.liquidGlassButtonSurface(
+                            shape = RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 32f).dp),
+                            isDark = isDark,
+                            accentTint = accentColor,
+                            elevation = 12.dp
                         )
-                    )
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        accentColor.copy(alpha = 0.96f),
+                                        accentColor.copy(alpha = 0.78f)
+                                    )
+                                )
+                            )
+                    }
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1362,14 +1430,14 @@ fun UnifiedWritingBottomBar(
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = if (isArabic) "إضافة" else "Add",
-                tint = Color.White,
+                tint = if (lab.enabled && !isDark) LocalAppThemePreset.current.onSurface else Color.White,
                 modifier = Modifier.size(17.dp)
             )
             Text(
                 text = if (isArabic) "إضافة" else "Add",
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
+                color = if (lab.enabled && !isDark) LocalAppThemePreset.current.onSurface else Color.White,
                 maxLines = 1
             )
         }
@@ -1392,12 +1460,13 @@ fun UnifiedWritingBottomBar(
             // Heading Size Segmented Pill (H1 / H2 / H3)
             Row(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(pillFill.copy(alpha = if (isDark) 0.56f else 0.74f))
-                    .border(
-                        width = 0.8.dp,
-                        color = metaColor.copy(alpha = 0.22f),
-                        shape = CircleShape
+                    .adaptiveGlassButtonSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        fallbackBackground = pillFill.copy(alpha = if (isDark) 0.56f else 0.74f),
+                        fallbackBorderColor = metaColor.copy(alpha = 0.22f),
+                        fallbackBorderWidth = 0.8.dp,
+                        isOutlined = true
                     )
                     .padding(horizontal = 3.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1486,15 +1555,15 @@ fun UnifiedWritingBottomBar(
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (highlightActive) amberColor.copy(alpha = if (isDark) 0.34f else 0.24f)
-                        else pillFill.copy(alpha = if (isDark) 0.56f else 0.74f)
-                    )
-                    .border(
-                        width = if (highlightActive) 1.2.dp else 0.8.dp,
-                        color = if (highlightActive) amberColor else metaColor.copy(alpha = 0.20f),
-                        shape = CircleShape
+                    .adaptiveGlassButtonSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        accentTint = if (highlightActive) amberColor else null,
+                        fallbackBackground = if (highlightActive) amberColor.copy(alpha = if (isDark) 0.34f else 0.24f)
+                        else pillFill.copy(alpha = if (isDark) 0.56f else 0.74f),
+                        fallbackBorderColor = if (highlightActive) amberColor else metaColor.copy(alpha = 0.20f),
+                        fallbackBorderWidth = if (highlightActive) 1.2.dp else 0.8.dp,
+                        isOutlined = !highlightActive
                     )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1593,11 +1662,23 @@ private fun ToolbarHeadingPill(
     onClick: () -> Unit,
     testTag: String
 ) {
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val isDark = LocalAppThemePreset.current.isDark
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-            .clip(CircleShape)
-            .background(if (isActive) accentColor else Color.Transparent)
+            .then(
+                if (isActive) {
+                    Modifier.adaptiveGlassButtonSurface(
+                        shape = CircleShape,
+                        isDark = isDark,
+                        accentTint = accentColor,
+                        fallbackBackground = accentColor
+                    )
+                } else {
+                    Modifier.clip(CircleShape)
+                }
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true)
@@ -1610,7 +1691,12 @@ private fun ToolbarHeadingPill(
             text = label,
             fontSize = fontSizeSp.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = if (isActive) Color.White else textColor
+            color = when {
+                isActive && !lab.enabled -> Color.White
+                isActive && isDark -> Color.White
+                isActive -> accentColor
+                else -> textColor
+            }
         )
     }
 }
@@ -1630,15 +1716,15 @@ private fun ToolbarIconToggle(
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
-            .clip(CircleShape)
-            .background(
-                if (isActive) accentColor.copy(alpha = if (isDark) 0.30f else 0.20f)
-                else pillFill.copy(alpha = if (isDark) 0.56f else 0.74f)
-            )
-            .border(
-                width = if (isActive) 1.2.dp else 0.8.dp,
-                color = if (isActive) accentColor else textColor.copy(alpha = 0.14f),
-                shape = CircleShape
+            .adaptiveGlassButtonSurface(
+                shape = CircleShape,
+                isDark = isDark,
+                accentTint = if (isActive) accentColor else null,
+                fallbackBackground = if (isActive) accentColor.copy(alpha = if (isDark) 0.30f else 0.20f)
+                else pillFill.copy(alpha = if (isDark) 0.56f else 0.74f),
+                fallbackBorderColor = if (isActive) accentColor else textColor.copy(alpha = 0.14f),
+                fallbackBorderWidth = if (isActive) 1.2.dp else 0.8.dp,
+                isOutlined = !isActive
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

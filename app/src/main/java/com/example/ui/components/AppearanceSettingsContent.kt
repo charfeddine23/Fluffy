@@ -89,6 +89,7 @@ import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
 import com.example.data.model.NotesViewMode
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.AppFontCatalog
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.AppearanceCatalog
@@ -662,9 +663,13 @@ fun AppearanceSettingsSection(
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 36.dp)
-                                .clip(CircleShape)
-                                .background(primaryAccent.copy(alpha = 0.16f))
-                                .border(1.dp, primaryAccent.copy(alpha = 0.45f), CircleShape)
+                                .adaptiveGlassButtonSurface(
+                                    shape = CircleShape,
+                                    isDark = effectiveDark,
+                                    accentTint = primaryAccent,
+                                    fallbackBackground = primaryAccent.copy(alpha = 0.16f),
+                                    fallbackBorderColor = primaryAccent.copy(alpha = 0.45f)
+                                )
                                 .clickable {
                                     wallpaperPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -685,9 +690,13 @@ fun AppearanceSettingsSection(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEF4444).copy(alpha = 0.16f))
-                                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.40f), CircleShape)
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = effectiveDark,
+                                        accentTint = Color(0xFFEF4444),
+                                        fallbackBackground = Color(0xFFEF4444).copy(alpha = 0.16f),
+                                        fallbackBorderColor = Color(0xFFEF4444).copy(alpha = 0.40f)
+                                    )
                                     .clickable { callbacks.onClearWallpaper() }
                                     .testTag("appearance_wallpaper_clear_btn"),
                                 contentAlignment = Alignment.Center
@@ -973,15 +982,16 @@ fun AppearanceSettingsSection(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 42.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (isSelected) tertiaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
-                                        else activePreset.surfaceVariant.copy(alpha = 0.55f)
-                                    )
-                                    .border(
-                                        width = if (isSelected) 1.3.dp else 0.8.dp,
-                                        color = if (isSelected) tertiaryAccent.copy(alpha = 0.72f) else dividerColor,
-                                        shape = RoundedCornerShape(14.dp)
+                                    .adaptiveGlassButtonSurface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        isDark = effectiveDark,
+                                        isPressed = isSelected,
+                                        accentTint = if (isSelected) tertiaryAccent else null,
+                                        fallbackBackground = if (isSelected) tertiaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
+                                        else activePreset.surfaceVariant.copy(alpha = 0.55f),
+                                        fallbackBorderColor = if (isSelected) tertiaryAccent.copy(alpha = 0.72f) else dividerColor,
+                                        fallbackBorderWidth = if (isSelected) 1.3.dp else 0.8.dp,
+                                        isOutlined = !isSelected
                                     )
                                     .clickable { onSelectViewMode(mode) }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1474,15 +1484,16 @@ private fun AppearanceSegmentedChip(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 38.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) accent.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
-                else surfaceVariant.copy(alpha = 0.52f)
-            )
-            .border(
-                width = if (selected) 1.3.dp else 0.8.dp,
-                color = if (selected) accent.copy(alpha = 0.78f) else dividerColor,
-                shape = RoundedCornerShape(12.dp)
+            .adaptiveGlassButtonSurface(
+                shape = RoundedCornerShape(12.dp),
+                isDark = effectiveDark,
+                isPressed = selected,
+                accentTint = if (selected) accent else null,
+                fallbackBackground = if (selected) accent.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
+                else surfaceVariant.copy(alpha = 0.52f),
+                fallbackBorderColor = if (selected) accent.copy(alpha = 0.78f) else dividerColor,
+                fallbackBorderWidth = if (selected) 1.3.dp else 0.8.dp,
+                isOutlined = !selected
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 7.dp)

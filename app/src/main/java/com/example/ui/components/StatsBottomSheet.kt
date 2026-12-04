@@ -59,9 +59,11 @@ import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -135,10 +137,16 @@ fun StatsBottomSheet(
     val currentLang = LocalAppLanguage.current
     val resolvedLang = if (!isArabic && currentLang == AppLanguage.ARABIC) AppLanguage.ENGLISH else currentLang
 
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val sheetBaseColor = if (isDark) Color(0xFF0A0F1D) else Color(0xFFFFFFFF)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isDark) Color(0xFF0A0F1D) else Color(0xFFFFFFFF),
+        shape = RoundedCornerShape(
+            topStart = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp,
+            topEnd = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
+        ),
+        containerColor = if (lab.enabled) sheetBaseColor.copy(alpha = (0.76f + lab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f)) else sheetBaseColor,
         dragHandle = null
     ) {
         CompositionLocalProvider(LocalAppLanguage provides resolvedLang) {
@@ -176,7 +184,11 @@ fun StatsBottomSheet(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .adaptiveGlassButtonSurface(
+                            shape = CircleShape,
+                            isDark = isDark,
+                            isOutlined = true
+                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(bounded = true),

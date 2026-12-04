@@ -76,9 +76,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.LocalSecondLiquidGlassEnabled
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -213,8 +215,14 @@ internal fun OriginalCapsuleMenu(
                         .compositeOver(expandedSurface)
                     Row(
                         modifier = Modifier
-                            .background(pillFill, RoundedCornerShape(20.dp))
-                            .border(1.4.dp, selected.tintColor, RoundedCornerShape(20.dp))
+                            .adaptiveGlassButtonSurface(
+                                shape = RoundedCornerShape(20.dp),
+                                isDark = isDark,
+                                accentTint = selected.tintColor,
+                                fallbackBackground = pillFill,
+                                fallbackBorderColor = selected.tintColor,
+                                fallbackBorderWidth = 1.4.dp
+                            )
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -517,7 +525,9 @@ internal fun VerticalGlassStackMenu(
                             .compositeOver(cardFill)
                     }
 
-                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
+                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current ||
+                        LocalSecondLiquidGlassEnabled.current ||
+                        LocalAppearanceConfig.current.liquidGlassLab.enabled
                     Row(
                         modifier = Modifier
                             .fabDragTarget(dragController, action.testTag)
@@ -841,12 +851,13 @@ internal fun OrbitalRadialDialMenu(
                                         alpha = (expandProgress * 1.4f).coerceIn(0f, 1f)
                                     }
                                     .testTag("action_collapse_dock_btn")
-                                    .clip(CircleShape)
-                                    .background(closeSurface)
-                                    .border(
-                                        1.3.dp,
-                                        accentColor.copy(alpha = 0.72f).compositeOver(closeSurface),
-                                        CircleShape
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = isDark,
+                                        accentTint = accentColor,
+                                        fallbackBackground = closeSurface,
+                                        fallbackBorderColor = accentColor.copy(alpha = 0.72f).compositeOver(closeSurface),
+                                        fallbackBorderWidth = 1.3.dp
                                     )
                                     .clickable(
                                         interactionSource = closeInteraction,
@@ -954,7 +965,9 @@ private fun DialSegmentButton(
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
+        val lab = LocalAppearanceConfig.current.liquidGlassLab
+        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current || lab.enabled
+        val orbShape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 28f).dp) else CircleShape
         Box(
             modifier = Modifier
                 .size(orbSize)
@@ -964,7 +977,7 @@ private fun DialSegmentButton(
                 .then(
                     if (liquidGlassButtons) {
                         Modifier.liquidGlassButtonSurface(
-                            shape = CircleShape,
+                            shape = orbShape,
                             isDark = isDark,
                             isPressed = pressed || isDragHovered,
                             accentTint = action.tintColor,
@@ -1156,7 +1169,10 @@ private fun MosaicTileButton(
             }
             .testTag(action.testTag)
             .then(
-                if (LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current) {
+                if (LocalLiquidGlassButtonsEnabled.current ||
+                    LocalSecondLiquidGlassEnabled.current ||
+                    LocalAppearanceConfig.current.liquidGlassLab.enabled
+                ) {
                     Modifier.liquidGlassButtonSurface(
                         shape = RoundedCornerShape(22.dp),
                         isDark = isDark,
@@ -1266,9 +1282,13 @@ private fun CornerMorphFabAnchor(
                 rotationZ = expandProgress * 45f
             }
             .then(
-                if (LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current) {
+                if (LocalLiquidGlassButtonsEnabled.current ||
+                    LocalSecondLiquidGlassEnabled.current ||
+                    LocalAppearanceConfig.current.liquidGlassLab.enabled
+                ) {
+                    val lab = LocalAppearanceConfig.current.liquidGlassLab
                     Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
+                        shape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 30f).dp) else CircleShape,
                         isDark = isDark,
                         isPressed = pressed,
                         accentTint = if (isExpanded) null else accentColor,
@@ -1340,9 +1360,13 @@ internal fun FloatingPlusButtonCore(
                 alpha = collapsedAlpha
             }
             .then(
-                if (LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current) {
+                if (LocalLiquidGlassButtonsEnabled.current ||
+                    LocalSecondLiquidGlassEnabled.current ||
+                    LocalAppearanceConfig.current.liquidGlassLab.enabled
+                ) {
+                    val lab = LocalAppearanceConfig.current.liquidGlassLab
                     Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
+                        shape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 30f).dp) else CircleShape,
                         isDark = isDark,
                         isPressed = isPlusPressed,
                         accentTint = accentColor,

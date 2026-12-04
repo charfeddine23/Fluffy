@@ -35,6 +35,7 @@ import com.example.data.model.GlassTint
 import com.example.data.model.NoteTemplateOption
 import com.example.data.model.NoteTemplatesCatalog
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.tr
 
@@ -105,9 +106,13 @@ fun NoteTemplatesDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 58.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isDark) Color(0x18FFFFFF) else Color(0x10000000))
-                                .border(1.dp, tpl.accent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                                .adaptiveGlassButtonSurface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    isDark = isDark,
+                                    accentTint = tpl.accent,
+                                    fallbackBackground = if (isDark) Color(0x18FFFFFF) else Color(0x10000000),
+                                    fallbackBorderColor = tpl.accent.copy(alpha = 0.28f)
+                                )
                                 .clickable {
                                     onSelectTemplate(tpl)
                                     onDismiss()

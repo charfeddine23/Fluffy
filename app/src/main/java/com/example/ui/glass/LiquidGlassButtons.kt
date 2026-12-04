@@ -360,6 +360,17 @@ fun Modifier.liquidGlassButtonSurface(
                     radius = maxOf(w, h) * 0.62f
                 )
             )
+
+            // 5. Real-time Liquid Glass Lab optical refraction, falloff, curve, dispersion & lens dome
+            if (lab.enabled) {
+                drawLabOpticalGlassOverlay(
+                    lab = lab,
+                    isDark = isDark,
+                    accentColor = style.resolvedAccent ?: preset.primary,
+                    outlineShape = effectiveShape,
+                    isPressed = isPressed
+                )
+            }
         }
         .border(
             border = BorderStroke(
@@ -367,6 +378,57 @@ fun Modifier.liquidGlassButtonSurface(
                 brush = style.borderBrush
             ),
             shape = effectiveShape
+        )
+}
+
+/**
+ * Convenience modifier for interactive chips, icon pills, and toolbar tiles across Fluffy:
+ * seamlessly upgrades them to [liquidGlassButtonSurface] (and Liquid Glass Lab corner radius)
+ * whenever Liquid Glass Lab or global Liquid Glass buttons are active, otherwise keeps clean fallback styling.
+ */
+@Composable
+fun Modifier.adaptiveGlassButtonSurface(
+    shape: Shape = RoundedCornerShape(16.dp),
+    isDark: Boolean = LocalAppThemePreset.current.isDark,
+    isPressed: Boolean = false,
+    accentTint: Color? = null,
+    fallbackBackground: Color = Color.Transparent,
+    fallbackBorderColor: Color? = null,
+    fallbackBorderWidth: Dp = 1.dp,
+    isOutlined: Boolean = false,
+    adaptCircleCornerInLab: Boolean = true
+): Modifier {
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
+    if (glassActive) {
+        val resolvedShape = if (lab.enabled && (shape != CircleShape || adaptCircleCornerInLab)) {
+            val radius = if (shape == CircleShape) {
+                (lab.cornerRadiusDp * 0.78f).coerceIn(8f, 32f).dp
+            } else {
+                lab.cornerRadiusDp.dp
+            }
+            RoundedCornerShape(radius)
+        } else {
+            shape
+        }
+        return this.liquidGlassButtonSurface(
+            shape = resolvedShape,
+            isDark = isDark,
+            isPressed = isPressed,
+            accentTint = accentTint,
+            elevation = 10.dp,
+            isOutlined = isOutlined
+        )
+    }
+    return this
+        .clip(shape)
+        .background(fallbackBackground)
+        .then(
+            if (fallbackBorderColor != null) {
+                Modifier.border(fallbackBorderWidth, fallbackBorderColor, shape)
+            } else {
+                Modifier
+            }
         )
 }
 
@@ -438,6 +500,17 @@ fun LiquidGlassButton(
         brush = style.borderBrush
     )
 
+    val backdropModifier = if (lab.enabled) {
+        Modifier.liquidGlassOpticalShader(
+            config = lab,
+            tintColor = style.smokedSurfaceTop,
+            accentColor = style.resolvedAccent ?: preset.primary,
+            cornerRadiusDpOverride = lab.cornerRadiusDp
+        )
+    } else {
+        blurModifier
+    }
+
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -458,11 +531,11 @@ fun LiquidGlassButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // 1. Blurred optical refraction backdrop layer (never blurs foreground text or icons)
+        // 1. Blurred / AGSL optical refraction backdrop layer (never blurs foreground text or icons)
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .then(blurModifier)
+                .then(backdropModifier)
                 .drawBehind {
                     val w = size.width.coerceAtLeast(1f)
                     val h = size.height.coerceAtLeast(1f)
@@ -472,10 +545,11 @@ fun LiquidGlassButton(
                         )
                     )
                     style.resolvedAccent?.let { primaryTint ->
+                        val alpha = if (lab.enabled) (lab.accentGlow * 0.85f).coerceIn(0.05f, 0.65f) else if (isDark) 0.34f else 0.20f
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    primaryTint.copy(alpha = if (isDark) 0.34f else 0.20f),
+                                    primaryTint.copy(alpha = alpha),
                                     Color.Transparent
                                 ),
                                 center = Offset(w * 0.28f, h * 0.35f),
@@ -486,10 +560,11 @@ fun LiquidGlassButton(
                         )
                     }
                     style.secondaryAccent?.let { secTint ->
+                        val secAlpha = if (lab.enabled) (lab.accentGlow * 0.58f).coerceIn(0.04f, 0.45f) else if (isDark) 0.24f else 0.14f
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    secTint.copy(alpha = if (isDark) 0.24f else 0.14f),
+                                    secTint.copy(alpha = secAlpha),
                                     Color.Transparent
                                 ),
                                 center = Offset(w * 0.78f, h * 0.72f),
@@ -497,6 +572,15 @@ fun LiquidGlassButton(
                             ),
                             center = Offset(w * 0.78f, h * 0.72f),
                             radius = w * 0.55f
+                        )
+                    }
+                    if (lab.enabled) {
+                        drawLabOpticalGlassOverlay(
+                            lab = lab,
+                            isDark = isDark,
+                            accentColor = style.resolvedAccent ?: preset.primary,
+                            outlineShape = shape,
+                            isPressed = isPressed
                         )
                     }
                 }
@@ -562,7 +646,9 @@ fun LiquidGlassPillButton(
 ) {
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
-    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val appearance = LocalAppearanceConfig.current
+    val lab = appearance.liquidGlassLab
+    val reduceMotion = appearance.reduceMotionEnabled
     val isDark = isDarkOverride ?: preset.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -577,8 +663,14 @@ fun LiquidGlassPillButton(
         coloredBorders = coloredBorders,
         accentTint = accentTint,
         isOutlined = false,
-        glowProgress = if (isPressed) 1f else 0f
+        glowProgress = if (isPressed) 1f else 0f,
+        lab = lab
     )
+    val pillShape = if (lab.enabled) {
+        RoundedCornerShape((lab.cornerRadiusDp * if (label != null) 1f else 0.76f).coerceIn(8f, 32f).dp)
+    } else {
+        CircleShape
+    }
 
     Row(
         modifier = modifier
@@ -590,7 +682,7 @@ fun LiquidGlassPillButton(
             }
             .alpha(if (enabled) 1f else 0.48f)
             .liquidGlassButtonSurface(
-                shape = CircleShape,
+                shape = pillShape,
                 isDark = isDark,
                 isPressed = isPressed,
                 accentTint = accentTint,
@@ -647,7 +739,8 @@ fun FluffyButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val secondGlass = LocalSecondLiquidGlassEnabled.current
-    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass) {
+    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
+    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass && !labEnabled) {
         Button(
             onClick = onClick,
             modifier = modifier,
@@ -701,7 +794,8 @@ fun FluffyOutlinedButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val secondGlass = LocalSecondLiquidGlassEnabled.current
-    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass) {
+    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
+    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass && !labEnabled) {
         OutlinedButton(
             onClick = onClick,
             modifier = modifier,
@@ -842,6 +936,17 @@ private fun FluffyLiquidGlassContainerButton(
         Modifier
     }
 
+    val containerBackdropModifier = if (lab.enabled) {
+        Modifier.liquidGlassOpticalShader(
+            config = lab,
+            tintColor = style.smokedSurfaceTop,
+            accentColor = style.resolvedAccent ?: preset.primary,
+            cornerRadiusDpOverride = lab.cornerRadiusDp
+        )
+    } else {
+        blurModifier
+    }
+
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
@@ -864,11 +969,11 @@ private fun FluffyLiquidGlassContainerButton(
             ),
         contentAlignment = Alignment.Center
     ) {
-        // 1. Real blurred refractive layer beneath crisp text & icons
+        // 1. Real blurred / AGSL refractive layer beneath crisp text & icons
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .then(blurModifier)
+                .then(containerBackdropModifier)
                 .drawBehind {
                     val w = size.width.coerceAtLeast(1f)
                     val h = size.height.coerceAtLeast(1f)
@@ -879,10 +984,11 @@ private fun FluffyLiquidGlassContainerButton(
                     )
                     if (!isOutlined) {
                         style.resolvedAccent?.let { primaryTint ->
+                            val alpha = if (lab.enabled) (lab.accentGlow * 0.85f).coerceIn(0.04f, 0.62f) else if (isDark) 0.30f else 0.18f
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        primaryTint.copy(alpha = if (isDark) 0.30f else 0.18f),
+                                        primaryTint.copy(alpha = alpha),
                                         Color.Transparent
                                     ),
                                     center = Offset(w * 0.28f, h * 0.35f),
@@ -893,10 +999,11 @@ private fun FluffyLiquidGlassContainerButton(
                             )
                         }
                         style.secondaryAccent?.let { secTint ->
+                            val secAlpha = if (lab.enabled) (lab.accentGlow * 0.55f).coerceIn(0.04f, 0.42f) else if (isDark) 0.22f else 0.12f
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        secTint.copy(alpha = if (isDark) 0.22f else 0.12f),
+                                        secTint.copy(alpha = secAlpha),
                                         Color.Transparent
                                     ),
                                     center = Offset(w * 0.78f, h * 0.72f),
@@ -906,6 +1013,15 @@ private fun FluffyLiquidGlassContainerButton(
                                 radius = w * 0.55f
                             )
                         }
+                    }
+                    if (lab.enabled) {
+                        drawLabOpticalGlassOverlay(
+                            lab = lab,
+                            isDark = isDark,
+                            accentColor = style.resolvedAccent ?: preset.primary,
+                            outlineShape = glassShape,
+                            isPressed = isPressed
+                        )
                     }
                 }
         )

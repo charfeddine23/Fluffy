@@ -60,6 +60,8 @@ import com.example.data.storage.AudioBookmark
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
+import com.example.ui.theme.LocalAppearanceConfig
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -148,12 +150,17 @@ fun AudioPlayerCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     // Play / Pause Circular Control
+                    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
                     Box(
                         modifier = Modifier
                             .size(44.dp)
                             .testTag("audio_play_button_$trackId")
-                            .clip(CircleShape)
-                            .background(accentColor)
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = accentColor,
+                                fallbackBackground = accentColor
+                            )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(bounded = true)
@@ -166,9 +173,10 @@ fun AudioPlayerCard(
                             },
                         contentAlignment = Alignment.Center
                     ) {
+                        val iconTint = if (labEnabled && !isDark) textColor else Color.White
                         if (isPreparing) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = iconTint,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -180,7 +188,7 @@ fun AudioPlayerCard(
                                 } else {
                                     if (isArabic) "تشغيل" else "Play"
                                 },
-                                tint = Color.White,
+                                tint = iconTint,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -267,8 +275,12 @@ fun AudioPlayerCard(
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 34.dp, minHeight = 32.dp)
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.14f))
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = accentColor,
+                                fallbackBackground = accentColor.copy(alpha = 0.14f)
+                            )
                             .clickable {
                                 val nextBm = AudioBookmark(
                                     id = UUID.randomUUID().toString(),
@@ -293,8 +305,12 @@ fun AudioPlayerCard(
 
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(accentColor.copy(alpha = 0.14f))
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = accentColor,
+                                fallbackBackground = accentColor.copy(alpha = 0.14f)
+                            )
                             .clickable { playbackController.cyclePlaybackSpeed() }
                             .padding(horizontal = 9.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center
@@ -421,9 +437,14 @@ fun AudioPlayerCard(
                     bookmarks.forEach { bm ->
                         Row(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(bookmarkMarkerColor.copy(alpha = if (isDark) 0.18f else 0.14f))
-                                .border(0.8.dp, bookmarkMarkerColor.copy(alpha = 0.45f), CircleShape)
+                                .adaptiveGlassButtonSurface(
+                                    shape = CircleShape,
+                                    isDark = isDark,
+                                    accentTint = bookmarkMarkerColor,
+                                    fallbackBackground = bookmarkMarkerColor.copy(alpha = if (isDark) 0.18f else 0.14f),
+                                    fallbackBorderColor = bookmarkMarkerColor.copy(alpha = 0.45f),
+                                    fallbackBorderWidth = 0.8.dp
+                                )
                                 .clickable {
                                     seekToFraction(bm.positionMs.toFloat() / totalMs.coerceAtLeast(1L).toFloat())
                                 }

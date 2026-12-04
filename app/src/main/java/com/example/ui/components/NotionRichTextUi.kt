@@ -151,7 +151,9 @@ import com.example.data.model.RichTextCodec
 import com.example.data.storage.NoteImageStorageManager
 import java.io.File
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppFontOption
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import kotlin.math.roundToInt
 
@@ -713,12 +715,16 @@ fun InsertFeaturesBottomSheet(
         }
     }
 
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val sheetBase = if (isDark) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val sheetCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isDark) Color(0xFF0F172A) else Color(0xFFF8FAFC),
+        containerColor = if (lab.enabled) sheetBase.copy(alpha = (0.72f + lab.tintScrim * 0.25f).coerceIn(0.64f, 0.94f)) else sheetBase,
         contentColor = textColor,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        shape = RoundedCornerShape(topStart = sheetCorner, topEnd = sheetCorner)
     ) {
         Column(
             modifier = Modifier
@@ -754,8 +760,11 @@ fun InsertFeaturesBottomSheet(
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .background(if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                        .adaptiveGlassButtonSurface(
+                            shape = CircleShape,
+                            isDark = isDark,
+                            fallbackBackground = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+                        )
                         .clickable { onDismiss() },
                     contentAlignment = Alignment.Center
                 ) {

@@ -69,7 +69,9 @@ import com.example.data.model.NotePagesCodec
 import com.example.data.model.NoteTagExtractor
 import com.example.data.model.VaultItemEntity
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 
 private data class SpotlightActionItem(
@@ -200,10 +202,14 @@ fun SpotlightCommandSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val lab = LocalAppearanceConfig.current.liquidGlassLab
+        val backdropAlpha = if (lab.enabled) {
+            (0.66f + lab.tintScrim * 0.28f).coerceIn(0.62f, 0.92f)
+        } else if (isDark) 0.92f else 0.88f
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(preset.background.copy(alpha = if (isDark) 0.92f else 0.88f))
+                .background(preset.background.copy(alpha = backdropAlpha))
                 .systemBarsPadding()
                 .imePadding()
                 .clickable(onClick = onDismiss)
@@ -300,9 +306,13 @@ fun SpotlightCommandSheet(
                         Row(
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 40.dp)
-                                .clip(CircleShape)
-                                .background(act.tint.copy(alpha = if (isDark) 0.18f else 0.12f))
-                                .border(1.dp, act.tint.copy(alpha = 0.4f), CircleShape)
+                                .adaptiveGlassButtonSurface(
+                                    shape = CircleShape,
+                                    isDark = isDark,
+                                    accentTint = act.tint,
+                                    fallbackBackground = act.tint.copy(alpha = if (isDark) 0.18f else 0.12f),
+                                    fallbackBorderColor = act.tint.copy(alpha = 0.4f)
+                                )
                                 .clickable(onClick = act.onClick)
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("spotlight_action_${act.id}"),

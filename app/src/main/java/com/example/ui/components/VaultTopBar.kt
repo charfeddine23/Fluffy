@@ -96,10 +96,12 @@ import com.example.data.storage.AudioCloudPolicy
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.SecondLiquidGlassPillShape
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 
 @Composable
@@ -236,7 +238,7 @@ fun VaultTopBar(
                     ) {
                         val backInteraction = remember { MutableInteractionSource() }
                         val backPressed by backInteraction.collectIsPressedAsState()
-                        val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
+                        val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
                         val secondGlass = LocalSecondLiquidGlassEnabled.current
                         val backScale by animateFloatAsState(
                             targetValue = if ((liquidGlassBtns || secondGlass) && backPressed) 0.92f else 1f,
@@ -509,13 +511,17 @@ fun VaultTopBar(
                         Spacer(modifier = Modifier.width(6.dp))
 
                         Box {
+                            val vaultSortActive = sortOrder != NotesSortOrder.CUSTOM
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (sortOrder != NotesSortOrder.CUSTOM) Color(0xFFC084FC).copy(alpha = 0.22f)
-                                        else Color.Transparent
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = isDark,
+                                        accentTint = if (vaultSortActive) Color(0xFFC084FC) else null,
+                                        fallbackBackground = if (vaultSortActive) Color(0xFFC084FC).copy(alpha = 0.22f)
+                                        else Color.Transparent,
+                                        isOutlined = !vaultSortActive
                                     )
                                     .clickable { showSortMenu = true }
                                     .testTag("vault_sort_toggle"),
@@ -524,14 +530,17 @@ fun VaultTopBar(
                                 Icon(
                                     imageVector = Icons.Default.SwapVert,
                                     contentDescription = tr("ترتيب عناصر الخزنة", "Trier le coffre", "Sort vault items", "Smizzwer Vault"),
-                                    tint = if (sortOrder != NotesSortOrder.CUSTOM) Color(0xFFC084FC) else hintColor,
+                                    tint = if (vaultSortActive) Color(0xFFC084FC) else hintColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                            val vaultLab = LocalAppearanceConfig.current.liquidGlassLab
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                containerColor = activePreset.surface.copy(alpha = 0.98f)
+                                containerColor = activePreset.surface.copy(
+                                    alpha = if (vaultLab.enabled) (0.76f + vaultLab.tintScrim * 0.22f).coerceIn(0.68f, 0.94f) else 0.98f
+                                )
                             ) {
                                 NotesSortOrder.entries.forEach { order ->
                                     val isSelected = order == sortOrder
@@ -571,8 +580,12 @@ fun VaultTopBar(
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFC084FC).copy(alpha = 0.16f))
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = isDark,
+                                        accentTint = Color(0xFFC084FC),
+                                        fallbackBackground = Color(0xFFC084FC).copy(alpha = 0.16f)
+                                    )
                                     .clickable(onClick = onOpenSpotlight)
                                     .testTag("vault_spotlight_button"),
                                 contentAlignment = Alignment.Center
@@ -596,8 +609,12 @@ fun VaultTopBar(
                                     .padding(start = 6.dp)
                                     .size(24.dp)
                                     .testTag("vault_search_clear")
-                                    .clip(CircleShape)
-                                    .background(if (isDark) Color(0x33FFFFFF) else Color(0x22000000))
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = isDark,
+                                        fallbackBackground = if (isDark) Color(0x33FFFFFF) else Color(0x22000000),
+                                        isOutlined = true
+                                    )
                                     .clickable { onSearchChange("") },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -670,7 +687,7 @@ private fun VaultContextualTopActionBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
+                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
                 val useSecondGlass = LocalSecondLiquidGlassEnabled.current
                 Box(
                     modifier = Modifier
@@ -745,9 +762,13 @@ private fun VaultContextualTopActionBar(
                 if (totalItemsCount > 1) {
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFFC084FC).copy(alpha = if (isDark) 0.22f else 0.14f))
-                            .border(1.dp, Color(0xFFC084FC).copy(alpha = 0.45f), CircleShape)
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = Color(0xFFC084FC),
+                                fallbackBackground = Color(0xFFC084FC).copy(alpha = if (isDark) 0.22f else 0.14f),
+                                fallbackBorderColor = Color(0xFFC084FC).copy(alpha = 0.45f)
+                            )
                             .clickable(onClick = onSelectAll)
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                             .testTag("vault_popup_select_all")
@@ -911,8 +932,13 @@ private fun VaultContextualActionPill(
     Row(
         modifier = modifier
             .height(44.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(fillColor)
+            .adaptiveGlassButtonSurface(
+                shape = RoundedCornerShape(18.dp),
+                isDark = LocalAppThemePreset.current.isDark,
+                accentTint = if (fillColor != Color.Transparent) tint else null,
+                fallbackBackground = fillColor,
+                isOutlined = fillColor == Color.Transparent
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true, color = tint),
@@ -952,7 +978,8 @@ private fun VaultGlassIconAction(
     onClick: () -> Unit
 ) {
     val iconColor = LocalAppThemePreset.current.onBackground
-    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
+    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
+    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || labEnabled
     val secondGlass = LocalSecondLiquidGlassEnabled.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -961,6 +988,11 @@ private fun VaultGlassIconAction(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "vault_topbar_icon_scale"
     )
+    val actionShape = if (labEnabled) {
+        RoundedCornerShape((LocalAppearanceConfig.current.liquidGlassLab.cornerRadiusDp * 0.72f).coerceIn(8f, 20f).dp)
+    } else {
+        CircleShape
+    }
     Box(
         modifier = Modifier
             .size(38.dp)
@@ -976,7 +1008,7 @@ private fun VaultGlassIconAction(
                         isSelected = pressed
                     )
                     liquidGlassBtns -> Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
+                        shape = actionShape,
                         isDark = isDark,
                         isPressed = pressed,
                         elevation = 10.dp
@@ -984,7 +1016,7 @@ private fun VaultGlassIconAction(
                     else -> Modifier.liquidGlass(
                         isDark = isDark,
                         tint = GlassTint.FROST,
-                        shape = CircleShape,
+                        shape = actionShape,
                         borderWidth = 1.2.dp
                     )
                 }
