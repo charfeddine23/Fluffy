@@ -340,8 +340,10 @@ class PowerFeaturesAndLiquidGlassLabTest {
         }
 
         composeRule.waitForIdle()
-        // Old "Second Liquid Glass" toggle must never reappear
+        // Old "Second Liquid Glass" and legacy glass toggles must never reappear
         composeRule.onNodeWithText("Second Liquid Glass").assertDoesNotExist()
+        composeRule.onNodeWithTag("liquid_glass_buttons_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("glass_intensity_balanced").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_liquid_glass_lab_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 

@@ -109,7 +109,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         ) ?: AppThemePreset.DEFAULT_DARK_ID
     )
     val isColoredBordersEnabled = MutableStateFlow(prefs.getBoolean("colored_container_borders", true))
-    val isLiquidGlassButtonsEnabled = MutableStateFlow(prefs.getBoolean("liquid_glass_buttons_enabled", false))
     val isFloatingGlassDockEnabled = MutableStateFlow(prefs.getBoolean("floating_glass_dock_enabled", false))
     val notesSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("notes_sort_order", NotesSortOrder.CUSTOM.id)))
     val vaultSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("vault_sort_order", NotesSortOrder.CUSTOM.id)))
@@ -143,7 +142,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             ),
             appFontScale = prefs.getFloat("appearance_font_scale", 1.0f).coerceIn(0.85f, 1.35f),
             lineHeightMultiplier = prefs.getFloat("appearance_line_height", 1.0f).coerceIn(0.95f, 1.40f),
-            glassIntensity = GlassIntensity.fromId(prefs.getString("appearance_glass_intensity", GlassIntensity.BALANCED.id)),
+            glassIntensity = GlassIntensity.BALANCED,
             cardCornerStyle = CardCornerStyle.fromId(prefs.getString("appearance_card_corner_style", CardCornerStyle.BALANCED.id)),
             backdropOrbMode = BackdropOrbMode.fromId(prefs.getString("appearance_orb_mode", BackdropOrbMode.STATIC.id)),
             customWallpaperPath = prefs.getString("appearance_wallpaper_path", "")
@@ -173,6 +172,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             )
         )
     )
+    val isLiquidGlassButtonsEnabled: StateFlow<Boolean> = appearanceConfig
+        .map { it.liquidGlassLab.enabled }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, appearanceConfig.value.liquidGlassLab.enabled)
 
     // Biometric Authentication, App Lock, Non-Screenshot & Vault Lock (Biometric + Passkey)
     val isBiometricEnabled = MutableStateFlow(prefs.getBoolean("biometric_enabled", false))
@@ -768,7 +770,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putString("appearance_theme_mode", updated.themeMode.id)
             putFloat("appearance_font_scale", updated.appFontScale)
             putFloat("appearance_line_height", updated.lineHeightMultiplier)
-            putString("appearance_glass_intensity", updated.glassIntensity.id)
+            remove("appearance_glass_intensity")
+            remove("liquid_glass_buttons_enabled")
             putString("appearance_card_corner_style", updated.cardCornerStyle.id)
             putString("appearance_orb_mode", updated.backdropOrbMode.id)
             putString("appearance_wallpaper_path", updated.customWallpaperPath)
@@ -846,10 +849,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setLineHeightMultiplier(multiplier: Float) {
         updateAppearanceConfig { it.copy(lineHeightMultiplier = multiplier.coerceIn(0.95f, 1.40f)) }
-    }
-
-    fun setGlassIntensity(intensity: GlassIntensity) {
-        updateAppearanceConfig { it.copy(glassIntensity = intensity) }
     }
 
     fun setCardCornerStyle(style: CardCornerStyle) {
@@ -952,12 +951,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     fun setColoredBordersEnabled(enabled: Boolean) {
         isColoredBordersEnabled.value = enabled
         commitPrefs { putBoolean("colored_container_borders", enabled) }
-        persistSettingsSnapshot(syncToCloud = true)
-    }
-
-    fun setLiquidGlassButtonsEnabled(enabled: Boolean) {
-        isLiquidGlassButtonsEnabled.value = enabled
-        commitPrefs { putBoolean("liquid_glass_buttons_enabled", enabled) }
         persistSettingsSnapshot(syncToCloud = true)
     }
 
@@ -1366,14 +1359,14 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         profileFirstName = profileFirstName.value,
         profileLastName = profileLastName.value,
         profileAvatarChoice = profileAvatarChoice.value,
-        liquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled.value,
+        liquidGlassButtonsEnabled = appearanceConfig.value.liquidGlassLab.enabled,
         secondLiquidGlassEnabled = false,
         notesSortOrder = notesSortOrder.value.id,
         floatingGlassDockEnabled = isFloatingGlassDockEnabled.value,
         themeMode = appearanceConfig.value.themeMode.id,
         appFontScale = appearanceConfig.value.appFontScale,
         lineHeightMultiplier = appearanceConfig.value.lineHeightMultiplier,
-        glassIntensity = appearanceConfig.value.glassIntensity.id,
+        glassIntensity = GlassIntensity.BALANCED.id,
         cardCornerStyle = appearanceConfig.value.cardCornerStyle.id,
         backdropOrbMode = appearanceConfig.value.backdropOrbMode.id,
         customWallpaperPath = appearanceConfig.value.customWallpaperPath,
@@ -1481,7 +1474,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         isBiometricEnabled.value = s.isBiometricEnabled
         isScreenshotProtectionEnabled.value = s.nonScreenshotEnabled
         isColoredBordersEnabled.value = s.coloredContainerBorders
-        isLiquidGlassButtonsEnabled.value = s.liquidGlassButtonsEnabled
         isFloatingGlassDockEnabled.value = s.floatingGlassDockEnabled
         notesSortOrder.value = NotesSortOrder.fromId(s.notesSortOrder)
         selectedCategory.value = s.selectedCategory
@@ -1516,7 +1508,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             themeMode = ThemeModeOption.fromId(s.themeMode),
             appFontScale = s.appFontScale.coerceIn(0.85f, 1.35f),
             lineHeightMultiplier = s.lineHeightMultiplier.coerceIn(0.95f, 1.40f),
-            glassIntensity = GlassIntensity.fromId(s.glassIntensity),
+            glassIntensity = GlassIntensity.BALANCED,
             cardCornerStyle = CardCornerStyle.fromId(s.cardCornerStyle),
             backdropOrbMode = BackdropOrbMode.fromId(s.backdropOrbMode),
             customWallpaperPath = resolvedWallpaper,
@@ -1555,7 +1547,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putBoolean("biometric_enabled", s.isBiometricEnabled)
             putBoolean("non_screenshot_enabled", s.nonScreenshotEnabled)
             putBoolean("colored_container_borders", s.coloredContainerBorders)
-            putBoolean("liquid_glass_buttons_enabled", s.liquidGlassButtonsEnabled)
+            remove("liquid_glass_buttons_enabled")
             remove("second_liquid_glass_enabled")
             putBoolean("floating_glass_dock_enabled", s.floatingGlassDockEnabled)
             putString("notes_sort_order", NotesSortOrder.fromId(s.notesSortOrder).id)
@@ -1571,7 +1563,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             putString("appearance_theme_mode", resolvedAppearance.themeMode.id)
             putFloat("appearance_font_scale", resolvedAppearance.appFontScale)
             putFloat("appearance_line_height", resolvedAppearance.lineHeightMultiplier)
-            putString("appearance_glass_intensity", resolvedAppearance.glassIntensity.id)
+            remove("appearance_glass_intensity")
             putString("appearance_card_corner_style", resolvedAppearance.cardCornerStyle.id)
             putString("appearance_orb_mode", resolvedAppearance.backdropOrbMode.id)
             putString("appearance_wallpaper_path", resolvedAppearance.customWallpaperPath)

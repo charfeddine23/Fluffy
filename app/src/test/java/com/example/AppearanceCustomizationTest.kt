@@ -29,7 +29,6 @@ import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.CardCornerStyle
 import com.example.ui.theme.CardPreviewDensity
-import com.example.ui.theme.GlassIntensity
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
@@ -159,7 +158,7 @@ class AppearanceCustomizationTest {
         vm1.setThemeMode(ThemeModeOption.AMOLED, systemIsDark = false)
         vm1.setAppFontScale(1.25f)
         vm1.setLineHeightMultiplier(1.30f)
-        vm1.setGlassIntensity(GlassIntensity.CLEAR)
+        vm1.updateLiquidGlassLab { it.copy(enabled = true, cornerRadiusDp = 28f) }
         vm1.setCardCornerStyle(CardCornerStyle.SOFT)
         vm1.setBackdropOrbMode(BackdropOrbMode.BREATHING)
         vm1.setWallpaperDimAlpha(0.70f)
@@ -180,7 +179,8 @@ class AppearanceCustomizationTest {
         assertEquals(ThemeModeOption.AMOLED, restored.themeMode)
         assertEquals(1.25f, restored.appFontScale, 0.01f)
         assertEquals(1.30f, restored.lineHeightMultiplier, 0.01f)
-        assertEquals(GlassIntensity.CLEAR, restored.glassIntensity)
+        assertTrue(restored.liquidGlassLab.enabled)
+        assertEquals(28f, restored.liquidGlassLab.cornerRadiusDp, 0.01f)
         assertEquals(CardCornerStyle.SOFT, restored.cardCornerStyle)
         assertEquals(BackdropOrbMode.BREATHING, restored.backdropOrbMode)
         assertEquals(0.70f, restored.wallpaperDimAlpha, 0.01f)
@@ -196,7 +196,8 @@ class AppearanceCustomizationTest {
         val reset = vm2.appearanceConfig.value
         assertEquals(ThemeModeOption.DARK, reset.themeMode)
         assertEquals(1.0f, reset.appFontScale, 0.01f)
-        assertEquals(GlassIntensity.BALANCED, reset.glassIntensity)
+        assertFalse(reset.liquidGlassLab.enabled)
+        assertEquals(24f, reset.liquidGlassLab.cornerRadiusDp, 0.01f)
         assertEquals(CardCornerStyle.BALANCED, reset.cardCornerStyle)
         assertEquals(CardPreviewDensity.STANDARD, reset.cardPreviewDensity)
         assertTrue(reset.cardShowImagePreview)
@@ -263,7 +264,6 @@ class AppearanceCustomizationTest {
     @Test
     fun settingsDrawer_appearancePage_displaysInteractiveControlsAndTriggersCallbacks() {
         var selectedThemeMode: ThemeModeOption? = null
-        var selectedGlass: GlassIntensity? = null
         var selectedCorner: CardCornerStyle? = null
         var selectedOrb: BackdropOrbMode? = null
         var reduceMotionToggled = false
@@ -290,7 +290,6 @@ class AppearanceCustomizationTest {
                     appearanceConfig = AppearanceConfig(),
                     appearanceCallbacks = AppearanceCallbacks(
                         onSelectThemeMode = { selectedThemeMode = it },
-                        onSelectGlassIntensity = { selectedGlass = it },
                         onSelectCardCornerStyle = { selectedCorner = it },
                         onSelectBackdropOrbMode = { selectedOrb = it },
                         onToggleReduceMotion = { reduceMotionToggled = it },
@@ -306,8 +305,9 @@ class AppearanceCustomizationTest {
         composeRule.onNodeWithTag("theme_mode_amoled").performScrollTo().performClick()
         assertEquals(ThemeModeOption.AMOLED, selectedThemeMode)
 
-        composeRule.onNodeWithTag("glass_intensity_clear").performScrollTo().performClick()
-        assertEquals(GlassIntensity.CLEAR, selectedGlass)
+        composeRule.onNodeWithTag("glass_intensity_clear").assertDoesNotExist()
+        composeRule.onNodeWithTag("liquid_glass_buttons_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_liquid_glass_lab_button").performScrollTo().assertIsDisplayed()
 
         composeRule.onNodeWithTag("card_corner_soft").performScrollTo().performClick()
         assertEquals(CardCornerStyle.SOFT, selectedCorner)

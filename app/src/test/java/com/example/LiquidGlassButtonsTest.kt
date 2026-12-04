@@ -168,14 +168,15 @@ class LiquidGlassButtonsTest {
     }
 
     @Test
-    fun appearanceSettingsTogglesLiquidGlassButtonsWithoutPreviewOrSubtitle() {
-        var isEnabled by mutableStateOf(false)
+    fun appearanceSettingsExposesOnlyLiquidGlassLabAndOmitsLegacyGlassControls() {
+        var labConfig by mutableStateOf(com.example.ui.theme.LiquidGlassLabConfig())
 
         composeRule.setContent {
+            val appearance = com.example.ui.theme.AppearanceConfig(liquidGlassLab = labConfig)
             FluffyTheme(
                 darkTheme = true,
                 themePreset = AppThemeRegistry.defaultDark,
-                liquidGlassButtonsEnabled = isEnabled
+                appearanceConfig = appearance
             ) {
                 SettingsDrawer(
                     isOpen = true,
@@ -188,24 +189,31 @@ class LiquidGlassButtonsTest {
                     onLockAppNow = {},
                     onToggleTheme = {},
                     onToggleViewMode = {},
-                    isLiquidGlassButtonsEnabled = isEnabled,
-                    onToggleLiquidGlassButtons = { isEnabled = it },
-                    initialSubPage = "APPEARANCE"
+                    initialSubPage = "APPEARANCE",
+                    appearanceConfig = appearance,
+                    appearanceCallbacks = com.example.ui.components.AppearanceCallbacks(
+                        onUpdateLiquidGlassLab = { transform -> labConfig = transform(labConfig) }
+                    )
                 )
             }
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("liquid_glass_buttons_switch")
+        composeRule.onNodeWithTag("liquid_glass_buttons_switch").assertDoesNotExist()
+        composeRule.onNodeWithTag("glass_intensity_clear").assertDoesNotExist()
+        composeRule.onNodeWithTag("glass_intensity_balanced").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_liquid_glass_demo_button").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("settings_liquid_glass_lab_button")
             .performScrollTo()
             .assertIsDisplayed()
             .performClick()
         composeRule.waitForIdle()
-        assertTrue(isEnabled)
 
-        composeRule.onNodeWithTag("settings_liquid_glass_demo_button").assertDoesNotExist()
-        composeRule.onNodeWithText("Enable blurred iOS Liquid Glass buttons across the entire app")
-            .assertDoesNotExist()
+        composeRule.onNodeWithTag("liquid_glass_lab_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("liquid_glass_lab_master_switch").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(labConfig.enabled)
     }
 
     @Test

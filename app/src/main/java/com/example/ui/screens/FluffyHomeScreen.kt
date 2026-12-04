@@ -132,7 +132,6 @@ fun FluffyHomeScreen(
     val isGridView by viewModel.isGridView.collectAsState()
     val selectedThemeId by viewModel.selectedThemeId.collectAsState()
     val isColoredBordersEnabled by viewModel.isColoredBordersEnabled.collectAsState()
-    val isLiquidGlassButtonsEnabled by viewModel.isLiquidGlassButtonsEnabled.collectAsState()
     val isFloatingGlassDockEnabled by viewModel.isFloatingGlassDockEnabled.collectAsState()
     val fabMenuStyle by viewModel.fabMenuStyle.collectAsState()
     val selectedFontId by viewModel.selectedFontId.collectAsState()
@@ -1522,8 +1521,6 @@ fun FluffyHomeScreen(
                 selectedThemeId = selectedThemeId,
                 isColoredBordersEnabled = isColoredBordersEnabled,
                 onToggleColoredBorders = { viewModel.setColoredBordersEnabled(it) },
-                isLiquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
-                onToggleLiquidGlassButtons = { viewModel.setLiquidGlassButtonsEnabled(it) },
                 isFloatingGlassDockEnabled = isFloatingGlassDockEnabled,
                 onToggleFloatingGlassDock = { viewModel.setFloatingGlassDockEnabled(it) },
                 fabMenuStyle = fabMenuStyle,
@@ -1578,7 +1575,6 @@ fun FluffyHomeScreen(
                     onSelectThemeMode = { mode -> viewModel.setThemeMode(mode, systemIsDark) },
                     onAppFontScaleChange = { viewModel.setAppFontScale(it) },
                     onLineHeightChange = { viewModel.setLineHeightMultiplier(it) },
-                    onSelectGlassIntensity = { viewModel.setGlassIntensity(it) },
                     onSelectCardCornerStyle = { viewModel.setCardCornerStyle(it) },
                     onSelectBackdropOrbMode = { viewModel.setBackdropOrbMode(it) },
                     onPickWallpaperUri = { viewModel.setCustomWallpaperUri(it) },

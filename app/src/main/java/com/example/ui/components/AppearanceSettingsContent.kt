@@ -97,7 +97,6 @@ import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.CardCornerStyle
 import com.example.ui.theme.CardPreviewDensity
-import com.example.ui.theme.GlassIntensity
 import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.ThemeModeOption
 import com.example.ui.theme.tr
@@ -108,7 +107,6 @@ data class AppearanceCallbacks(
     val onSelectThemeMode: (ThemeModeOption) -> Unit = {},
     val onAppFontScaleChange: (Float) -> Unit = {},
     val onLineHeightChange: (Float) -> Unit = {},
-    val onSelectGlassIntensity: (GlassIntensity) -> Unit = {},
     val onSelectCardCornerStyle: (CardCornerStyle) -> Unit = {},
     val onSelectBackdropOrbMode: (BackdropOrbMode) -> Unit = {},
     val onPickWallpaperUri: (Uri) -> Unit = {},
@@ -139,7 +137,6 @@ fun AppearanceSettingsSection(
     fabMenuStyle: FabMenuStyle,
     selectedFontId: String,
     isColoredBordersEnabled: Boolean,
-    isLiquidGlassButtonsEnabled: Boolean,
     isFloatingGlassDockEnabled: Boolean,
     cardTileColor: Color,
     dividerColor: Color,
@@ -151,7 +148,6 @@ fun AppearanceSettingsSection(
     onOpenThemes: () -> Unit,
     onSelectViewMode: (NotesViewMode) -> Unit,
     onToggleColoredBorders: (Boolean) -> Unit,
-    onToggleLiquidGlassButtons: (Boolean) -> Unit,
     onToggleFloatingGlassDock: (Boolean) -> Unit,
     onOpenFabMenuDesign: () -> Unit,
     onOpenFontSelection: () -> Unit,
@@ -471,61 +467,6 @@ fun AppearanceSettingsSection(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Glass Intensity
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppearanceIconBadge(icon = Icons.Rounded.BlurOn, tint = primaryAccent)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = tr("شدة الزجاج السائل", "Intensité du verre", "Glass Intensity", "Tazmert n zzujaj"),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textColor
-                        )
-                        Text(
-                            text = tr("التحكم في شفافية البطاقات وبريق الحواف", "Transparence et reflets des cartes", "Card frost opacity & rim highlights", "Tifrawent n tkerrayin"),
-                            fontSize = 11.5.sp,
-                            color = subTextColor
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    GlassIntensity.entries.forEach { intensity ->
-                        val label = when (intensity) {
-                            GlassIntensity.SUBTLE -> tr("خفيف", "Léger", "Subtle", "Fessus")
-                            GlassIntensity.BALANCED -> tr("متوازن", "Équilibré", "Balanced", "Amnaway")
-                            GlassIntensity.RICH -> tr("كثيف", "Dense", "Rich", "Aẓayan")
-                            GlassIntensity.CLEAR -> tr("صافي", "Cristal", "Clear", "Afraw")
-                        }
-                        AppearanceSegmentedChip(
-                            label = label,
-                            selected = appearanceConfig.glassIntensity == intensity,
-                            accent = primaryAccent,
-                            textColor = textColor,
-                            subTextColor = subTextColor,
-                            surfaceVariant = activePreset.surfaceVariant,
-                            dividerColor = dividerColor,
-                            effectiveDark = effectiveDark,
-                            testTag = "glass_intensity_${intensity.id}",
-                            modifier = Modifier.weight(1f),
-                            onClick = { callbacks.onSelectGlassIntensity(intensity) }
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
             // Card Corner Radius Style
             Column(
                 modifier = Modifier
@@ -791,23 +732,7 @@ fun AppearanceSettingsSection(
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Liquid Glass Buttons Toggle
-            AppearanceSwitchRow(
-                icon = Icons.Rounded.BlurOn,
-                iconTint = primaryAccent,
-                title = tr("أزرار Liquid Glass", "Boutons Liquid Glass", "Liquid Glass Buttons", "Tiqeffalin n Liquid Glass"),
-                subtitle = null,
-                checked = isLiquidGlassButtonsEnabled,
-                onCheckedChange = onToggleLiquidGlassButtons,
-                textColor = textColor,
-                subTextColor = subTextColor,
-                switchColors = switchColors,
-                testTag = "liquid_glass_buttons_switch"
-            )
-
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
-            // Liquid Glass Lab (AGSL) Entry
+            // Liquid Glass Lab (AGSL) — Sole Liquid Glass Settings & Live Optics Controller
             val lab = appearanceConfig.liquidGlassLab
             CalmNavigationRow(
                 icon = Icons.Rounded.Science,
@@ -815,17 +740,17 @@ fun AppearanceSettingsSection(
                 title = "Liquid Glass Lab",
                 subtitle = if (lab.enabled) {
                     tr(
-                        "مفعّل • انكسار AGSL وتخصيص الأزرار",
-                        "Actif • Réfraction AGSL & optique",
-                        "Active • AGSL Optics & Dispersion",
-                        "Yermed • AGSL"
+                        "مفعّل • إعداداتك تطبق على كل التطبيق",
+                        "Actif • Réglages AGSL appliqués partout",
+                        "Active • Applied across entire app",
+                        "Yermed • AGSL deg usnas merra"
                     )
                 } else {
                     tr(
-                        "تعديل وتفعيل الزجاج السائل (AGSL)",
-                        "Configurer et activer Liquid Glass (AGSL)",
-                        "Tune optics & enable across buttons & panels",
-                        "Sefled AGSL"
+                        "تعديل وتفعيل الزجاج السائل لكل التطبيق",
+                        "Configurer Liquid Glass pour toute l'app",
+                        "Tune optics & enable across entire app",
+                        "Sefled AGSL i usnas merra"
                     )
                 },
                 badgeCount = 0,
@@ -837,11 +762,11 @@ fun AppearanceSettingsSection(
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Floating Glass Dock Toggle
+            // Floating Bottom Dock Toggle (Navigation Bar Layout)
             AppearanceSwitchRow(
                 icon = Icons.Rounded.ViewCarousel,
                 iconTint = secondaryAccent,
-                title = tr("شريط الزجاج العائم السفلي", "Dock flottant en verre", "Floating Glass Dock", "Dock n zzujaj"),
+                title = tr("شريط التنقل السفلي العائم", "Barre flottante", "Floating Bottom Dock", "Afeggag n unig"),
                 subtitle = tr("تنقل سريع مع Spotlight و الخزنة", "Navigation rapide + Spotlight", "Quick capsule dock + Spotlight", "Anig arurad + Spotlight"),
                 checked = isFloatingGlassDockEnabled,
                 onCheckedChange = onToggleFloatingGlassDock,
@@ -1413,9 +1338,9 @@ private fun AppearanceLivePreviewCard(
                     if (appearanceConfig.cardPreviewDensity.maxBodyLines > 0) {
                         Text(
                             text = if (isArabic) {
-                                "هكذا يظهر حجم الخط وتباعد السطور وشدة الزجاج وحواف البطاقات."
+                                "هكذا يظهر حجم الخط وتباعد السطور وإعدادات Liquid Glass Lab وحواف البطاقات."
                             } else {
-                                "Preview of your active glass frost, font scale, corner radius, and card density."
+                                "Preview of your Liquid Glass Lab optics, font scale, corner radius, and card density."
                             },
                             fontSize = (12.5f * appearanceConfig.appFontScale).sp,
                             lineHeight = (17f * appearanceConfig.appFontScale * appearanceConfig.lineHeightMultiplier).sp,

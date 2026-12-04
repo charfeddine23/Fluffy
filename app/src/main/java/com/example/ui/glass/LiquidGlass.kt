@@ -590,7 +590,6 @@ fun Modifier.liquidGlass(
     } else {
         shape
     }
-    val glassIntensity = appearance.glassIntensity
     val effectiveDark = activePreset.isDark
     val overlayOpacity = if (lab.enabled || activePreset.isGlassStyle) LIQUID_GLASS_OVERLAY_ALPHA else 0.98f
     val presetFill = when {
@@ -607,10 +606,10 @@ fun Modifier.liquidGlass(
                 (lab.tintScrim + if (effectiveDark) 0.16f else 0.34f).coerceIn(0.08f, 0.92f)
             } else {
                 when {
-                    activePreset.isGlassStyle && effectiveDark -> glassIntensity.darkSurfaceAlpha
-                    activePreset.isGlassStyle && !effectiveDark -> glassIntensity.lightSurfaceAlpha
-                    !activePreset.isGlassStyle && effectiveDark -> glassIntensity.solidSurfaceAlphaDark
-                    else -> glassIntensity.solidSurfaceAlphaLight
+                    activePreset.isGlassStyle && effectiveDark -> 0.56f
+                    activePreset.isGlassStyle && !effectiveDark -> 0.80f
+                    !activePreset.isGlassStyle && effectiveDark -> 0.88f
+                    else -> 0.94f
                 }
             }
         )
@@ -619,7 +618,7 @@ fun Modifier.liquidGlass(
             val factor = if (lab.enabled) {
                 (0.55f + lab.tintScrim * 1.55f).coerceIn(0.28f, 1.35f)
             } else {
-                (glassIntensity.darkSurfaceAlpha / 0.56f).coerceIn(0.45f, 1.35f)
+                1.0f
             }
             baseTint.copy(alpha = (baseTint.alpha * factor).coerceIn(0.16f, 0.96f))
         }
@@ -628,7 +627,7 @@ fun Modifier.liquidGlass(
     val borderMul = if (lab.enabled) {
         (0.55f + lab.specularRim * 0.75f + lab.chromaticDispersion * 0.9f).coerceIn(0.35f, 1.5f)
     } else {
-        glassIntensity.borderAlphaMultiplier
+        1.0f
     }
     val borderColors = when {
         lab.enabled && lab.chromaticDispersion > 0.02f -> {
@@ -682,7 +681,7 @@ fun Modifier.liquidGlass(
     val highlightMul = if (lab.enabled) {
         (0.35f + lab.specularRim * 1.45f).coerceIn(0.15f, 1.85f)
     } else {
-        glassIntensity.highlightAlphaMultiplier
+        1.0f
     }
 
     return this
@@ -714,11 +713,21 @@ fun Modifier.liquidGlass(
                     end = Offset(width, height)
                 )
             } else {
+                val topLightAlpha = if (lab.enabled) {
+                    (0.50f + lab.specularRim * 0.42f + lab.tintScrim * 0.18f).coerceIn(0.32f, 0.96f)
+                } else {
+                    0.88f
+                }
+                val botLightAlpha = if (lab.enabled) {
+                    (0.34f + lab.specularRim * 0.34f + lab.tintScrim * 0.16f).coerceIn(0.24f, 0.92f)
+                } else {
+                    0.72f
+                }
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xF0FFFFFF).copy(alpha = (0.88f * glassIntensity.lightSurfaceAlpha / 0.80f).coerceIn(0.35f, 0.96f)),
+                        Color(0xF0FFFFFF).copy(alpha = topLightAlpha),
                         presetFill,
-                        Color(0xD0FFFFFF).copy(alpha = (0.72f * glassIntensity.lightSurfaceAlpha / 0.80f).coerceIn(0.28f, 0.92f))
+                        Color(0xD0FFFFFF).copy(alpha = botLightAlpha)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(width, height)

@@ -199,8 +199,6 @@ fun SettingsDrawer(
     selectedThemeId: String = "ayu_dark",
     isColoredBordersEnabled: Boolean = true,
     onToggleColoredBorders: (Boolean) -> Unit = {},
-    isLiquidGlassButtonsEnabled: Boolean = false,
-    onToggleLiquidGlassButtons: (Boolean) -> Unit = {},
     isFloatingGlassDockEnabled: Boolean = false,
     onToggleFloatingGlassDock: (Boolean) -> Unit = {},
     fabMenuStyle: FabMenuStyle = FabMenuStyle.VERTICAL_STACK,
@@ -1812,7 +1810,6 @@ fun SettingsDrawer(
                                         fabMenuStyle = fabMenuStyle,
                                         selectedFontId = selectedFontId,
                                         isColoredBordersEnabled = isColoredBordersEnabled,
-                                        isLiquidGlassButtonsEnabled = isLiquidGlassButtonsEnabled,
                                         isFloatingGlassDockEnabled = isFloatingGlassDockEnabled,
                                         cardTileColor = cardTileColor,
                                         dividerColor = dividerColor,
@@ -1827,7 +1824,6 @@ fun SettingsDrawer(
                                         },
                                         onSelectViewMode = onSelectViewMode,
                                         onToggleColoredBorders = onToggleColoredBorders,
-                                        onToggleLiquidGlassButtons = onToggleLiquidGlassButtons,
                                         onToggleFloatingGlassDock = onToggleFloatingGlassDock,
                                         onOpenFabMenuDesign = {
                                             currentPage = SettingsPage.FAB_MENU_DESIGN

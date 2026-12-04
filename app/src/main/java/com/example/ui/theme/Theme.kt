@@ -21,7 +21,7 @@ fun FluffyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     themePreset: AppThemePreset = if (darkTheme) AppThemeRegistry.defaultDark else AppThemeRegistry.defaultLight,
     coloredContainerBorders: Boolean = true,
-    liquidGlassButtonsEnabled: Boolean = false,
+    liquidGlassButtonsEnabled: Boolean = appearanceConfig.liquidGlassLab.enabled,
     secondLiquidGlassEnabled: Boolean = false,
     fontOption: AppFontOption = AppFontCatalog.defaultFont,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
@@ -70,7 +70,7 @@ fun FluffyTheme(
     CompositionLocalProvider(
         LocalAppThemePreset provides themePreset,
         LocalColoredContainerBorders provides coloredContainerBorders,
-        LocalLiquidGlassButtonsEnabled provides liquidGlassButtonsEnabled,
+        LocalLiquidGlassButtonsEnabled provides (liquidGlassButtonsEnabled || appearanceConfig.liquidGlassLab.enabled),
         LocalSecondLiquidGlassEnabled provides secondLiquidGlassEnabled,
         LocalAppFontFamily provides fontOption.fontFamily,
         LocalAppFontOption provides fontOption,

@@ -60,7 +60,7 @@ class FluffySettingsPersistenceTest {
         vm1.setVaultViewMode(NotesViewMode.LIST)
         vm1.setColoredBordersEnabled(false)
         assertFalse(vm1.isLiquidGlassButtonsEnabled.value)
-        vm1.setLiquidGlassButtonsEnabled(true)
+        vm1.updateLiquidGlassLab { it.copy(enabled = true) }
         vm1.setFabMenuStyle(FabMenuStyle.ORBITAL_ARC)
         vm1.setCustomFabMenuEnabled(false) // switches to ORIGINAL while keeping lastCustomFabMenuStyle
         vm1.selectFont(AppFontCatalog.allFonts.first { it.id == "serif" })
@@ -88,6 +88,7 @@ class FluffySettingsPersistenceTest {
         assertEquals(NotesViewMode.MAGAZINE, vm2.viewMode.value)
         assertEquals(NotesViewMode.LIST, vm2.vaultViewMode.value)
         assertFalse(vm2.isColoredBordersEnabled.value)
+        assertTrue(vm2.appearanceConfig.value.liquidGlassLab.enabled)
         assertTrue(vm2.isLiquidGlassButtonsEnabled.value)
         assertEquals(FabMenuStyle.ORIGINAL, vm2.fabMenuStyle.value)
         vm2.setCustomFabMenuEnabled(true)
@@ -120,8 +121,9 @@ class FluffySettingsPersistenceTest {
             appLanguageCode = AppLanguage.FRENCH.code,
             nonScreenshotEnabled = true,
             coloredContainerBorders = false,
-            liquidGlassButtonsEnabled = true,
+            liquidGlassButtonsEnabled = false,
             secondLiquidGlassEnabled = true,
+            liquidGlassLabEnabled = true,
             notesViewMode = NotesViewMode.GALLERY.id,
             fabMenuStyle = FabMenuStyle.DIAMOND_MOSAIC.id,
             selectedFontId = "monospace",
