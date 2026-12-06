@@ -16,7 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -416,6 +419,17 @@ class PowerFeaturesAndLiquidGlassLabTest {
         composeRule.onNodeWithTag("note_templates_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("note_export_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("sketch_canvas_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_close_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_undo_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_redo_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_clear_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_drawing_surface").assertIsDisplayed()
+        val saveBtnNode = composeRule.onNodeWithTag("sketch_save_btn").assertIsDisplayed()
+        val saveBounds = saveBtnNode.getBoundsInRoot()
+        assertTrue(
+            "Expected horizontal Insert pill without text wrapping, got ${saveBounds.width} x ${saveBounds.height}",
+            saveBounds.width > saveBounds.height
+        )
     }
 
     @Test

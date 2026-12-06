@@ -58,12 +58,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -163,7 +165,16 @@ fun SketchCanvasDialog(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Top action bar
+                // Top action bar (2 compact rows so title, history icons, and Insert CTA never collide or wrap)
+                val headerTextColor = if (isDark) Color.White else Color(0xFF0F172A)
+                val insertEnabled = strokes.isNotEmpty() && !isSaving
+                val insertBgColor = if (insertEnabled) accentColor else accentColor.copy(alpha = 0.34f)
+                val insertFgColor = if (insertEnabled && accentColor.luminance() > 0.56f) {
+                    Color(0xFF0F172A)
+                } else {
+                    Color.White.copy(alpha = if (insertEnabled) 1f else 0.72f)
+                }
+
                 LiquidGlassCard(
                     isDark = isDark,
                     tint = GlassTint.FROST,
@@ -172,16 +183,17 @@ fun SketchCanvasDialog(
                     isOverlaySurface = true,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        // Row 1: Close + Title + Insert Pill CTA
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             IconButton(
                                 onClick = onDismiss,
@@ -191,77 +203,27 @@ fun SketchCanvasDialog(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = tr("إغلاق", "Fermer", "Close", "Mdel"),
-                                    tint = if (isDark) Color.White else Color(0xFF0F172A)
+                                    tint = headerTextColor
                                 )
                             }
+
                             Text(
                                 text = tr("لوحة الرسم الحر", "Dessin libre", "Freehand Sketch", "Asuneɣ ilelli"),
-                                fontSize = 15.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (isDark) Color.White else Color(0xFF0F172A)
+                                color = headerTextColor,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    if (strokes.isNotEmpty()) {
-                                        redoStack.add(strokes.removeAt(strokes.lastIndex))
-                                    }
-                                },
-                                enabled = strokes.isNotEmpty() && !isSaving,
-                                modifier = Modifier.testTag("sketch_undo_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                                    contentDescription = tr("تراجع", "Annuler", "Undo", "Uɣal"),
-                                    tint = if (strokes.isNotEmpty()) {
-                                        if (isDark) Color.White else Color(0xFF0F172A)
-                                    } else Color.Gray.copy(alpha = 0.4f)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    if (redoStack.isNotEmpty()) {
-                                        strokes.add(redoStack.removeAt(redoStack.lastIndex))
-                                    }
-                                },
-                                enabled = redoStack.isNotEmpty() && !isSaving,
-                                modifier = Modifier.testTag("sketch_redo_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Redo,
-                                    contentDescription = tr("إعادة", "Rétablir", "Redo", "Err-d"),
-                                    tint = if (redoStack.isNotEmpty()) {
-                                        if (isDark) Color.White else Color(0xFF0F172A)
-                                    } else Color.Gray.copy(alpha = 0.4f)
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    strokes.clear()
-                                    redoStack.clear()
-                                    currentPoints.clear()
-                                },
-                                enabled = strokes.isNotEmpty() && !isSaving,
-                                modifier = Modifier.testTag("sketch_clear_btn")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.DeleteSweep,
-                                    contentDescription = tr("مسح الكل", "Tout effacer", "Clear all", "Sfeḍ akk"),
-                                    tint = if (strokes.isNotEmpty()) Color(0xFFF43F5E) else Color.Gray.copy(alpha = 0.4f)
-                                )
-                            }
 
                             Box(
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 40.dp)
                                     .clip(CircleShape)
-                                    .background(accentColor)
-                                    .clickable(enabled = strokes.isNotEmpty() && !isSaving) {
+                                    .background(insertBgColor)
+                                    .clickable(enabled = insertEnabled) {
                                         isSaving = true
                                         val snapshot = strokes.toList()
                                         val w = canvasSize.width.coerceAtLeast(320)
@@ -282,7 +244,7 @@ fun SketchCanvasDialog(
                                             }
                                         }
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
                                     .testTag("sketch_save_btn"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -290,27 +252,108 @@ fun SketchCanvasDialog(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(18.dp),
                                         strokeWidth = 2.dp,
-                                        color = Color.White
+                                        color = insertFgColor
                                     )
                                 } else {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = insertFgColor,
                                             modifier = Modifier.size(17.dp)
                                         )
                                         Text(
                                             text = tr("إدراج", "Insérer", "Insert", "Sekcem"),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                            color = insertFgColor,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        // Row 2: Undo / Redo / Clear + Stroke count status pill
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (strokes.isNotEmpty()) {
+                                            redoStack.add(strokes.removeAt(strokes.lastIndex))
+                                        }
+                                    },
+                                    enabled = strokes.isNotEmpty() && !isSaving,
+                                    modifier = Modifier.testTag("sketch_undo_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Undo,
+                                        contentDescription = tr("تراجع", "Annuler", "Undo", "Uɣal"),
+                                        tint = if (strokes.isNotEmpty()) headerTextColor else Color.Gray.copy(alpha = 0.4f)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (redoStack.isNotEmpty()) {
+                                            strokes.add(redoStack.removeAt(redoStack.lastIndex))
+                                        }
+                                    },
+                                    enabled = redoStack.isNotEmpty() && !isSaving,
+                                    modifier = Modifier.testTag("sketch_redo_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Redo,
+                                        contentDescription = tr("إعادة", "Rétablir", "Redo", "Err-d"),
+                                        tint = if (redoStack.isNotEmpty()) headerTextColor else Color.Gray.copy(alpha = 0.4f)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        strokes.clear()
+                                        redoStack.clear()
+                                        currentPoints.clear()
+                                    },
+                                    enabled = strokes.isNotEmpty() && !isSaving,
+                                    modifier = Modifier.testTag("sketch_clear_btn")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DeleteSweep,
+                                        contentDescription = tr("مسح الكل", "Tout effacer", "Clear all", "Sfeḍ akk"),
+                                        tint = if (strokes.isNotEmpty()) Color(0xFFF43F5E) else Color.Gray.copy(alpha = 0.4f)
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0x1EFFFFFF) else Color(0x10000000))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (strokes.isEmpty()) {
+                                        tr("ارسم بحرية", "Zone prête", "Ready to draw", "Yewjed")
+                                    } else {
+                                        "${strokes.size} " + tr("خط", "traits", "strokes", "ijerriḍen")
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     }
@@ -447,7 +490,7 @@ fun SketchCanvasDialog(
                     }
                 }
 
-                // Bottom Tools & Colors Deck
+                // Bottom Tools, Paper, Colors & Stroke Width Deck
                 LiquidGlassCard(
                     isDark = isDark,
                     tint = GlassTint.FROST,
@@ -459,10 +502,10 @@ fun SketchCanvasDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Tool + Paper Row
+                        // Row 1: Drawing Tools
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -502,9 +545,16 @@ fun SketchCanvasDialog(
                                 isDark = isDark,
                                 onClick = { selectedTool = SketchTool.ERASER }
                             )
+                        }
 
-                            Spacer(modifier = Modifier.size(4.dp))
-
+                        // Row 2: Paper Styles
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             SketchPaperChip(
                                 label = tr("داكن", "Sombre", "Dark", "Aberkan"),
                                 selected = paperStyle == SketchPaperStyle.DARK_OBSIDIAN,
@@ -543,37 +593,59 @@ fun SketchCanvasDialog(
                             }
                         }
 
-                        // Color Palette + Stroke Width Slider
+                        // Row 3: Full-width Ink Color Palette
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            SKETCH_INK_COLORS.forEach { ink ->
+                                val isSel = selectedColor == ink && selectedTool != SketchTool.ERASER
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(ink)
+                                        .border(
+                                            width = if (isSel) 2.5.dp else 1.dp,
+                                            color = if (isSel) accentColor else Color.Gray.copy(alpha = 0.55f),
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            selectedColor = ink
+                                            if (selectedTool == SketchTool.ERASER) selectedTool = SketchTool.PEN
+                                        }
+                                )
+                            }
+                        }
+
+                        // Row 4: Full-width Stroke Width Slider with live size dot preview
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0x1FFFFFFF) else Color(0x10000000)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                SKETCH_INK_COLORS.forEach { ink ->
-                                    val isSel = selectedColor == ink && selectedTool != SketchTool.ERASER
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(ink)
-                                            .border(
-                                                width = if (isSel) 2.5.dp else 1.dp,
-                                                color = if (isSel) accentColor else Color.Gray.copy(alpha = 0.5f),
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                selectedColor = ink
-                                                if (selectedTool == SketchTool.ERASER) selectedTool = SketchTool.PEN
-                                            }
-                                    )
-                                }
+                                val dotColor = if (selectedTool == SketchTool.ERASER) Color(0xFFF43F5E) else selectedColor
+                                Box(
+                                    modifier = Modifier
+                                        .size(strokeWidthPx.dp.coerceIn(4.dp, 18.dp))
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                        .border(
+                                            width = 0.8.dp,
+                                            color = if (dotColor == Color.White) Color.Gray else Color.Transparent,
+                                            shape = CircleShape
+                                        )
+                                )
                             }
 
                             Slider(
@@ -582,9 +654,21 @@ fun SketchCanvasDialog(
                                 valueRange = 3f..18f,
                                 colors = SliderDefaults.colors(
                                     thumbColor = accentColor,
-                                    activeTrackColor = accentColor
+                                    activeTrackColor = accentColor,
+                                    inactiveTrackColor = if (isDark) Color(0x33FFFFFF) else Color(0x22000000)
                                 ),
-                                modifier = Modifier.weight(0.75f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(32.dp)
+                            )
+
+                            Text(
+                                text = "${strokeWidthPx.toInt()}px",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -631,7 +715,9 @@ private fun SketchToolChip(
             text = label,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (selected) accentColor else if (isDark) Color.White else Color(0xFF0F172A)
+            color = if (selected) accentColor else if (isDark) Color.White else Color(0xFF0F172A),
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -662,7 +748,9 @@ private fun SketchPaperChip(
             text = label,
             fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) accentColor else if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+            color = if (selected) accentColor else if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
