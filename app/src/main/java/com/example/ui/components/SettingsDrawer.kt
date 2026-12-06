@@ -335,26 +335,13 @@ fun SettingsDrawer(
     }
 
     // Dynamic palette derived strictly from the active AppThemePreset
-    val labEnabled = appearanceConfig.liquidGlassLab.enabled
     val drawerBackground by animateColorAsState(
-        targetValue = activePreset.background.copy(
-            alpha = if (labEnabled) {
-                com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
-            } else {
-                0.98f
-            }
-        ),
+        targetValue = activePreset.background.copy(alpha = 0.98f),
         animationSpec = tween(320),
         label = "drawer_surface"
     )
     val cardTileColor by animateColorAsState(
-        targetValue = activePreset.surface.copy(
-            alpha = when {
-                labEnabled && effectiveDark -> 0.68f
-                labEnabled && !effectiveDark -> 0.86f
-                else -> 0.94f
-            }
-        ),
+        targetValue = activePreset.surface.copy(alpha = 0.94f),
         animationSpec = tween(320),
         label = "drawer_tile"
     )
@@ -436,8 +423,7 @@ fun SettingsDrawer(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.CenterStart
         ) {
-            val lab = appearanceConfig.liquidGlassLab
-            val panelCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
+            val panelCorner = 28.dp
             val panelShape = RoundedCornerShape(
                 topStart = 0.dp,
                 bottomStart = 0.dp,
@@ -465,7 +451,7 @@ fun SettingsDrawer(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    activePreset.orb1.copy(alpha = if (labEnabled) 0.28f else 0.16f),
+                                    activePreset.orb1.copy(alpha = 0.16f),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.18f, size.height * 0.12f),
@@ -477,7 +463,7 @@ fun SettingsDrawer(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    activePreset.orb2.copy(alpha = if (labEnabled) 0.24f else 0.14f),
+                                    activePreset.orb2.copy(alpha = 0.14f),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.85f, size.height * 0.76f),
@@ -1496,37 +1482,25 @@ fun SettingsDrawer(
 
                                                 HorizontalDivider(color = dividerColor)
 
-                                                    val labEnabled = appearanceConfig.liquidGlassLab.enabled
                                                     if (!isLinked) {
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .defaultMinSize(minHeight = 46.dp)
                                                             .testTag("firebase_auth_open_button")
-                                                            .then(
-                                                                if (labEnabled) {
-                                                                    Modifier.adaptiveGlassButtonSurface(
-                                                                        shape = RoundedCornerShape(14.dp),
-                                                                        isDark = effectiveDark,
-                                                                        accentTint = lightPrimary
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(
+                                                                Brush.horizontalGradient(
+                                                                    listOf(
+                                                                        Color(0xFFEF4444).copy(alpha = 0.20f),
+                                                                        Color(0xFF10B981).copy(alpha = 0.22f)
                                                                     )
-                                                                } else {
-                                                                    Modifier
-                                                                        .clip(RoundedCornerShape(14.dp))
-                                                                        .background(
-                                                                            Brush.horizontalGradient(
-                                                                                listOf(
-                                                                                    Color(0xFFEF4444).copy(alpha = 0.20f),
-                                                                                    Color(0xFF10B981).copy(alpha = 0.22f)
-                                                                                )
-                                                                            )
-                                                                        )
-                                                                        .border(
-                                                                            width = 1.dp,
-                                                                            color = lightPrimary.copy(alpha = 0.45f),
-                                                                            shape = RoundedCornerShape(14.dp)
-                                                                        )
-                                                                }
+                                                                )
+                                                            )
+                                                            .border(
+                                                                width = 1.dp,
+                                                                color = lightPrimary.copy(alpha = 0.45f),
+                                                                shape = RoundedCornerShape(14.dp)
                                                             )
                                                             .clickable(
                                                                 interactionSource = remember { MutableInteractionSource() },

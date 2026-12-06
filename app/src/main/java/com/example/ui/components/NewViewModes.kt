@@ -239,8 +239,7 @@ fun KanbanBoardView(
                                             .firstOrNull()?.text.orEmpty()
                                     }
                                 }
-                                val lab = LocalAppearanceConfig.current.liquidGlassLab
-                                val kanbanRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp
+                                val kanbanRadius = 16.dp
                                 LiquidGlassCard(
                                     isDark = surfaceColors.effectiveDark,
                                     tint = tint,
@@ -287,12 +286,11 @@ fun KanbanBoardView(
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                 }
-                                                val menuLab = LocalAppearanceConfig.current.liquidGlassLab
                                                 DropdownMenu(
                                                     expanded = showMoveMenu,
                                                     onDismissRequest = { showMoveMenu = false },
                                                     containerColor = liquidGlassOverlayContainerColor(preset.surface, fallbackAlpha = 1f),
-                                                    shape = RoundedCornerShape(if (menuLab.enabled) menuLab.cornerRadiusDp.dp else 18.dp)
+                                                    shape = RoundedCornerShape(18.dp)
                                                 ) {
                                                     allTargets.filter { !it.equals(columnName, true) }.forEach { target ->
                                                         DropdownMenuItem(
@@ -432,8 +430,7 @@ fun VaultKanbanBoardView(
                                 val visuals = rememberVaultVisuals(item, metaMap[item.id], isDark, isArabic)
                                 val isSelected = item.id in selectedIds
                                 // Keep Vault cards 100% pure (zero inline buttons)
-                                val lab = LocalAppearanceConfig.current.liquidGlassLab
-                                val vaultKanbanRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp
+                                val vaultKanbanRadius = 16.dp
                                 LiquidGlassCard(
                                     isDark = visuals.surfaceColors.effectiveDark,
                                     tint = visuals.glassTint,
@@ -518,11 +515,10 @@ fun CalendarAgendaView(
         bottomPadding = bottomPadding,
         testTag = "notes_calendar",
         renderItemCard = { note ->
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .combinedClickable(
                         onClick = { onNoteClick(note) },
                         onLongClick = { onNoteLongPress(note) }
@@ -573,11 +569,10 @@ fun VaultCalendarAgendaView(
         bottomPadding = bottomPadding,
         testTag = "vault_notes_calendar",
         renderItemCard = { item ->
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .combinedClickable(
                         onClick = { onItemClick(item) },
                         onLongClick = { onItemLongPress(item) }
@@ -951,8 +946,7 @@ fun FocusDeckView(
             val snippet = remember(note.content, note.pagesJson) { NotePagesCodec.plainTextSnippet(note) }
             val isSelected = note.id in selectedNoteIds
 
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
-            val focusRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
+            val focusRadius = 28.dp
             LiquidGlassCard(
                 isDark = surfaceColors.effectiveDark,
                 tint = tint,
@@ -1120,8 +1114,7 @@ fun VaultFocusDeckView(
             val item = items[page]
             val visuals = rememberVaultVisuals(item, metaMap[item.id], isDark, isArabic)
             val isSelected = item.id in selectedIds
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
-            val vaultFocusRadius = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
+            val vaultFocusRadius = 28.dp
             // Keep Vault cards button-free
             LiquidGlassCard(
                 isDark = visuals.surfaceColors.effectiveDark,
@@ -1316,11 +1309,10 @@ fun SmartStacksView(
         bottomPadding = bottomPadding,
         testTag = "notes_stacks",
         renderRow = { note ->
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .combinedClickable(
                         onClick = { onNoteClick(note) },
                         onLongClick = { onNoteLongPress(note) }
@@ -1391,11 +1383,10 @@ fun VaultSmartStacksView(
         bottomPadding = bottomPadding,
         testTag = "vault_notes_stacks",
         renderRow = { item ->
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 16.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .combinedClickable(
                         onClick = { onItemClick(item) },
                         onLongClick = { onItemLongPress(item) }

@@ -124,11 +124,7 @@ fun NoteCard(
     val cardAccent = surfaceColors.accentColor
 
     val appearance = LocalAppearanceConfig.current
-    val effectiveRadius = if (appearance.liquidGlassLab.enabled) {
-        appearance.liquidGlassLab.cornerRadiusDp.dp
-    } else {
-        appearance.cardCornerStyle.cardRadius
-    }
+    val effectiveRadius = appearance.cardCornerStyle.cardRadius
     val cardShape = remember(effectiveRadius) {
         RoundedCornerShape(effectiveRadius)
     }
@@ -642,11 +638,7 @@ fun GalleryNoteCard(
     val bodyColor = surfaceColors.bodyColor
     val metaColor = surfaceColors.metaColor
     val appearance = LocalAppearanceConfig.current
-    val galleryRadius = if (appearance.liquidGlassLab.enabled) {
-        appearance.liquidGlassLab.cornerRadiusDp.dp
-    } else {
-        (appearance.cardCornerStyle.cardRadiusDp + 2f).dp
-    }
+    val galleryRadius = (appearance.cardCornerStyle.cardRadiusDp + 2f).dp
     val galleryCardShape = remember(galleryRadius) {
         RoundedCornerShape(galleryRadius)
     }

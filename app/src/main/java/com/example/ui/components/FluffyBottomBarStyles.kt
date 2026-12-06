@@ -74,10 +74,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.adaptiveGlassButtonSurface
+import com.example.ui.glass.LabOpticalGlassBox
+import com.example.ui.glass.labOpticalShape
 import com.example.ui.glass.liquidGlass
-import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import kotlin.math.PI
@@ -187,6 +186,7 @@ internal fun OriginalCapsuleMenu(
                 .padding(horizontal = 18.dp, vertical = 20.dp)
         ) {
             val preset = LocalAppThemePreset.current
+            val lab = LocalAppearanceConfig.current.liquidGlassLab
             val expandedSurface = if (isDark) preset.surface.copy(alpha = 1f) else Color.White
             val capsuleWidth = 62.dp + (264.dp * expandProgress)
             val capsuleColor = if (isExpanded) {
@@ -212,79 +212,79 @@ internal fun OriginalCapsuleMenu(
                     val pillFill = selected.tintColor
                         .copy(alpha = if (isDark) 0.22f else 0.12f)
                         .compositeOver(expandedSurface)
-                    Row(
-                        modifier = Modifier
-                            .adaptiveGlassButtonSurface(
-                                shape = RoundedCornerShape(20.dp),
-                                isDark = isDark,
-                                accentTint = selected.tintColor,
-                                fallbackBackground = pillFill,
-                                fallbackBorderColor = selected.tintColor,
-                                fallbackBorderWidth = 1.4.dp
+                    val hoverContent: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = selected.icon,
+                                contentDescription = null,
+                                tint = selected.tintColor,
+                                modifier = Modifier.size(18.dp)
                             )
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = selected.icon,
-                            contentDescription = null,
-                            tint = selected.tintColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = selected.contentDescription,
-                            maxLines = 1,
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color.White else Color(0xFF0F172A)
+                            Text(
+                                text = selected.contentDescription,
+                                maxLines = 1,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDark) Color.White else Color(0xFF0F172A)
+                                )
                             )
-                        )
+                        }
+                    }
+                    if (lab.enabled) {
+                        LabOpticalGlassBox(
+                            config = lab,
+                            tintColor = preset.surface,
+                            accentColor = selected.tintColor,
+                            isDark = isDark
+                        ) {
+                            hoverContent()
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(pillFill)
+                                .border(1.4.dp, selected.tintColor, RoundedCornerShape(20.dp))
+                        ) {
+                            hoverContent()
+                        }
                     }
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .align(
-                        androidx.compose.ui.BiasAlignment(
-                            horizontalBias = currentBias,
-                            verticalBias = 1f
-                        )
+            val dockModifier = Modifier
+                .align(
+                    androidx.compose.ui.BiasAlignment(
+                        horizontalBias = currentBias,
+                        verticalBias = 1f
                     )
-                    .width(capsuleWidth)
-                    .height(64.dp)
-                    .fabPressAndDragAnchor(
-                        controller = dragController,
-                        isExpanded = isExpanded,
-                        expandProgress = expandProgress,
-                        actions = actions,
-                        hitSlopDp = 18.dp,
-                        topExtraSlopDp = 34.dp,
-                        onExpand = onExpand,
-                        onCollapse = onCollapse
-                    )
-                    .graphicsLayer {
-                        if (!isExpanded) {
-                            scaleX = plusScale
-                            scaleY = plusScale
-                        }
+                )
+                .width(capsuleWidth)
+                .height(64.dp)
+                .fabPressAndDragAnchor(
+                    controller = dragController,
+                    isExpanded = isExpanded,
+                    expandProgress = expandProgress,
+                    actions = actions,
+                    hitSlopDp = 18.dp,
+                    topExtraSlopDp = 34.dp,
+                    onExpand = onExpand,
+                    onCollapse = onCollapse
+                )
+                .graphicsLayer {
+                    if (!isExpanded) {
+                        scaleX = plusScale
+                        scaleY = plusScale
                     }
-                    .testTag("morphing_action_dock")
-                    .then(
-                        if (isExpanded) Modifier.background(expandedSurface, RoundedCornerShape(32.dp)) else Modifier
-                    )
-                    .liquidGlass(
-                        isDark = isDark,
-                        tint = if (isExpanded) GlassTint.FROST else GlassTint.CYAN,
-                        shape = RoundedCornerShape(32.dp),
-                        borderWidth = 1.4.dp,
-                        customFill = capsuleColor
-                    )
-                    .clip(RoundedCornerShape(32.dp)),
-                contentAlignment = Alignment.Center
-            ) {
+                }
+                .testTag("morphing_action_dock")
+
+            val dockBody: @Composable () -> Unit = {
                 if (!isExpanded && expandProgress < 0.05f) {
                     Box(
                         modifier = Modifier
@@ -302,7 +302,7 @@ internal fun OriginalCapsuleMenu(
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = addNoteLabel,
-                            tint = Color.White,
+                            tint = if (lab.enabled && !isDark) preset.onSurface else Color.White,
                             modifier = Modifier.size(30.dp)
                         )
                     }
@@ -341,6 +341,36 @@ internal fun OriginalCapsuleMenu(
                             onClick = onCollapse
                         )
                     }
+                }
+            }
+            if (lab.enabled) {
+                LabOpticalGlassBox(
+                    config = lab,
+                    tintColor = preset.surface,
+                    accentColor = accentColor,
+                    isDark = isDark,
+                    isPressed = !isExpanded && isPlusPressed,
+                    modifier = dockModifier
+                ) {
+                    dockBody()
+                }
+            } else {
+                Box(
+                    modifier = dockModifier
+                        .then(
+                            if (isExpanded) Modifier.background(expandedSurface, RoundedCornerShape(32.dp)) else Modifier
+                        )
+                        .liquidGlass(
+                            isDark = isDark,
+                            tint = if (isExpanded) GlassTint.FROST else GlassTint.CYAN,
+                            shape = RoundedCornerShape(32.dp),
+                            borderWidth = 1.4.dp,
+                            customFill = capsuleColor
+                        )
+                        .clip(RoundedCornerShape(32.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    dockBody()
                 }
             }
         }
@@ -385,7 +415,12 @@ private fun HorizontalCapsuleOrbButton(
         tintColor.copy(alpha = 0.55f).compositeOver(baseOpaqueSurface)
     }
 
-    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val orbShape = if (lab.enabled) {
+        labOpticalShape(lab, (lab.cornerRadiusDp * 0.80f).coerceIn(8f, 24f))
+    } else {
+        CircleShape
+    }
     Box(
         modifier = modifier
             .size(48.dp)
@@ -395,22 +430,9 @@ private fun HorizontalCapsuleOrbButton(
                 scaleY = scale
             }
             .testTag(testTag)
-            .then(
-                if (liquidGlassButtons) {
-                    Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
-                        isDark = isDark,
-                        isPressed = pressed || isDragHovered,
-                        accentTint = tintColor,
-                        elevation = 12.dp
-                    )
-                } else {
-                    Modifier
-                        .clip(CircleShape)
-                        .background(orbFill)
-                        .border(if (isDragHovered) 2.2.dp else 1.dp, orbBorder, CircleShape)
-                }
-            )
+            .clip(orbShape)
+            .background(orbFill)
+            .border(if (isDragHovered) 2.2.dp else 1.dp, orbBorder, orbShape)
             .clickable(
                 interactionSource = interaction,
                 indication = ripple(bounded = true, color = tintColor),
@@ -524,79 +546,85 @@ internal fun VerticalGlassStackMenu(
                             .compositeOver(cardFill)
                     }
 
-                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current ||
-                        LocalAppearanceConfig.current.liquidGlassLab.enabled
-                    Row(
-                        modifier = Modifier
-                            .fabDragTarget(dragController, action.testTag)
-                            .graphicsLayer {
-                                val s = pressScale * (0.72f + 0.28f * stagger)
-                                scaleX = s
-                                scaleY = s
-                                translationY = (1f - stagger) * 32.dp.toPx()
-                                alpha = (stagger * 1.4f).coerceIn(0f, 1f)
-                            }
-                            .minimumInteractiveComponentSize()
-                            .testTag(action.testTag)
-                            .then(
-                                if (useLiquidGlassButtons) {
-                                    Modifier.liquidGlassButtonSurface(
-                                        shape = RoundedCornerShape(24.dp),
-                                        isDark = isDark,
-                                        isPressed = pressed || isDragHovered,
-                                        accentTint = action.tintColor,
-                                        elevation = if (isDragHovered) 16.dp else 12.dp
-                                    )
-                                } else {
-                                    Modifier
-                                        .background(cardFill, RoundedCornerShape(24.dp))
-                                        .liquidGlass(
-                                            isDark = isDark,
-                                            tint = GlassTint.FROST,
-                                            shape = RoundedCornerShape(24.dp),
-                                            borderWidth = 1.2.dp,
-                                            customFill = cardFill
-                                        )
-                                        .border(
-                                            width = if (isDragHovered) 2.2.dp else 1.1.dp,
-                                            color = cardBorder,
-                                            shape = RoundedCornerShape(24.dp)
-                                        )
-                                        .clip(RoundedCornerShape(24.dp))
-                                }
-                            )
-                            .clickable(
-                                interactionSource = itemInteraction,
-                                indication = ripple(bounded = true, color = action.tintColor),
-                                onClick = action.onClick
-                            )
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = action.contentDescription,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color.White else Color(0xFF0F172A)
-                            )
+                    val lab = LocalAppearanceConfig.current.liquidGlassLab
+                    val pillModifier = Modifier
+                        .fabDragTarget(dragController, action.testTag)
+                        .graphicsLayer {
+                            val s = pressScale * (0.72f + 0.28f * stagger)
+                            scaleX = s
+                            scaleY = s
+                            translationY = (1f - stagger) * 32.dp.toPx()
+                            alpha = (stagger * 1.4f).coerceIn(0f, 1f)
+                        }
+                        .minimumInteractiveComponentSize()
+                        .testTag(action.testTag)
+                        .clickable(
+                            interactionSource = itemInteraction,
+                            indication = ripple(bounded = true, color = action.tintColor),
+                            onClick = action.onClick
                         )
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(iconBadgeFill),
-                            contentAlignment = Alignment.Center
+                    val pillRow: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = action.icon,
-                                contentDescription = action.contentDescription,
-                                tint = action.tintColor,
-                                modifier = Modifier.size(20.dp)
+                            Text(
+                                text = action.contentDescription,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDark) Color.White else Color(0xFF0F172A)
+                                )
                             )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(iconBadgeFill),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = action.icon,
+                                    contentDescription = action.contentDescription,
+                                    tint = action.tintColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (lab.enabled) {
+                        LabOpticalGlassBox(
+                            config = lab,
+                            tintColor = preset.surface,
+                            accentColor = action.tintColor,
+                            isDark = isDark,
+                            isPressed = pressed || isDragHovered,
+                            modifier = pillModifier
+                        ) {
+                            pillRow()
+                        }
+                    } else {
+                        Box(
+                            modifier = pillModifier
+                                .background(cardFill, RoundedCornerShape(24.dp))
+                                .liquidGlass(
+                                    isDark = isDark,
+                                    tint = GlassTint.FROST,
+                                    shape = RoundedCornerShape(24.dp),
+                                    borderWidth = 1.2.dp,
+                                    customFill = cardFill
+                                )
+                                .border(
+                                    width = if (isDragHovered) 2.2.dp else 1.1.dp,
+                                    color = cardBorder,
+                                    shape = RoundedCornerShape(24.dp)
+                                )
+                                .clip(RoundedCornerShape(24.dp))
+                        ) {
+                            pillRow()
                         }
                     }
                 }
@@ -830,46 +858,70 @@ internal fun OrbitalRadialDialMenu(
                             val closeHalfPx = with(density) { (closeSize / 2f).toPx() }
 
                             val preset = LocalAppThemePreset.current
+                            val lab = LocalAppearanceConfig.current.liquidGlassLab
                             val closeSurface = if (isDark) preset.surface.copy(alpha = 1f) else Color.White
-                            Box(
-                                modifier = Modifier
-                                    .offset {
-                                        IntOffset(
-                                            x = (hubCenterX - closeHalfPx).roundToInt(),
-                                            y = (hubCenterY - closeHalfPx).roundToInt()
-                                        )
-                                    }
-                                    .size(closeSize)
-                                    .minimumInteractiveComponentSize()
-                                    .fabCancelTarget(dragController, active = isExpanded)
-                                    .graphicsLayer {
-                                        scaleX = closeScale * (0.65f + 0.35f * expandProgress)
-                                        scaleY = closeScale * (0.65f + 0.35f * expandProgress)
-                                        rotationZ = (1f - expandProgress) * -45f
-                                        alpha = (expandProgress * 1.4f).coerceIn(0f, 1f)
-                                    }
-                                    .testTag("action_collapse_dock_btn")
-                                    .adaptiveGlassButtonSurface(
-                                        shape = CircleShape,
-                                        isDark = isDark,
-                                        accentTint = accentColor,
-                                        fallbackBackground = closeSurface,
-                                        fallbackBorderColor = accentColor.copy(alpha = 0.72f).compositeOver(closeSurface),
-                                        fallbackBorderWidth = 1.3.dp
+                            val closeBaseMod = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = (hubCenterX - closeHalfPx).roundToInt(),
+                                        y = (hubCenterY - closeHalfPx).roundToInt()
                                     )
-                                    .clickable(
+                                }
+                                .size(closeSize)
+                                .minimumInteractiveComponentSize()
+                                .fabCancelTarget(dragController, active = isExpanded)
+                                .graphicsLayer {
+                                    scaleX = closeScale * (0.65f + 0.35f * expandProgress)
+                                    scaleY = closeScale * (0.65f + 0.35f * expandProgress)
+                                    rotationZ = (1f - expandProgress) * -45f
+                                    alpha = (expandProgress * 1.4f).coerceIn(0f, 1f)
+                                }
+                                .testTag("action_collapse_dock_btn")
+                            if (lab.enabled) {
+                                LabOpticalGlassBox(
+                                    config = lab,
+                                    tintColor = preset.surface,
+                                    accentColor = accentColor,
+                                    isDark = isDark,
+                                    cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 27f),
+                                    isPressed = closePressed,
+                                    modifier = closeBaseMod.clickable(
                                         interactionSource = closeInteraction,
                                         indication = ripple(bounded = true, color = accentColor),
                                         onClick = onCollapse
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = cancelLabel,
-                                    tint = if (isDark) Color.White else Color(0xFF0F172A),
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = cancelLabel,
+                                        tint = if (isDark) Color.White else Color(0xFF0F172A),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            } else {
+                                Box(
+                                    modifier = closeBaseMod
+                                        .clip(CircleShape)
+                                        .background(closeSurface)
+                                        .border(
+                                            1.3.dp,
+                                            accentColor.copy(alpha = 0.72f).compositeOver(closeSurface),
+                                            CircleShape
+                                        )
+                                        .clickable(
+                                            interactionSource = closeInteraction,
+                                            indication = ripple(bounded = true, color = accentColor),
+                                            onClick = onCollapse
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = cancelLabel,
+                                        tint = if (isDark) Color.White else Color(0xFF0F172A),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -964,43 +1016,48 @@ private fun DialSegmentButton(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val lab = LocalAppearanceConfig.current.liquidGlassLab
-        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || lab.enabled
-        val orbShape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 28f).dp) else CircleShape
-        Box(
-            modifier = Modifier
-                .size(orbSize)
-                .minimumInteractiveComponentSize()
-                .fabDragTarget(dragController, action.testTag)
-                .testTag(action.testTag)
-                .then(
-                    if (liquidGlassButtons) {
-                        Modifier.liquidGlassButtonSurface(
-                            shape = orbShape,
-                            isDark = isDark,
-                            isPressed = pressed || isDragHovered,
-                            accentTint = action.tintColor,
-                            elevation = 14.dp
-                        )
-                    } else {
-                        Modifier
-                            .clip(CircleShape)
-                            .background(orbSurface)
-                            .border(if (isDragHovered) 2.4.dp else 1.4.dp, orbBorder, CircleShape)
-                    }
-                )
-                .clickable(
-                    interactionSource = interaction,
-                    indication = ripple(bounded = true, color = action.tintColor),
-                    onClick = action.onClick
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = action.contentDescription,
-                tint = action.tintColor,
-                modifier = Modifier.size(23.dp)
+        val dialOrbMod = Modifier
+            .size(orbSize)
+            .minimumInteractiveComponentSize()
+            .fabDragTarget(dragController, action.testTag)
+            .testTag(action.testTag)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(bounded = true, color = action.tintColor),
+                onClick = action.onClick
             )
+        if (lab.enabled) {
+            LabOpticalGlassBox(
+                config = lab,
+                tintColor = preset.surface,
+                accentColor = action.tintColor,
+                isDark = isDark,
+                cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.80f).coerceIn(8f, 25f),
+                isPressed = pressed || isDragHovered,
+                modifier = dialOrbMod
+            ) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.contentDescription,
+                    tint = action.tintColor,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
+        } else {
+            Box(
+                modifier = dialOrbMod
+                    .clip(CircleShape)
+                    .background(orbSurface)
+                    .border(if (isDragHovered) 2.4.dp else 1.4.dp, orbBorder, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.contentDescription,
+                    tint = action.tintColor,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
@@ -1151,84 +1208,91 @@ private fun MosaicTileButton(
     val borderStart = if (isDragHovered) action.tintColor else action.tintColor.copy(alpha = 0.78f).compositeOver(tileFill)
     val borderEnd = if (isDragHovered) action.tintColor else action.tintColor.copy(alpha = 0.28f).compositeOver(tileFill)
 
-    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
-    Column(
-        modifier = Modifier
-            .width(88.dp)
-            .height(74.dp)
-            .minimumInteractiveComponentSize()
-            .fabDragTarget(dragController, action.testTag)
-            .graphicsLayer {
-                val s = pressScale * (0.58f + 0.42f * progress)
-                scaleX = s
-                scaleY = s
-                translationY = (1f - progress) * 24.dp.toPx()
-                alpha = (progress * 1.4f).coerceIn(0f, 1f)
-            }
-            .testTag(action.testTag)
-            .then(
-                if (LocalLiquidGlassButtonsEnabled.current ||
-                    LocalAppearanceConfig.current.liquidGlassLab.enabled
-                ) {
-                    Modifier.liquidGlassButtonSurface(
-                        shape = RoundedCornerShape(22.dp),
-                        isDark = isDark,
-                        isPressed = pressed || isDragHovered,
-                        accentTint = action.tintColor,
-                        elevation = 14.dp
-                    )
-                } else {
-                    Modifier
-                        .background(tileFill, RoundedCornerShape(22.dp))
-                        .liquidGlass(
-                            isDark = isDark,
-                            tint = GlassTint.FROST,
-                            shape = RoundedCornerShape(22.dp),
-                            borderWidth = 1.2.dp,
-                            customFill = tileFill
-                        )
-                        .border(
-                            width = if (isDragHovered) 2.2.dp else 1.2.dp,
-                            brush = Brush.linearGradient(listOf(borderStart, borderEnd)),
-                            shape = RoundedCornerShape(22.dp)
-                        )
-                }
-            )
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(
-                interactionSource = interaction,
-                indication = ripple(bounded = true, color = action.tintColor),
-                onClick = action.onClick
-            )
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Box(
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val tileMod = Modifier
+        .width(88.dp)
+        .height(74.dp)
+        .minimumInteractiveComponentSize()
+        .fabDragTarget(dragController, action.testTag)
+        .graphicsLayer {
+            val s = pressScale * (0.58f + 0.42f * progress)
+            scaleX = s
+            scaleY = s
+            translationY = (1f - progress) * 24.dp.toPx()
+            alpha = (progress * 1.4f).coerceIn(0f, 1f)
+        }
+        .testTag(action.testTag)
+        .clickable(
+            interactionSource = interaction,
+            indication = ripple(bounded = true, color = action.tintColor),
+            onClick = action.onClick
+        )
+    val tileBody: @Composable () -> Unit = {
+        Column(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(iconBoxFill),
-            contentAlignment = Alignment.Center
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = action.contentDescription,
-                tint = action.tintColor,
-                modifier = Modifier.size(20.dp)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(iconBoxFill),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.contentDescription,
+                    tint = action.tintColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = action.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDark) Color.White else Color(0xFF0F172A)
+                )
             )
         }
-        Spacer(modifier = Modifier.height(5.dp))
-        Text(
-            text = action.label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isDark) Color.White else Color(0xFF0F172A)
-            )
-        )
+    }
+    if (lab.enabled) {
+        LabOpticalGlassBox(
+            config = lab,
+            tintColor = surfaceColor,
+            accentColor = action.tintColor,
+            isDark = isDark,
+            isPressed = pressed || isDragHovered,
+            modifier = tileMod
+        ) {
+            tileBody()
+        }
+    } else {
+        Box(
+            modifier = tileMod
+                .background(tileFill, RoundedCornerShape(22.dp))
+                .liquidGlass(
+                    isDark = isDark,
+                    tint = GlassTint.FROST,
+                    shape = RoundedCornerShape(22.dp),
+                    borderWidth = 1.2.dp,
+                    customFill = tileFill
+                )
+                .border(
+                    width = if (isDragHovered) 2.2.dp else 1.2.dp,
+                    brush = Brush.linearGradient(listOf(borderStart, borderEnd)),
+                    shape = RoundedCornerShape(22.dp)
+                )
+                .clip(RoundedCornerShape(22.dp))
+        ) {
+            tileBody()
+        }
     }
 }
 
@@ -1260,65 +1324,75 @@ private fun CornerMorphFabAnchor(
         accentColor.copy(alpha = if (isDark) 0.44f else 0.88f)
     }
 
-    Box(
-        modifier = Modifier
-            .size(62.dp)
-            .minimumInteractiveComponentSize()
-            .fabCancelTarget(dragController, active = isExpanded)
-            .fabPressAndDragAnchor(
-                controller = dragController,
-                isExpanded = isExpanded,
-                expandProgress = expandProgress,
-                actions = actions,
-                onExpand = onExpand,
-                onCollapse = onCollapse
-            )
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-                rotationZ = expandProgress * 45f
-            }
-            .then(
-                if (LocalLiquidGlassButtonsEnabled.current ||
-                    LocalAppearanceConfig.current.liquidGlassLab.enabled
-                ) {
-                    val lab = LocalAppearanceConfig.current.liquidGlassLab
-                    Modifier.liquidGlassButtonSurface(
-                        shape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 30f).dp) else CircleShape,
-                        isDark = isDark,
-                        isPressed = pressed,
-                        accentTint = if (isExpanded) null else accentColor,
-                        elevation = 16.dp
-                    )
-                } else {
-                    Modifier
-                        .then(
-                            if (isExpanded) Modifier.background(expandedFill, CircleShape) else Modifier
-                        )
-                        .liquidGlass(
-                            isDark = isDark,
-                            tint = if (isExpanded) GlassTint.FROST else GlassTint.CYAN,
-                            shape = CircleShape,
-                            borderWidth = 1.5.dp,
-                            customFill = fillColor
-                        )
-                }
-            )
-            .testTag(if (isExpanded) "action_collapse_dock_btn" else "floating_new_note_button")
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interaction,
-                indication = ripple(bounded = true, color = Color.White),
-                onClick = { if (isExpanded) onCollapse() else onExpand() }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.Add,
-            contentDescription = if (isExpanded) cancelLabel else addNoteLabel,
-            tint = if (isExpanded) (if (isDark) Color.White else Color(0xFF0F172A)) else Color.White,
-            modifier = Modifier.size(30.dp)
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val anchorBaseMod = Modifier
+        .size(62.dp)
+        .minimumInteractiveComponentSize()
+        .fabCancelTarget(dragController, active = isExpanded)
+        .fabPressAndDragAnchor(
+            controller = dragController,
+            isExpanded = isExpanded,
+            expandProgress = expandProgress,
+            actions = actions,
+            onExpand = onExpand,
+            onCollapse = onCollapse
         )
+        .graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+            rotationZ = expandProgress * 45f
+        }
+        .testTag(if (isExpanded) "action_collapse_dock_btn" else "floating_new_note_button")
+
+    if (lab.enabled) {
+        LabOpticalGlassBox(
+            config = lab,
+            tintColor = preset.surface,
+            accentColor = accentColor,
+            isDark = isDark,
+            cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.90f).coerceIn(8f, 31f),
+            isPressed = pressed,
+            modifier = anchorBaseMod.clickable(
+                interactionSource = interaction,
+                indication = ripple(bounded = true, color = accentColor),
+                onClick = { if (isExpanded) onCollapse() else onExpand() }
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = if (isExpanded) cancelLabel else addNoteLabel,
+                tint = if (isDark) Color.White else preset.onSurface,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+    } else {
+        Box(
+            modifier = anchorBaseMod
+                .then(
+                    if (isExpanded) Modifier.background(expandedFill, CircleShape) else Modifier
+                )
+                .liquidGlass(
+                    isDark = isDark,
+                    tint = if (isExpanded) GlassTint.FROST else GlassTint.CYAN,
+                    shape = CircleShape,
+                    borderWidth = 1.5.dp,
+                    customFill = fillColor
+                )
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(bounded = true, color = Color.White),
+                    onClick = { if (isExpanded) onCollapse() else onExpand() }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = if (isExpanded) cancelLabel else addNoteLabel,
+                tint = if (isExpanded) (if (isDark) Color.White else Color(0xFF0F172A)) else Color.White,
+                modifier = Modifier.size(30.dp)
+            )
+        }
     }
 }
 
@@ -1343,55 +1417,67 @@ internal fun FloatingPlusButtonCore(
         ),
         label = "floating_plus_scale"
     )
+    val preset = LocalAppThemePreset.current
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val coreMod = modifier
+        .size(62.dp)
+        .minimumInteractiveComponentSize()
+        .graphicsLayer {
+            val s = plusScale * (0.65f + 0.35f * collapsedAlpha)
+            scaleX = s
+            scaleY = s
+            rotationZ = expandProgress * 45f
+            alpha = collapsedAlpha
+        }
+        .testTag("floating_new_note_button")
 
-    Box(
-        modifier = modifier
-            .size(62.dp)
-            .minimumInteractiveComponentSize()
-            .graphicsLayer {
-                val s = plusScale * (0.65f + 0.35f * collapsedAlpha)
-                scaleX = s
-                scaleY = s
-                rotationZ = expandProgress * 45f
-                alpha = collapsedAlpha
-            }
-            .then(
-                if (LocalLiquidGlassButtonsEnabled.current ||
-                    LocalAppearanceConfig.current.liquidGlassLab.enabled
-                ) {
-                    val lab = LocalAppearanceConfig.current.liquidGlassLab
-                    Modifier.liquidGlassButtonSurface(
-                        shape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 30f).dp) else CircleShape,
-                        isDark = isDark,
-                        isPressed = isPlusPressed,
-                        accentTint = accentColor,
-                        elevation = 16.dp
-                    )
-                } else {
-                    Modifier.liquidGlass(
-                        isDark = isDark,
-                        tint = GlassTint.CYAN,
-                        shape = CircleShape,
-                        borderWidth = 1.5.dp,
-                        customFill = accentColor.copy(alpha = if (isDark) 0.44f else 0.88f)
-                    )
-                }
-            )
-            .testTag("floating_new_note_button")
-            .clip(CircleShape)
-            .clickable(
+    if (lab.enabled) {
+        LabOpticalGlassBox(
+            config = lab,
+            tintColor = preset.surface,
+            accentColor = accentColor,
+            isDark = isDark,
+            cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.90f).coerceIn(8f, 31f),
+            isPressed = isPlusPressed,
+            modifier = coreMod.clickable(
                 enabled = !isExpanded,
                 interactionSource = plusInteractionSource,
-                indication = ripple(bounded = true, color = Color.White),
+                indication = ripple(bounded = true, color = accentColor),
                 onClick = onExpand
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Default.Add,
-            contentDescription = addNoteLabel,
-            tint = Color.White,
-            modifier = Modifier.size(30.dp)
-        )
+            )
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = addNoteLabel,
+                tint = if (isDark) Color.White else preset.onSurface,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+    } else {
+        Box(
+            modifier = coreMod
+                .liquidGlass(
+                    isDark = isDark,
+                    tint = GlassTint.CYAN,
+                    shape = CircleShape,
+                    borderWidth = 1.5.dp,
+                    customFill = accentColor.copy(alpha = if (isDark) 0.44f else 0.88f)
+                )
+                .clip(CircleShape)
+                .clickable(
+                    enabled = !isExpanded,
+                    interactionSource = plusInteractionSource,
+                    indication = ripple(bounded = true, color = Color.White),
+                    onClick = onExpand
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = addNoteLabel,
+                tint = Color.White,
+                modifier = Modifier.size(30.dp)
+            )
+        }
     }
 }

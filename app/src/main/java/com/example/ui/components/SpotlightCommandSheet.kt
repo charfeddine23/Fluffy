@@ -202,14 +202,10 @@ fun SpotlightCommandSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        val lab = LocalAppearanceConfig.current.liquidGlassLab
-        val backdropAlpha = if (lab.enabled) {
-            com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
-        } else 0.95f
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(preset.background.copy(alpha = backdropAlpha))
+                .background(preset.background.copy(alpha = 0.95f))
                 .systemBarsPadding()
                 .imePadding()
                 .clickable(onClick = onDismiss)

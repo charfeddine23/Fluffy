@@ -166,7 +166,6 @@ fun PomodoroFocusBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
                     Box(
                         modifier = Modifier
                             .size(38.dp)
@@ -183,7 +182,7 @@ fun PomodoroFocusBar(
                         Icon(
                             imageVector = if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isRunning) "Pause" else "Start",
-                            tint = if (labEnabled && !isDark) textColor else Color.White,
+                            tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
                     }

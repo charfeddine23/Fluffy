@@ -2,7 +2,10 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -12,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,6 +26,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.AudioPlaybackController
 import com.example.data.model.ChecklistItem
+import com.example.data.model.FabMenuStyle
 import com.example.data.model.NoteBacklinkCodec
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
@@ -33,6 +38,7 @@ import com.example.ui.components.AppearanceCallbacks
 import com.example.ui.components.AudioPlayerCard
 import com.example.ui.components.CompactNoteCard
 import com.example.ui.components.FloatingGlassDock
+import com.example.ui.components.FluffyBottomBar
 import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.NoteExportSheet
 import com.example.ui.components.NoteTemplatesDialog
@@ -46,9 +52,11 @@ import com.example.ui.glass.LIQUID_GLASS_LAB_AGSL_SRC
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassPillButton
+import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.AppearanceConfig
+import com.example.ui.theme.FluffyTheme
 import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
@@ -546,18 +554,20 @@ class PowerFeaturesAndLiquidGlassLabTest {
     }
 
     @Test
-    fun overlaySurfaces_useFivePercentTransparencyWhenLiquidGlassLabEnabled() {
+    fun overlaySurfacesAndGlobalButtons_remainUnaffectedWhenLiquidGlassLabEnabled() {
         var resolvedLabOverlayAlpha = 0f
         var resolvedSolidFallbackAlpha = 0f
+        var globalButtonsEnabledUnderLab = true
 
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalAppLanguage provides AppLanguage.ENGLISH,
-                LocalAppThemePreset provides AppThemeRegistry.defaultDark,
-                LocalAppearanceConfig provides AppearanceConfig(
+            FluffyTheme(
+                darkTheme = true,
+                themePreset = AppThemeRegistry.defaultDark,
+                appearanceConfig = AppearanceConfig(
                     liquidGlassLab = LiquidGlassLabConfig(enabled = true, tintScrim = 0.08f)
                 )
             ) {
+                globalButtonsEnabledUnderLab = LocalLiquidGlassButtonsEnabled.current
                 resolvedLabOverlayAlpha = com.example.ui.glass.liquidGlassOverlayContainerColor(
                     baseColor = Color(0xFF0F172A),
                     fallbackAlpha = 1f
@@ -587,9 +597,69 @@ class PowerFeaturesAndLiquidGlassLabTest {
         }
 
         composeRule.waitForIdle()
-        assertEquals(0.95f, com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA, 0.001f)
-        assertEquals(0.95f, resolvedLabOverlayAlpha, 0.001f)
+        assertFalse(globalButtonsEnabledUnderLab)
+        assertEquals(1f, resolvedLabOverlayAlpha, 0.001f)
         assertEquals(0.98f, resolvedSolidFallbackAlpha, 0.001f)
         composeRule.onNodeWithTag("overlay_surface_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun plusButtonAndBottomBanner_renderWithLabOpticalGlassAcrossAllFabStyles() {
+        val activeLab = LiquidGlassLabConfig(
+            enabled = true,
+            cornerRadiusDp = 18f,
+            blurIntensity = 20f,
+            refractionStrength = 0.40f,
+            specularRim = 0.78f,
+            tintScrim = 0.20f,
+            accentGlow = 0.45f,
+            edgeFalloff = 0.45f,
+            lensZoom = 1.08f,
+            refractionCurve = 3.0f,
+            chromaticDispersion = 0.22f
+        )
+
+        composeRule.setContent {
+            FluffyTheme(
+                darkTheme = true,
+                themePreset = AppThemeRegistry.defaultDark,
+                appearanceConfig = AppearanceConfig(liquidGlassLab = activeLab)
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    FloatingGlassDock(
+                        isDark = true,
+                        isArabic = false,
+                        onNotes = {},
+                        onScanner = {},
+                        onSpotlight = {},
+                        onVault = {},
+                        onAddNote = {},
+                        onAddChecklist = {},
+                        onAddVoice = {}
+                    )
+                    FabMenuStyle.entries.forEach { style ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                        ) {
+                            FluffyBottomBar(
+                                isDark = true,
+                                isArabic = false,
+                                onNewNote = {},
+                                onNewChecklist = {},
+                                onNewVoiceNote = {},
+                                onOpenScanner = {},
+                                fabMenuStyle = style
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floating_glass_dock").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_btn").performScrollTo().assertIsDisplayed()
     }
 }

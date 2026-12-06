@@ -265,8 +265,7 @@ fun FluffyTopBar(
                 // Menu / Settings Hamburger Button
                 val menuInteraction = remember { MutableInteractionSource() }
                 val menuPressed by menuInteraction.collectIsPressedAsState()
-                val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-                val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || labEnabled
+                val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
                 val menuScale by animateFloatAsState(
                     targetValue = if (liquidGlassBtns && menuPressed) 0.92f else 1f,
                     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
@@ -408,12 +407,11 @@ fun FluffyTopBar(
                         onClick = { showViewModeMenu = true }
                     )
 
-                    val lab = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showViewModeMenu,
                         onDismissRequest = { showViewModeMenu = false },
                         containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
-                        shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
+                        shape = RoundedCornerShape(18.dp)
                     ) {
                         NotesViewMode.entries.forEach { mode ->
                             val selected = mode == viewMode
@@ -592,12 +590,11 @@ fun FluffyTopBar(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    val sortLab = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
                         containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
-                        shape = RoundedCornerShape(if (sortLab.enabled) sortLab.cornerRadiusDp.dp else 18.dp)
+                        shape = RoundedCornerShape(18.dp)
                     ) {
                         NotesSortOrder.entries.forEach { order ->
                             val isSelected = order == sortOrder
@@ -662,7 +659,7 @@ fun FluffyTopBar(
                 Spacer(modifier = Modifier.width(6.dp))
 
                 if (searchQuery.isEmpty()) {
-                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
+                    val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                     val cloudPillColor = if (isCloudSignedIn) Color(0xFF10B981) else Color(0xFF38BDF8)
                     Row(
                         modifier = Modifier
@@ -786,7 +783,7 @@ private fun ContextualTopActionBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
+                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -1049,8 +1046,7 @@ private fun GlassIconAction(
     onClick: () -> Unit
 ) {
     val iconColor = LocalAppThemePreset.current.onBackground
-    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || labEnabled
+    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1058,11 +1054,7 @@ private fun GlassIconAction(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "topbar_icon_scale"
     )
-    val actionShape = if (labEnabled) {
-        RoundedCornerShape((LocalAppearanceConfig.current.liquidGlassLab.cornerRadiusDp * 0.72f).coerceIn(8f, 20f).dp)
-    } else {
-        CircleShape
-    }
+    val actionShape = CircleShape
     Box(
         modifier = Modifier
             .size(38.dp)

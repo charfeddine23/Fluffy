@@ -85,10 +85,9 @@ fun DocumentStyleBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var activeTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val sheetBase = if (lab.enabled || effectiveDark) activePreset.surface else Color(0xFFF8FAFC)
+    val sheetBase = if (effectiveDark) activePreset.surface else Color(0xFFF8FAFC)
     val sheetSurface = com.example.ui.glass.liquidGlassOverlayContainerColor(sheetBase, fallbackAlpha = 1f)
-    val sheetCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
+    val sheetCorner = 28.dp
     val textColor = if (effectiveDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
     val metaColor = if (effectiveDark) Color(0xFF94A3B8) else Color(0xFF64748B)
     val cardBg = if (effectiveDark) Color(0x22FFFFFF) else Color(0x0D0F172A)

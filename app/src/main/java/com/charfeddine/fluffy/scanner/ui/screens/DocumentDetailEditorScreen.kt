@@ -566,12 +566,11 @@ fun DocumentDetailEditorScreen(
                         }
                     }
 
-                    val moreMenuLab = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false },
                         containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
-                        shape = RoundedCornerShape(if (moreMenuLab.enabled) moreMenuLab.cornerRadiusDp.dp else 18.dp)
+                        shape = RoundedCornerShape(18.dp)
                     ) {
                         DropdownMenuItem(
                             leadingIcon = {
@@ -1360,8 +1359,7 @@ private fun DocumentPagesManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val selectedPage = pages.getOrNull(activePageIndex)
 
-    val pagesLab = LocalAppearanceConfig.current.liquidGlassLab
-    val pagesCorner = if (pagesLab.enabled) pagesLab.cornerRadiusDp.dp else 28.dp
+    val pagesCorner = 28.dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -2305,8 +2303,7 @@ private fun DocumentExportSheet(
     var usePassword by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
 
-    val exportLab = LocalAppearanceConfig.current.liquidGlassLab
-    val exportCorner = if (exportLab.enabled) exportLab.cornerRadiusDp.dp else 28.dp
+    val exportCorner = 28.dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,

@@ -121,11 +121,8 @@ fun UpdateAvailableDialog(
     val primaryAccent by animateColorAsState(activePreset.primary, tween(280), label = "upd_primary")
     val secondaryAccent by animateColorAsState(activePreset.secondary, tween(280), label = "upd_secondary")
     val tertiaryAccent by animateColorAsState(activePreset.tertiary, tween(280), label = "upd_tertiary")
-    val labEnabled = com.example.ui.theme.LocalAppearanceConfig.current.liquidGlassLab.enabled
     val cardFill by animateColorAsState(
-        targetValue = activePreset.surface.copy(
-            alpha = if (labEnabled) com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA else 0.96f
-        ),
+        targetValue = activePreset.surface.copy(alpha = 0.96f),
         animationSpec = tween(280),
         label = "upd_surface"
     )
@@ -194,7 +191,7 @@ fun UpdateAvailableDialog(
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            activePreset.orb1.copy(alpha = if (labEnabled) 0.22f else 0.14f),
+                                            activePreset.orb1.copy(alpha = 0.14f),
                                             Color.Transparent
                                         ),
                                         center = Offset(size.width * 0.22f, size.height * 0.14f),
@@ -206,7 +203,7 @@ fun UpdateAvailableDialog(
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            activePreset.orb2.copy(alpha = if (labEnabled) 0.18f else 0.12f),
+                                            activePreset.orb2.copy(alpha = 0.12f),
                                             Color.Transparent
                                         ),
                                         center = Offset(size.width * 0.82f, size.height * 0.84f),

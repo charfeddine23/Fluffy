@@ -150,7 +150,6 @@ fun AudioPlayerCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     // Play / Pause Circular Control
-                    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
                     Box(
                         modifier = Modifier
                             .size(44.dp)
@@ -173,7 +172,7 @@ fun AudioPlayerCard(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        val iconTint = if (labEnabled && !isDark) textColor else Color.White
+                        val iconTint = Color.White
                         if (isPreparing) {
                             CircularProgressIndicator(
                                 color = iconTint,

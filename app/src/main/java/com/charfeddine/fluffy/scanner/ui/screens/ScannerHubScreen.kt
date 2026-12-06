@@ -972,12 +972,11 @@ fun ScannerHubScreen(
                                             )
                                         }
 
-                                        val tagMenuLab = LocalAppearanceConfig.current.liquidGlassLab
                                         DropdownMenu(
                                             expanded = showTagMenu,
                                             onDismissRequest = { showTagMenu = false },
                                             containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
-                                            shape = RoundedCornerShape(if (tagMenuLab.enabled) tagMenuLab.cornerRadiusDp.dp else 18.dp)
+                                            shape = RoundedCornerShape(18.dp)
                                         ) {
                                             DropdownMenuItem(
                                                 text = {
@@ -1139,12 +1138,11 @@ fun ScannerHubScreen(
                                                 fontWeight = FontWeight.Medium
                                             )
                                         }
-                                        val sortMenuLab = LocalAppearanceConfig.current.liquidGlassLab
                                         DropdownMenu(
                                             expanded = showSortMenu,
                                             onDismissRequest = { showSortMenu = false },
                                             containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
-                                            shape = RoundedCornerShape(if (sortMenuLab.enabled) sortMenuLab.cornerRadiusDp.dp else 18.dp)
+                                            shape = RoundedCornerShape(18.dp)
                                         ) {
                                             SortOption.entries.forEach { opt ->
                                                 DropdownMenuItem(

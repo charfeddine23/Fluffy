@@ -5,21 +5,36 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.example.ui.theme.LiquidGlassLabConfig
 
 /**
@@ -225,3 +240,186 @@ fun Modifier.liquidGlassOpticalShader(
             renderEffect = composeEffect
         }
 }
+
+fun labOpticalShape(
+    config: LiquidGlassLabConfig,
+    cornerRadiusDpOverride: Float? = null
+): Shape = RoundedCornerShape((cornerRadiusDpOverride ?: config.cornerRadiusDp).coerceAtLeast(4f).dp)
+
+fun labOpticalBorderBrush(
+    config: LiquidGlassLabConfig,
+    isPressed: Boolean = false
+): Brush {
+    val pressBoost = if (isPressed) 0.12f else 0f
+    return Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = (0.30f + config.specularRim * 0.65f + pressBoost).coerceIn(0.18f, 0.99f)),
+            Color(0xFF38BDF8).copy(alpha = (0.28f + config.chromaticDispersion * 2.2f + pressBoost * 0.5f).coerceIn(0.20f, 0.96f)),
+            Color(0xFFF472B6).copy(alpha = (0.28f + config.chromaticDispersion * 2.2f + pressBoost * 0.5f).coerceIn(0.20f, 0.96f)),
+            Color.White.copy(alpha = (0.20f + config.specularRim * 0.45f + pressBoost * 0.5f).coerceIn(0.12f, 0.85f))
+        )
+    )
+}
+
+/**
+ * Shared optical glass surface powered literally by the Liquid Glass Lab AGSL shader,
+ * RenderEffect blur, chromatic dispersion border, and corner radius.
+ * Used identically by Liquid Glass Lab preview, the '+' button, and the bottom banner dock.
+ */
+@Composable
+fun LabOpticalGlassBox(
+    config: LiquidGlassLabConfig,
+    tintColor: Color,
+    accentColor: Color,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    cornerRadiusDpOverride: Float? = null,
+    isPressed: Boolean = false,
+    backdropAlpha: Float? = null,
+    contentAlignment: Alignment = Alignment.Center,
+    backdropContent: (@Composable BoxScope.() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val resolvedShape = labOpticalShape(config, cornerRadiusDpOverride)
+    val stageBg = if (isDark) {
+        lerp(Color(0xFF060914), tintColor, 0.25f)
+    } else {
+        lerp(Color(0xFFE8F0FE), tintColor, 0.45f)
+    }
+    val resolvedBackdropAlpha = backdropAlpha ?: if (backdropContent != null) {
+        1f
+    } else {
+        (0.76f + config.tintScrim * 0.34f).coerceIn(0.74f, 0.96f)
+    }
+    val borderWidthDp = (1.1f + config.specularRim * 1.1f + if (isPressed) 0.35f else 0f).dp
+    val borderBrush = labOpticalBorderBrush(config, isPressed = isPressed)
+
+    Box(
+        modifier = modifier.clip(resolvedShape),
+        contentAlignment = contentAlignment
+    ) {
+        // 1. Live AGSL shader + hardware blur backdrop layer (unblurs nothing in foreground)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = resolvedBackdropAlpha }
+                .background(if (backdropContent != null) {
+                    if (isDark) Color(0xFF060914) else Color(0xFFE8F0FE)
+                } else {
+                    stageBg
+                })
+                .liquidGlassOpticalShader(
+                    config = config,
+                    tintColor = tintColor,
+                    accentColor = accentColor,
+                    cornerRadiusDpOverride = cornerRadiusDpOverride
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (backdropContent != null) {
+                backdropContent()
+            } else {
+                LabDefaultOpticalPrismCanvas(
+                    isDark = isDark,
+                    accentColor = accentColor,
+                    tintColor = tintColor,
+                    config = config,
+                    outlineShape = resolvedShape,
+                    isPressed = isPressed
+                )
+            }
+        }
+
+        // 2. Exact chromatic & Fresnel specular perimeter rim overlay
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .border(
+                    width = borderWidthDp,
+                    brush = borderBrush,
+                    shape = resolvedShape
+                )
+        )
+
+        // 3. Sharp, unblurred foreground content (drives wrap-content sizing cleanly when needed)
+        content()
+    }
+}
+
+@Composable
+private fun LabDefaultOpticalPrismCanvas(
+    isDark: Boolean,
+    accentColor: Color,
+    tintColor: Color,
+    config: LiquidGlassLabConfig,
+    outlineShape: Shape,
+    isPressed: Boolean
+) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        val maxDim = maxOf(w, h)
+
+        // Luminous under-glass optical caustics so AGSL lensZoom, refraction, and RGB dispersion
+        // visibly bend and split prism light identically to the Liquid Glass Lab specimen.
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = if (isDark) {
+                    listOf(
+                        tintColor.copy(alpha = 0.85f),
+                        lerp(tintColor, accentColor, 0.28f),
+                        lerp(tintColor, Color(0xFF0F172A), 0.35f)
+                    )
+                } else {
+                    listOf(
+                        lerp(Color.White, tintColor, 0.35f),
+                        lerp(Color.White, accentColor, 0.16f),
+                        lerp(tintColor, Color(0xFFE0F2FE), 0.55f)
+                    )
+                }
+            ),
+            size = Size(w, h),
+            cornerRadius = CornerRadius(4f, 4f)
+        )
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = if (isDark) 0.72f else 0.44f),
+                    Color(0xFF38BDF8).copy(alpha = if (isDark) 0.40f else 0.28f),
+                    Color.Transparent
+                ),
+                center = Offset(w * 0.24f, h * 0.32f),
+                radius = maxDim * 0.65f
+            ),
+            center = Offset(w * 0.24f, h * 0.32f),
+            radius = maxDim * 0.65f
+        )
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFF472B6).copy(alpha = if (isDark) 0.56f else 0.34f),
+                    Color(0xFF8B5CF6).copy(alpha = if (isDark) 0.34f else 0.22f),
+                    Color.Transparent
+                ),
+                center = Offset(w * 0.78f, h * 0.68f),
+                radius = maxDim * 0.62f
+            ),
+            center = Offset(w * 0.78f, h * 0.68f),
+            radius = maxDim * 0.62f
+        )
+
+        // Pre-API 33 software fallback for optical dome / dispersion preview
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            drawLabOpticalGlassOverlay(
+                lab = config,
+                isDark = isDark,
+                accentColor = accentColor,
+                outlineShape = outlineShape,
+                isPressed = isPressed
+            )
+        }
+    }
+}
+

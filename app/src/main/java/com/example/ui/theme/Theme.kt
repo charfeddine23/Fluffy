@@ -67,7 +67,7 @@ fun FluffyTheme(
     CompositionLocalProvider(
         LocalAppThemePreset provides themePreset,
         LocalColoredContainerBorders provides coloredContainerBorders,
-        LocalLiquidGlassButtonsEnabled provides appearanceConfig.liquidGlassLab.enabled,
+        LocalLiquidGlassButtonsEnabled provides false,
         LocalAppFontFamily provides fontOption.fontFamily,
         LocalAppFontOption provides fontOption,
         LocalAppearanceConfig provides appearanceConfig

@@ -236,7 +236,7 @@ fun VaultTopBar(
                     ) {
                         val backInteraction = remember { MutableInteractionSource() }
                         val backPressed by backInteraction.collectIsPressedAsState()
-                        val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
+                        val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
                         val backScale by animateFloatAsState(
                             targetValue = if (liquidGlassBtns && backPressed) 0.92f else 1f,
                             animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
@@ -363,12 +363,11 @@ fun VaultTopBar(
                                 onClick = { showViewModeMenu = true }
                             )
 
-                            val viewLab = LocalAppearanceConfig.current.liquidGlassLab
                             DropdownMenu(
                                 expanded = showViewModeMenu,
                                 onDismissRequest = { showViewModeMenu = false },
                                 containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
-                                shape = RoundedCornerShape(if (viewLab.enabled) viewLab.cornerRadiusDp.dp else 18.dp)
+                                shape = RoundedCornerShape(18.dp)
                             ) {
                                 NotesViewMode.entries.forEach { mode ->
                                     val selected = mode == viewMode
@@ -524,12 +523,11 @@ fun VaultTopBar(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            val vaultLab = LocalAppearanceConfig.current.liquidGlassLab
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
                                 containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
-                                shape = RoundedCornerShape(if (vaultLab.enabled) vaultLab.cornerRadiusDp.dp else 18.dp)
+                                shape = RoundedCornerShape(18.dp)
                             ) {
                                 NotesSortOrder.entries.forEach { order ->
                                     val isSelected = order == sortOrder
@@ -676,7 +674,7 @@ private fun VaultContextualTopActionBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
+                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -960,8 +958,7 @@ private fun VaultGlassIconAction(
     onClick: () -> Unit
 ) {
     val iconColor = LocalAppThemePreset.current.onBackground
-    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current || labEnabled
+    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -969,11 +966,7 @@ private fun VaultGlassIconAction(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "vault_topbar_icon_scale"
     )
-    val actionShape = if (labEnabled) {
-        RoundedCornerShape((LocalAppearanceConfig.current.liquidGlassLab.cornerRadiusDp * 0.72f).coerceIn(8f, 20f).dp)
-    } else {
-        CircleShape
-    }
+    val actionShape = CircleShape
     Box(
         modifier = Modifier
             .size(38.dp)

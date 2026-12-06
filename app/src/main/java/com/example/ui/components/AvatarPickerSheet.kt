@@ -129,8 +129,7 @@ fun AvatarPickerSheet(
         }
     }
 
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val sheetCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 32.dp
+    val sheetCorner = 32.dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,

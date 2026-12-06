@@ -546,12 +546,11 @@ fun PdfLibraryScreen(
                         )
                     }
 
-                    val labMenu = LocalAppearanceConfig.current.liquidGlassLab
                     DropdownMenu(
                         expanded = showSortMenu,
                         onDismissRequest = { showSortMenu = false },
                         containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.MidnightNavy, fallbackAlpha = 1f),
-                        shape = RoundedCornerShape(if (labMenu.enabled) labMenu.cornerRadiusDp.dp else 18.dp)
+                        shape = RoundedCornerShape(18.dp)
                     ) {
                         PdfLibrarySort.entries.forEach { option ->
                             DropdownMenuItem(
@@ -824,11 +823,10 @@ fun PdfLibraryScreen(
             val targets = pdfEntries.filter { it.key in selectedKeys }
             val deleteCount = targets.size
             val singleTitle = targets.singleOrNull()?.title
-            val labDlg = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { if (!isDeleting) showDeleteConfirmDialog = false },
                 containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(ScannerGlassPalette.FrostedElevated, fallbackAlpha = 1f),
-                shape = RoundedCornerShape(if (labDlg.enabled) labDlg.cornerRadiusDp.dp else 26.dp),
+                shape = RoundedCornerShape(26.dp),
                 titleContentColor = ScannerGlassPalette.TextPrimary,
                 textContentColor = ScannerGlassPalette.TextSecondary,
                 modifier = Modifier.testTag("pdf_library_delete_confirm_dialog"),

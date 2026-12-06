@@ -371,21 +371,10 @@ fun Modifier.adaptiveGlassButtonSurface(
     isOutlined: Boolean = false,
     adaptCircleCornerInLab: Boolean = true
 ): Modifier {
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current
+    val glassActive = LocalLiquidGlassButtonsEnabled.current
     if (glassActive) {
-        val resolvedShape = if (lab.enabled && (shape != CircleShape || adaptCircleCornerInLab)) {
-            val radius = if (shape == CircleShape) {
-                (lab.cornerRadiusDp * 0.78f).coerceIn(8f, 32f).dp
-            } else {
-                lab.cornerRadiusDp.dp
-            }
-            RoundedCornerShape(radius)
-        } else {
-            shape
-        }
         return this.liquidGlassButtonSurface(
-            shape = resolvedShape,
+            shape = shape,
             isDark = isDark,
             isPressed = isPressed,
             accentTint = accentTint,
@@ -703,8 +692,7 @@ fun FluffyButton(
     accentTint: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-    if (!LocalLiquidGlassButtonsEnabled.current && !labEnabled) {
+    if (!LocalLiquidGlassButtonsEnabled.current) {
         Button(
             onClick = onClick,
             modifier = modifier,
@@ -745,8 +733,7 @@ fun FluffyOutlinedButton(
     accentTint: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-    if (!LocalLiquidGlassButtonsEnabled.current && !labEnabled) {
+    if (!LocalLiquidGlassButtonsEnabled.current) {
         OutlinedButton(
             onClick = onClick,
             modifier = modifier,

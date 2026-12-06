@@ -96,8 +96,7 @@ fun FirebaseAuthDialog(
     val metaColor = activePreset.onSurfaceVariant
     val primaryAccent = activePreset.primary
     val secondaryAccent = activePreset.secondary
-    val labEnabled = com.example.ui.theme.LocalAppearanceConfig.current.liquidGlassLab.enabled
-    val cardFill = activePreset.surface.copy(alpha = if (labEnabled) com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA else 0.96f)
+    val cardFill = activePreset.surface.copy(alpha = 0.96f)
     val accentAvgLum = listOf(primaryAccent, secondaryAccent).map { it.luminance() }.average()
     val ctaForeground = if (accentAvgLum > 0.56) Color(0xFF0F172A) else Color.White
 

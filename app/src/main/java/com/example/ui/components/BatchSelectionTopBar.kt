@@ -111,7 +111,7 @@ fun BatchSelectionTopBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
+                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -344,10 +344,9 @@ fun BatchSelectionTopBar(
             base.addAll(availableCategories.filter { it.isNotBlank() && !it.equals("All", true) && !it.equals("Favorites", true) && !it.equals("Pinned", true) && !it.equals("Checklists", true) })
             base.toList()
         }
-        val lab = LocalAppearanceConfig.current.liquidGlassLab
         AlertDialog(
             onDismissRequest = { showCategoryDialog = false },
-            shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 24.dp),
+            shape = RoundedCornerShape(24.dp),
             containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(preset.surface, fallbackAlpha = 1f),
             title = {
                 Text(

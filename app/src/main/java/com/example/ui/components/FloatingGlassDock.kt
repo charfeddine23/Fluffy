@@ -6,7 +6,10 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,10 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.adaptiveGlassButtonSurface
+import com.example.ui.glass.LabOpticalGlassBox
+import com.example.ui.glass.labOpticalShape
 import com.example.ui.glass.liquidGlass
-import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
@@ -72,6 +76,7 @@ fun FloatingGlassDock(
     modifier: Modifier = Modifier
 ) {
     val preset = LocalAppThemePreset.current
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
     var showCreateTray by remember { mutableStateOf(false) }
 
     Column(
@@ -86,139 +91,223 @@ fun FloatingGlassDock(
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 }
         ) {
-            Row(
-                modifier = Modifier
-                    .padding(bottom = 10.dp)
-                    .liquidGlass(
-                        isDark = isDark,
-                        tint = GlassTint.FROST,
-                        shape = RoundedCornerShape(28.dp),
-                        borderWidth = 1.2.dp
+            if (lab.enabled) {
+                LabOpticalGlassBox(
+                    config = lab,
+                    tintColor = preset.surface,
+                    accentColor = preset.primary,
+                    isDark = preset.isDark,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DockMiniCreateButton(
+                            icon = Icons.Default.EditNote,
+                            label = tr("ملاحظة", "Note", "Note", "Tira"),
+                            tint = preset.primary,
+                            testTag = "dock_add_note",
+                            onClick = { showCreateTray = false; onAddNote() }
+                        )
+                        DockMiniCreateButton(
+                            icon = Icons.Default.CheckBox,
+                            label = tr("مهام", "Liste", "Checklist", "Tabdart"),
+                            tint = Color(0xFF10B981),
+                            testTag = "dock_add_checklist",
+                            onClick = { showCreateTray = false; onAddChecklist() }
+                        )
+                        DockMiniCreateButton(
+                            icon = Icons.Default.Mic,
+                            label = tr("صوت", "Audio", "Voice", "Imesli"),
+                            tint = Color(0xFFEC4899),
+                            testTag = "dock_add_voice",
+                            onClick = { showCreateTray = false; onAddVoice() }
+                        )
+                        DockMiniCreateButton(
+                            icon = Icons.Default.DocumentScanner,
+                            label = tr("مسح", "Scan", "Scan", "Scan"),
+                            tint = Color(0xFF38BDF8),
+                            testTag = "dock_add_scan",
+                            onClick = { showCreateTray = false; onScanner() }
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = 10.dp)
+                        .liquidGlass(
+                            isDark = isDark,
+                            tint = GlassTint.FROST,
+                            shape = RoundedCornerShape(28.dp),
+                            borderWidth = 1.2.dp
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DockMiniCreateButton(
+                        icon = Icons.Default.EditNote,
+                        label = tr("ملاحظة", "Note", "Note", "Tira"),
+                        tint = preset.primary,
+                        testTag = "dock_add_note",
+                        onClick = { showCreateTray = false; onAddNote() }
                     )
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DockMiniCreateButton(
-                    icon = Icons.Default.EditNote,
-                    label = tr("ملاحظة", "Note", "Note", "Tira"),
-                    tint = preset.primary,
-                    testTag = "dock_add_note",
-                    onClick = { showCreateTray = false; onAddNote() }
-                )
-                DockMiniCreateButton(
-                    icon = Icons.Default.CheckBox,
-                    label = tr("مهام", "Liste", "Checklist", "Tabdart"),
-                    tint = Color(0xFF10B981),
-                    testTag = "dock_add_checklist",
-                    onClick = { showCreateTray = false; onAddChecklist() }
-                )
-                DockMiniCreateButton(
-                    icon = Icons.Default.Mic,
-                    label = tr("صوت", "Audio", "Voice", "Imesli"),
-                    tint = Color(0xFFEC4899),
-                    testTag = "dock_add_voice",
-                    onClick = { showCreateTray = false; onAddVoice() }
-                )
-                DockMiniCreateButton(
-                    icon = Icons.Default.DocumentScanner,
-                    label = tr("مسح", "Scan", "Scan", "Scan"),
-                    tint = Color(0xFF38BDF8),
-                    testTag = "dock_add_scan",
-                    onClick = { showCreateTray = false; onScanner() }
-                )
+                    DockMiniCreateButton(
+                        icon = Icons.Default.CheckBox,
+                        label = tr("مهام", "Liste", "Checklist", "Tabdart"),
+                        tint = Color(0xFF10B981),
+                        testTag = "dock_add_checklist",
+                        onClick = { showCreateTray = false; onAddChecklist() }
+                    )
+                    DockMiniCreateButton(
+                        icon = Icons.Default.Mic,
+                        label = tr("صوت", "Audio", "Voice", "Imesli"),
+                        tint = Color(0xFFEC4899),
+                        testTag = "dock_add_voice",
+                        onClick = { showCreateTray = false; onAddVoice() }
+                    )
+                    DockMiniCreateButton(
+                        icon = Icons.Default.DocumentScanner,
+                        label = tr("مسح", "Scan", "Scan", "Scan"),
+                        tint = Color(0xFF38BDF8),
+                        testTag = "dock_add_scan",
+                        onClick = { showCreateTray = false; onScanner() }
+                    )
+                }
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(62.dp)
-                .liquidGlass(
-                    isDark = isDark,
-                    tint = GlassTint.FROST,
-                    shape = RoundedCornerShape(32.dp),
-                    borderWidth = 1.3.dp
+        val dockRowContent: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                DockDestinationItem(
+                    icon = Icons.Default.EditNote,
+                    label = tr("الملاحظات", "Notes", "Notes", "Tira"),
+                    selected = true,
+                    tint = preset.primary,
+                    testTag = "dock_notes_btn",
+                    onClick = onNotes,
+                    modifier = Modifier.weight(1f)
                 )
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-                .testTag("floating_glass_dock"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            DockDestinationItem(
-                icon = Icons.Default.EditNote,
-                label = tr("الملاحظات", "Notes", "Notes", "Tira"),
-                selected = true,
-                tint = preset.primary,
-                testTag = "dock_notes_btn",
-                onClick = onNotes,
-                modifier = Modifier.weight(1f)
-            )
-            DockDestinationItem(
-                icon = Icons.Default.DocumentScanner,
-                label = tr("الماسح", "Scanner", "Scan", "Scan"),
-                selected = false,
-                tint = Color(0xFF38BDF8),
-                testTag = "dock_scanner_btn",
-                onClick = onScanner,
-                modifier = Modifier.weight(1f)
-            )
-            DockDestinationItem(
-                icon = Icons.Default.Search,
-                label = tr("بحث", "Spotlight", "Search", "Nadi"),
-                selected = false,
-                tint = Color(0xFFF59E0B),
-                testTag = "dock_spotlight_btn",
-                onClick = onSpotlight,
-                modifier = Modifier.weight(1f)
-            )
-            DockDestinationItem(
-                icon = Icons.Default.Shield,
-                label = tr("الخزنة", "Coffre", "Vault", "Vault"),
-                selected = false,
-                tint = Color(0xFFC084FC),
-                testTag = "dock_vault_btn",
-                onClick = onVault,
-                modifier = Modifier.weight(1f)
-            )
+                DockDestinationItem(
+                    icon = Icons.Default.DocumentScanner,
+                    label = tr("الماسح", "Scanner", "Scan", "Scan"),
+                    selected = false,
+                    tint = Color(0xFF38BDF8),
+                    testTag = "dock_scanner_btn",
+                    onClick = onScanner,
+                    modifier = Modifier.weight(1f)
+                )
+                DockDestinationItem(
+                    icon = Icons.Default.Search,
+                    label = tr("بحث", "Spotlight", "Search", "Nadi"),
+                    selected = false,
+                    tint = Color(0xFFF59E0B),
+                    testTag = "dock_spotlight_btn",
+                    onClick = onSpotlight,
+                    modifier = Modifier.weight(1f)
+                )
+                DockDestinationItem(
+                    icon = Icons.Default.Shield,
+                    label = tr("الخزنة", "Coffre", "Vault", "Vault"),
+                    selected = false,
+                    tint = Color(0xFFC084FC),
+                    testTag = "dock_vault_btn",
+                    onClick = onVault,
+                    modifier = Modifier.weight(1f)
+                )
 
-            Spacer(modifier = Modifier.padding(horizontal = 2.dp))
+                Spacer(modifier = Modifier.padding(horizontal = 2.dp))
 
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
-            val useGlassAdd = lab.enabled || LocalLiquidGlassButtonsEnabled.current
-            val addShape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 24f).dp) else CircleShape
+                val addInteraction = remember { MutableInteractionSource() }
+                val addPressed by addInteraction.collectIsPressedAsState()
+                if (lab.enabled) {
+                    val addCornerDp = (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 24f)
+                    LabOpticalGlassBox(
+                        config = lab,
+                        tintColor = preset.surface,
+                        accentColor = preset.primary,
+                        isDark = preset.isDark,
+                        cornerRadiusDpOverride = addCornerDp,
+                        isPressed = addPressed,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = ripple(bounded = true, color = preset.primary),
+                                onClick = { showCreateTray = !showCreateTray }
+                            )
+                            .testTag("dock_add_btn")
+                    ) {
+                        Icon(
+                            imageVector = if (showCreateTray) Icons.Default.Close else Icons.Default.Add,
+                            contentDescription = tr("إنشاء سريع", "Création rapide", "Quick Create", "Rnu"),
+                            tint = if (preset.isDark) Color.White else preset.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(preset.primary, preset.secondary)
+                                )
+                            )
+                            .clickable { showCreateTray = !showCreateTray }
+                            .testTag("dock_add_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (showCreateTray) Icons.Default.Close else Icons.Default.Add,
+                            contentDescription = tr("إنشاء سريع", "Création rapide", "Quick Create", "Rnu"),
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (lab.enabled) {
+            LabOpticalGlassBox(
+                config = lab,
+                tintColor = preset.surface,
+                accentColor = preset.primary,
+                isDark = preset.isDark,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .testTag("floating_glass_dock")
+            ) {
+                dockRowContent()
+            }
+        } else {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .minimumInteractiveComponentSize()
-                    .then(
-                        if (useGlassAdd) {
-                            Modifier.liquidGlassButtonSurface(
-                                shape = addShape,
-                                isDark = isDark,
-                                accentTint = preset.primary,
-                                elevation = 14.dp
-                            )
-                        } else {
-                            Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(preset.primary, preset.secondary)
-                                    )
-                                )
-                        }
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .liquidGlass(
+                        isDark = isDark,
+                        tint = GlassTint.FROST,
+                        shape = RoundedCornerShape(32.dp),
+                        borderWidth = 1.3.dp
                     )
-                    .clickable { showCreateTray = !showCreateTray }
-                    .testTag("dock_add_btn"),
-                contentAlignment = Alignment.Center
+                    .testTag("floating_glass_dock")
             ) {
-                Icon(
-                    imageVector = if (showCreateTray) Icons.Default.Close else Icons.Default.Add,
-                    contentDescription = tr("إنشاء سريع", "Création rapide", "Quick Create", "Rnu"),
-                    tint = if (useGlassAdd && !preset.isDark) preset.onSurface else Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
+                dockRowContent()
             }
         }
     }
@@ -236,22 +325,26 @@ private fun DockDestinationItem(
 ) {
     val preset = LocalAppThemePreset.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current
-    val pillBg = if (selected) tint.copy(alpha = 0.16f) else Color.Transparent
+    val pillShape = if (lab.enabled) {
+        labOpticalShape(lab, (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 24f))
+    } else {
+        RoundedCornerShape(24.dp)
+    }
+    val pillBg = if (selected) {
+        tint.copy(alpha = if (lab.enabled) (if (preset.isDark) 0.24f else 0.18f) else 0.16f)
+    } else {
+        Color.Transparent
+    }
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
+            .clip(pillShape)
+            .background(pillBg)
             .then(
-                if (selected && glassActive) {
-                    Modifier.adaptiveGlassButtonSurface(
-                        shape = RoundedCornerShape(24.dp),
-                        isDark = preset.isDark,
-                        accentTint = tint
-                    )
+                if (selected && lab.enabled) {
+                    Modifier.border(1.dp, tint.copy(alpha = 0.45f), pillShape)
                 } else {
                     Modifier
-                        .clip(RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 24.dp))
-                        .background(pillBg)
                 }
             )
             .clickable(onClick = onClick)
@@ -285,14 +378,23 @@ private fun DockMiniCreateButton(
     onClick: () -> Unit
 ) {
     val preset = LocalAppThemePreset.current
+    val lab = LocalAppearanceConfig.current.liquidGlassLab
+    val shape = if (lab.enabled) {
+        labOpticalShape(lab, (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 24f))
+    } else {
+        CircleShape
+    }
     Row(
         modifier = Modifier
             .defaultMinSize(minHeight = 40.dp)
-            .adaptiveGlassButtonSurface(
-                shape = CircleShape,
-                isDark = preset.isDark,
-                accentTint = tint,
-                fallbackBackground = tint.copy(alpha = 0.16f)
+            .clip(shape)
+            .background(tint.copy(alpha = 0.16f))
+            .then(
+                if (lab.enabled) {
+                    Modifier.border(1.dp, tint.copy(alpha = 0.42f), shape)
+                } else {
+                    Modifier
+                }
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)

@@ -64,10 +64,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
+import com.example.ui.glass.LabOpticalGlassBox
 import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LiquidGlassPillButton
-import com.example.ui.glass.liquidGlassOpticalShader
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.LocalAppearanceConfig
@@ -184,10 +184,10 @@ fun LiquidGlassLabContent(
                         Column {
                             Text(
                                 text = tr(
-                                    "تفعيل الزجاج السائل في التطبيق",
-                                    "Activer Liquid Glass global",
-                                    "Enable Liquid Glass App-Wide",
-                                    "Rmed Liquid Glass deg usnas"
+                                    "تفعيل الزجاج السائل لزر + والشريط السفلي",
+                                    "Activer Liquid Glass (+ et barre)",
+                                    "Enable Liquid Glass (+ & Dock)",
+                                    "Rmed Liquid Glass (+ d ufeggag)"
                                 ),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -196,17 +196,17 @@ fun LiquidGlassLabContent(
                             Text(
                                 text = if (labConfig.enabled) {
                                     tr(
-                                        "مفعّل — كل الأزرار والنوافذ تتبع تعديلاتك الآن",
-                                        "Actif — boutons et fenêtres adaptés en direct",
-                                        "Active — All buttons & panels use your AGSL optics",
-                                        "Yermed — tiqeffalin s tefses n AGSL"
+                                        "مفعّل — يطبّق الآن على زر الـ + والبانر السفلي فقط",
+                                        "Actif — appliqué au bouton + et à la barre du bas",
+                                        "Active — Applied strictly to + button & bottom bar",
+                                        "Yermed — i tqeffalt + d ufeggag n wadda kan"
                                     )
                                 } else {
                                     tr(
-                                        "جرّب الإعدادات في الأسفل ثم فعّل للتطبيق الكامل",
-                                        "Ajustez ci-dessous puis activez pour tout l'app",
-                                        "Tune optics below, then enable across buttons & windows",
-                                        "Sefled ddaw-a sakin rmed"
+                                        "جرّب الإعدادات في الأسفل ثم فعّل لزر الـ + والبانر السفلي",
+                                        "Ajustez ci-dessous puis activez pour + et la barre",
+                                        "Tune optics below, then enable for + button & bottom bar",
+                                        "Sefled ddaw-a sakin rmed i + d ufeggag"
                                     )
                                 },
                                 fontSize = 11.5.sp,
@@ -610,7 +610,6 @@ private fun LiquidGlassPreviewStage(
     }
 
     val stageBg = if (effectiveDark) Color(0xFF060914) else Color(0xFFE8F0FE)
-    val previewCorner = RoundedCornerShape(labConfig.cornerRadiusDp.dp)
 
     Box(
         modifier = Modifier
@@ -638,26 +637,18 @@ private fun LiquidGlassPreviewStage(
                 .padding(horizontal = 12.dp, vertical = 14.dp)
         )
 
-        // Central Glass Specimen Card driven directly by AGSL RuntimeShader uniforms
-        Box(
+        // Central Glass Specimen Card driven directly by shared LabOpticalGlassBox (AGSL RuntimeShader)
+        LabOpticalGlassBox(
+            config = labConfig,
+            tintColor = activePreset.surface,
+            accentColor = primaryAccent,
+            isDark = effectiveDark,
+            backdropAlpha = 1f,
             modifier = Modifier
                 .align(Alignment.Center)
                 .fillMaxWidth(0.88f)
-                .height(132.dp)
-                .clip(previewCorner)
-        ) {
-            // Optical refraction / blur shader backdrop layer (renders colorful cards directly through uContent)
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(stageBg)
-                    .liquidGlassOpticalShader(
-                        config = labConfig,
-                        tintColor = activePreset.surface,
-                        accentColor = primaryAccent
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
+                .height(132.dp),
+            backdropContent = {
                 PreviewColorStrip(
                     modifier = Modifier
                         .fillMaxSize()
@@ -669,84 +660,67 @@ private fun LiquidGlassPreviewStage(
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                 )
             }
-
-            // Crisp chromatic perimeter & glass overlay
-            Box(
+        ) {
+            Column(
                 modifier = Modifier
-                    .matchParentSize()
-                    .border(
-                        width = (1.1f + labConfig.specularRim * 1.1f).dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = (0.30f + labConfig.specularRim * 0.65f).coerceIn(0.18f, 0.98f)),
-                                Color(0xFF38BDF8).copy(alpha = (0.28f + labConfig.chromaticDispersion * 2.2f).coerceIn(0.20f, 0.95f)),
-                                Color(0xFFF472B6).copy(alpha = (0.28f + labConfig.chromaticDispersion * 2.2f).coerceIn(0.20f, 0.95f)),
-                                Color.White.copy(alpha = (0.20f + labConfig.specularRim * 0.45f).coerceIn(0.12f, 0.80f))
-                            )
-                        ),
-                        shape = previewCorner
-                    )
-                    .padding(14.dp)
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.SpaceBetween
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = primaryAccent,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    "AGSL Shader Live"
-                                } else {
-                                    "Optical Glass Live"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = textColor
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = primaryAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Text(
-                            text = tr("اسحب للمعاينة", "Glisser", "Drag cards", "Zuɣer"),
-                            fontSize = 10.sp,
-                            color = subTextColor
+                            text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                "AGSL Shader Live"
+                            } else {
+                                "Optical Glass Live"
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textColor
                         )
                     }
+                    Text(
+                        text = tr("اسحب للمعاينة", "Glisser", "Drag cards", "Zuɣer"),
+                        fontSize = 10.sp,
+                        color = subTextColor
+                    )
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        LiquidGlassButton(
-                            text = if (isArabic) "زر زجاجي ($sampleTapCount)" else "Glass Button ($sampleTapCount)",
-                            onClick = onSampleTap,
-                            modifier = Modifier.weight(1f),
-                            accentTint = primaryAccent,
-                            isDarkOverride = effectiveDark,
-                            testTag = "liquid_glass_lab_preview_button"
-                        )
-                        LiquidGlassPillButton(
-                            icon = Icons.Rounded.TouchApp,
-                            contentDescription = "Test pill",
-                            onClick = onSampleTap,
-                            accentTint = secondaryAccent,
-                            isDarkOverride = effectiveDark,
-                            testTag = "liquid_glass_lab_preview_pill"
-                        )
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LiquidGlassButton(
+                        text = if (isArabic) "زر زجاجي ($sampleTapCount)" else "Glass Button ($sampleTapCount)",
+                        onClick = onSampleTap,
+                        modifier = Modifier.weight(1f),
+                        accentTint = primaryAccent,
+                        isDarkOverride = effectiveDark,
+                        testTag = "liquid_glass_lab_preview_button"
+                    )
+                    LiquidGlassPillButton(
+                        icon = Icons.Rounded.TouchApp,
+                        contentDescription = "Test pill",
+                        onClick = onSampleTap,
+                        accentTint = secondaryAccent,
+                        isDarkOverride = effectiveDark,
+                        testTag = "liquid_glass_lab_preview_pill"
+                    )
                 }
             }
         }

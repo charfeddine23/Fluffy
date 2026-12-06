@@ -740,17 +740,17 @@ fun AppearanceSettingsSection(
                 title = "Liquid Glass Lab",
                 subtitle = if (lab.enabled) {
                     tr(
-                        "مفعّل • إعداداتك تطبق على كل التطبيق",
-                        "Actif • Réglages AGSL appliqués partout",
-                        "Active • Applied across entire app",
-                        "Yermed • AGSL deg usnas merra"
+                        "مفعّل • يطبّق على زر + والشريط السفلي فقط",
+                        "Actif • Bouton + et barre inférieure uniquement",
+                        "Active • Applied to + button & bottom bar only",
+                        "Yermed • + d ufeggag n wadda kan"
                     )
                 } else {
                     tr(
-                        "تعديل وتفعيل الزجاج السائل لكل التطبيق",
-                        "Configurer Liquid Glass pour toute l'app",
-                        "Tune optics & enable across entire app",
-                        "Sefled AGSL i usnas merra"
+                        "تعديل وتفعيل الزجاج السائل لزر + والشريط السفلي",
+                        "Configurer Liquid Glass (bouton + et barre)",
+                        "Tune optics for + button & bottom bar",
+                        "Sefled Liquid Glass i + d ufeggag n wadda"
                     )
                 },
                 badgeCount = 0,
@@ -1338,9 +1338,9 @@ private fun AppearanceLivePreviewCard(
                     if (appearanceConfig.cardPreviewDensity.maxBodyLines > 0) {
                         Text(
                             text = if (isArabic) {
-                                "هكذا يظهر حجم الخط وتباعد السطور وإعدادات Liquid Glass Lab وحواف البطاقات."
+                                "هكذا يظهر حجم الخط وتباعد السطور وحواف البطاقات وكثافة العرض."
                             } else {
-                                "Preview of your Liquid Glass Lab optics, font scale, corner radius, and card density."
+                                "Preview of your font scale, line spacing, corner radius, and card density."
                             },
                             fontSize = (12.5f * appearanceConfig.appFontScale).sp,
                             lineHeight = (17f * appearanceConfig.appFontScale * appearanceConfig.lineHeightMultiplier).sp,

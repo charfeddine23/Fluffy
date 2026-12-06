@@ -661,13 +661,12 @@ fun AuthWelcomeScreen(
         // Password Reset Dialog styled to match the active theme
         if (showForgotPasswordDialog) {
             var resetEmail by remember { mutableStateOf(email) }
-            val lab = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { showForgotPasswordDialog = false },
                 containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(cardSurface, fallbackAlpha = 1f),
                 titleContentColor = textPrimary,
                 textContentColor = textSecondary,
-                shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 26.dp),
+                shape = RoundedCornerShape(26.dp),
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

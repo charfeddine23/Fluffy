@@ -100,11 +100,7 @@ fun CompactNoteCard(
     }
 
     val appearance = LocalAppearanceConfig.current
-    val compactRadius = if (appearance.liquidGlassLab.enabled) {
-        appearance.liquidGlassLab.cornerRadiusDp.dp
-    } else {
-        appearance.cardCornerStyle.compactRadius
-    }
+    val compactRadius = appearance.cardCornerStyle.compactRadius
     val compactShape = remember(compactRadius) {
         RoundedCornerShape(compactRadius)
     }

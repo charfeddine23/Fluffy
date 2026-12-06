@@ -137,15 +137,11 @@ fun StatsBottomSheet(
     val currentLang = LocalAppLanguage.current
     val resolvedLang = if (!isArabic && currentLang == AppLanguage.ARABIC) AppLanguage.ENGLISH else currentLang
 
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
     val sheetBaseColor = if (isDark) Color(0xFF0A0F1D) else Color(0xFFFFFFFF)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(
-            topStart = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp,
-            topEnd = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
-        ),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(sheetBaseColor, fallbackAlpha = 1f),
         dragHandle = null
     ) {

@@ -253,12 +253,11 @@ fun ArchiveScreen(
                         ) {
                             Icon(modeIcon, tr("طريقة العرض", "Affichage", "View Mode", "Timeẓri"), tint = textColor, modifier = Modifier.size(19.dp))
                         }
-                        val lab = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showViewMenu,
                             onDismissRequest = { showViewMenu = false },
                             containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface),
-                            shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
+                            shape = RoundedCornerShape(18.dp)
                         ) {
                             listOf(NotesViewMode.LIST, NotesViewMode.GRID, NotesViewMode.COMPACT, NotesViewMode.TIMELINE).forEach { mode ->
                                 val selected = archiveViewMode == mode
@@ -300,12 +299,11 @@ fun ArchiveScreen(
                         ) {
                             Icon(Icons.Default.SwapVert, tr("ترتيب", "Trier", "Sort", "Smizzwer"), tint = activePreset.primary, modifier = Modifier.size(19.dp))
                         }
-                        val labSort = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showSortMenu,
                             onDismissRequest = { showSortMenu = false },
                             containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface),
-                            shape = RoundedCornerShape(if (labSort.enabled) labSort.cornerRadiusDp.dp else 18.dp)
+                            shape = RoundedCornerShape(18.dp)
                         ) {
                             NotesSortOrder.entries.forEach { order ->
                                 val isSel = sortOrder == order

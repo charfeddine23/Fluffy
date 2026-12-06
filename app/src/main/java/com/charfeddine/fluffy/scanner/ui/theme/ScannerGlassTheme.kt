@@ -58,13 +58,7 @@ object ScannerGlassPalette {
         @ReadOnlyComposable
         get() {
             val preset = LocalAppThemePreset.current
-            val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-            val alpha = when {
-                labEnabled && preset.isDark -> 0.80f
-                labEnabled && !preset.isDark -> 0.88f
-                else -> 0.95f
-            }
-            return preset.surface.copy(alpha = alpha)
+            return preset.surface.copy(alpha = 0.95f)
         }
 
     val FrostedCardDark: Color
@@ -72,14 +66,8 @@ object ScannerGlassPalette {
         @ReadOnlyComposable
         get() {
             val preset = LocalAppThemePreset.current
-            val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
             val base = lerp(preset.surface, preset.background, 0.22f)
-            val alpha = when {
-                labEnabled && preset.isDark -> 0.78f
-                labEnabled && !preset.isDark -> 0.88f
-                else -> 0.95f
-            }
-            return base.copy(alpha = alpha)
+            return base.copy(alpha = 0.95f)
         }
 
     val FrostedElevated: Color
@@ -87,13 +75,7 @@ object ScannerGlassPalette {
         @ReadOnlyComposable
         get() {
             val preset = LocalAppThemePreset.current
-            val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-            val alpha = when {
-                labEnabled && preset.isDark -> 0.90f
-                labEnabled && !preset.isDark -> 0.94f
-                else -> 0.98f
-            }
-            return preset.surfaceVariant.copy(alpha = alpha)
+            return preset.surfaceVariant.copy(alpha = 0.98f)
         }
 
     val CyanGlow: Color
@@ -324,21 +306,7 @@ fun Modifier.scannerGlassSurface(
     fillAlpha: Float = 0.72f
 ): Modifier {
     val preset = LocalAppThemePreset.current
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
     val isOverlayPanel = fillAlpha >= 0.90f
-    if (lab.enabled) {
-        val adaptedShape = if (shape == CircleShape) shape else RoundedCornerShape(lab.cornerRadiusDp.dp)
-        return this.liquidGlass(
-            isDark = preset.isDark,
-            tint = if (glowBorder) GlassTint.CYAN else GlassTint.FROST,
-            shape = adaptedShape,
-            borderWidth = if (glowBorder) 1.4.dp else borderWidth.coerceAtLeast(1.1.dp),
-            customFill = preset.surface.copy(
-                alpha = if (isOverlayPanel) LIQUID_GLASS_OVERLAY_ALPHA else fillAlpha.coerceIn(0.24f, 0.96f)
-            ),
-            isOverlaySurface = isOverlayPanel
-        )
-    }
     val effectiveAlpha = when {
         isOverlayPanel -> LIQUID_GLASS_OVERLAY_ALPHA
         preset.isDark -> fillAlpha.coerceIn(0.25f, 0.96f)
@@ -378,33 +346,20 @@ fun Modifier.iosLiquidGlass(
     fillAlpha: Float = 0.68f
 ): Modifier {
     val preset = LocalAppThemePreset.current
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
     val isOverlayPanel = fillAlpha >= 0.90f
     if (isOverlayPanel) {
-        val adaptedShape = if (lab.enabled) {
-            if (shape == CircleShape) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 32f).dp)
-            else RoundedCornerShape(lab.cornerRadiusDp.dp)
-        } else {
-            shape
-        }
         return this.liquidGlass(
             isDark = preset.isDark,
             tint = if (glowAccent) GlassTint.CYAN else GlassTint.FROST,
-            shape = adaptedShape,
+            shape = shape,
             borderWidth = if (glowAccent) 1.4.dp else 1.1.dp,
             customFill = preset.surface.copy(alpha = LIQUID_GLASS_OVERLAY_ALPHA),
             isOverlaySurface = true
         )
     }
-    if (LocalLiquidGlassButtonsEnabled.current || lab.enabled) {
-        val adaptedShape = if (lab.enabled) {
-            if (shape == CircleShape) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 32f).dp)
-            else RoundedCornerShape(lab.cornerRadiusDp.dp)
-        } else {
-            shape
-        }
+    if (LocalLiquidGlassButtonsEnabled.current) {
         return this.liquidGlassButtonSurface(
-            shape = adaptedShape,
+            shape = shape,
             isDark = preset.isDark,
             isPressed = false,
             accentTint = if (glowAccent) preset.primary else null,

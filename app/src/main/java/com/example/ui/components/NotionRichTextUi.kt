@@ -715,9 +715,8 @@ fun InsertFeaturesBottomSheet(
         }
     }
 
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
     val sheetBase = if (isDark) Color(0xFF0F172A) else Color(0xFFF8FAFC)
-    val sheetCorner = if (lab.enabled) lab.cornerRadiusDp.dp else 28.dp
+    val sheetCorner = 28.dp
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

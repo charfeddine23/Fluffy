@@ -1415,8 +1415,7 @@ fun PdfReaderScreen(
 
     // View Modes & Reading Comfort Bottom Sheet
     if (showViewSettingsSheet) {
-        val readerLab = LocalAppearanceConfig.current.liquidGlassLab
-        val sheetCorner = if (readerLab.enabled) readerLab.cornerRadiusDp.dp else 28.dp
+        val sheetCorner = 28.dp
         ModalBottomSheet(
             onDismissRequest = { showViewSettingsSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1670,8 +1669,7 @@ fun PdfReaderScreen(
     // Pages Overview & Saved/Bookmarked Pages Sheet
     if (showPagesSheet) {
         var sheetTab by remember { mutableIntStateOf(0) } // 0=All Pages, 1=Bookmarked
-        val pagesLab = LocalAppearanceConfig.current.liquidGlassLab
-        val sheetCorner = if (pagesLab.enabled) pagesLab.cornerRadiusDp.dp else 28.dp
+        val sheetCorner = 28.dp
         ModalBottomSheet(
             onDismissRequest = { showPagesSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1858,8 +1856,7 @@ fun PdfReaderScreen(
 
     // Save / Export Page Tools Sheet
     if (showSaveSheet) {
-        val saveLab = LocalAppearanceConfig.current.liquidGlassLab
-        val sheetCorner = if (saveLab.enabled) saveLab.cornerRadiusDp.dp else 28.dp
+        val sheetCorner = 28.dp
         ModalBottomSheet(
             onDismissRequest = { showSaveSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),

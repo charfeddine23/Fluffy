@@ -262,12 +262,11 @@ fun TrashScreen(
                         ) {
                             Icon(modeIcon, tr("طريقة العرض", "Affichage", "View Mode", "Timeẓri"), tint = textColor, modifier = Modifier.size(18.dp))
                         }
-                        val lab = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showViewMenu,
                             onDismissRequest = { showViewMenu = false },
                             containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface),
-                            shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
+                            shape = RoundedCornerShape(18.dp)
                         ) {
                             listOf(NotesViewMode.LIST, NotesViewMode.GRID, NotesViewMode.COMPACT, NotesViewMode.TIMELINE).forEach { mode ->
                                 val selected = trashViewMode == mode
@@ -309,12 +308,11 @@ fun TrashScreen(
                         ) {
                             Icon(Icons.Default.SwapVert, tr("ترتيب", "Trier", "Sort", "Smizzwer"), tint = activePreset.primary, modifier = Modifier.size(18.dp))
                         }
-                        val labSort = LocalAppearanceConfig.current.liquidGlassLab
                         DropdownMenu(
                             expanded = showSortMenu,
                             onDismissRequest = { showSortMenu = false },
                             containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface),
-                            shape = RoundedCornerShape(if (labSort.enabled) labSort.cornerRadiusDp.dp else 18.dp)
+                            shape = RoundedCornerShape(18.dp)
                         ) {
                             NotesSortOrder.entries.forEach { order ->
                                 val isSel = sortOrder == order
@@ -674,11 +672,10 @@ fun TrashScreen(
         }
 
         if (showEmptyConfirm) {
-            val labDlg = LocalAppearanceConfig.current.liquidGlassLab
             AlertDialog(
                 onDismissRequest = { showEmptyConfirm = false },
                 containerColor = com.example.ui.glass.liquidGlassOverlayContainerColor(activePreset.surface, fallbackAlpha = 1f),
-                shape = RoundedCornerShape(if (labDlg.enabled) labDlg.cornerRadiusDp.dp else 26.dp),
+                shape = RoundedCornerShape(26.dp),
                 title = {
                     Text(
                         text = if (isArabic) "تفريغ سلة المهملات؟" else "Empty Trash?",

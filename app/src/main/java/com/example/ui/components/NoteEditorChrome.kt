@@ -409,13 +409,12 @@ fun EditorTopAppBar(
                     )
                 }
 
-                val lab = LocalAppearanceConfig.current.liquidGlassLab
                 val menuBase = if (isDark) Color(0xFF0F172A) else Color.White
                 DropdownMenu(
                     expanded = showOverflowMenu,
                     onDismissRequest = { showOverflowMenu = false },
                     containerColor = liquidGlassOverlayContainerColor(menuBase, fallbackAlpha = 1f),
-                    shape = RoundedCornerShape(if (lab.enabled) lab.cornerRadiusDp.dp else 18.dp)
+                    shape = RoundedCornerShape(18.dp)
                 ) {
                     if (isEditMode) {
                         DropdownMenuItem(
@@ -878,32 +877,19 @@ fun EditorNoteHeader(
                     else -> metaColor
                 }
 
-                val lab = LocalAppearanceConfig.current.liquidGlassLab
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 8.dp)
-                        .then(
-                            if (lab.enabled) {
-                                Modifier.liquidGlass(
-                                    isDark = isDark,
-                                    tint = GlassTint.FROST,
-                                    shape = RoundedCornerShape(lab.cornerRadiusDp.dp),
-                                    borderWidth = 1.dp
-                                )
-                            } else {
-                                Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        if (isDark) Color(0xFF0F172A).copy(alpha = 0.52f)
-                                        else Color.White.copy(alpha = 0.65f)
-                                    )
-                                    .border(
-                                        width = 0.9.dp,
-                                        color = accentColor.copy(alpha = if (isDark) 0.24f else 0.16f),
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
-                            }
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isDark) Color(0xFF0F172A).copy(alpha = 0.52f)
+                            else Color.White.copy(alpha = 0.65f)
+                        )
+                        .border(
+                            width = 0.9.dp,
+                            color = accentColor.copy(alpha = if (isDark) 0.24f else 0.16f),
+                            shape = RoundedCornerShape(16.dp)
                         )
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -982,7 +968,7 @@ fun EditorNoteHeader(
                                         text = "${idx + 1}",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSelectedPage && !lab.enabled) Color.White else if (isSelectedPage && isDark) Color.White else if (isSelectedPage) accentColor else metaColor
+                                        color = if (isSelectedPage) Color.White else metaColor
                                     )
                                 }
                             }
@@ -1072,26 +1058,13 @@ fun EditorNoteHeader(
         AnimatedVisibility(visible = isLocalOnlyOverLimit) {
             val formattedSize = NoteImageStorageManager.formatByteSize(totalNoteBytes, isArabic)
             val warningTint = Color(0xFFF59E0B)
-            val warnLab = LocalAppearanceConfig.current.liquidGlassLab
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
-                    .then(
-                        if (warnLab.enabled) {
-                            Modifier.liquidGlass(
-                                isDark = isDark,
-                                tint = GlassTint.AMBER,
-                                shape = RoundedCornerShape(warnLab.cornerRadiusDp.dp),
-                                borderWidth = 1.2.dp
-                            )
-                        } else {
-                            Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(warningTint.copy(alpha = if (isDark) 0.18f else 0.13f))
-                                .border(1.dp, warningTint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                        }
-                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(warningTint.copy(alpha = if (isDark) 0.18f else 0.13f))
+                    .border(1.dp, warningTint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
                     .padding(horizontal = 12.dp, vertical = 9.dp)
                     .testTag("editor_local_size_warning_banner"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1363,33 +1336,19 @@ fun UnifiedWritingBottomBar(
     onOpenStyleSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .then(
-                if (lab.enabled) {
-                    Modifier.liquidGlass(
-                        isDark = isDark,
-                        tint = GlassTint.FROST,
-                        shape = RoundedCornerShape(lab.cornerRadiusDp.dp),
-                        borderWidth = 1.2.dp,
-                        isOverlaySurface = true
-                    )
-                } else {
-                    Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(
-                            if (isDark) Color(0xFF0F172A).copy(alpha = 0.95f)
-                            else Color.White.copy(alpha = 0.95f)
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = accentColor.copy(alpha = if (isDark) 0.30f else 0.22f),
-                            shape = RoundedCornerShape(24.dp)
-                        )
-                }
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                if (isDark) Color(0xFF0F172A).copy(alpha = 0.95f)
+                else Color.White.copy(alpha = 0.95f)
+            )
+            .border(
+                width = 1.dp,
+                color = accentColor.copy(alpha = if (isDark) 0.30f else 0.22f),
+                shape = RoundedCornerShape(24.dp)
             )
             .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1399,26 +1358,14 @@ fun UnifiedWritingBottomBar(
         Row(
             modifier = Modifier
                 .defaultMinSize(minHeight = 40.dp)
-                .then(
-                    if (lab.enabled) {
-                        Modifier.liquidGlassButtonSurface(
-                            shape = RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 32f).dp),
-                            isDark = isDark,
-                            accentTint = accentColor,
-                            elevation = 12.dp
+                .clip(CircleShape)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            accentColor.copy(alpha = 0.96f),
+                            accentColor.copy(alpha = 0.78f)
                         )
-                    } else {
-                        Modifier
-                            .clip(CircleShape)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        accentColor.copy(alpha = 0.96f),
-                                        accentColor.copy(alpha = 0.78f)
-                                    )
-                                )
-                            )
-                    }
+                    )
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1432,14 +1379,14 @@ fun UnifiedWritingBottomBar(
             Icon(
                 imageVector = Icons.Default.Add,
                 contentDescription = if (isArabic) "إضافة" else "Add",
-                tint = if (lab.enabled && !isDark) LocalAppThemePreset.current.onSurface else Color.White,
+                tint = Color.White,
                 modifier = Modifier.size(17.dp)
             )
             Text(
                 text = if (isArabic) "إضافة" else "Add",
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (lab.enabled && !isDark) LocalAppThemePreset.current.onSurface else Color.White,
+                color = Color.White,
                 maxLines = 1
             )
         }
@@ -1664,7 +1611,6 @@ private fun ToolbarHeadingPill(
     onClick: () -> Unit,
     testTag: String
 ) {
-    val lab = LocalAppearanceConfig.current.liquidGlassLab
     val isDark = LocalAppThemePreset.current.isDark
     Box(
         modifier = Modifier
@@ -1693,12 +1639,7 @@ private fun ToolbarHeadingPill(
             text = label,
             fontSize = fontSizeSp.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = when {
-                isActive && !lab.enabled -> Color.White
-                isActive && isDark -> Color.White
-                isActive -> accentColor
-                else -> textColor
-            }
+            color = if (isActive) Color.White else textColor
         )
     }
 }
