@@ -335,9 +335,10 @@ fun SettingsDrawer(
     }
 
     // Dynamic palette derived strictly from the active AppThemePreset
+    val labEnabled = appearanceConfig.liquidGlassLab.enabled
     val drawerBackground by animateColorAsState(
         targetValue = activePreset.background.copy(
-            alpha = if (activePreset.isGlassStyle || appearanceConfig.liquidGlassLab.enabled) {
+            alpha = if (labEnabled) {
                 com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
             } else {
                 0.98f
@@ -349,8 +350,8 @@ fun SettingsDrawer(
     val cardTileColor by animateColorAsState(
         targetValue = activePreset.surface.copy(
             alpha = when {
-                activePreset.isGlassStyle && effectiveDark -> 0.68f
-                activePreset.isGlassStyle && !effectiveDark -> 0.86f
+                labEnabled && effectiveDark -> 0.68f
+                labEnabled && !effectiveDark -> 0.86f
                 else -> 0.94f
             }
         ),
@@ -464,7 +465,7 @@ fun SettingsDrawer(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    activePreset.orb1.copy(alpha = if (activePreset.isGlassStyle) 0.28f else 0.16f),
+                                    activePreset.orb1.copy(alpha = if (labEnabled) 0.28f else 0.16f),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.18f, size.height * 0.12f),
@@ -476,7 +477,7 @@ fun SettingsDrawer(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    activePreset.orb2.copy(alpha = if (activePreset.isGlassStyle) 0.24f else 0.14f),
+                                    activePreset.orb2.copy(alpha = if (labEnabled) 0.24f else 0.14f),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.85f, size.height * 0.76f),
@@ -584,7 +585,7 @@ fun SettingsDrawer(
                                 Text(
                                     text = when (currentPage) {
                                         SettingsPage.ROOT -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
-                                        SettingsPage.ACCOUNT_CLOUD -> "Account & Cloud"
+                                        SettingsPage.ACCOUNT_CLOUD -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
                                         SettingsPage.APPEARANCE -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
                                         SettingsPage.LIQUID_GLASS_LAB -> "Liquid Glass Lab"
                                         SettingsPage.FAB_MENU_DESIGN -> tr(
@@ -599,7 +600,7 @@ fun SettingsDrawer(
                                             "App & Editor Fonts",
                                             "Tisefsa n usnas"
                                         )
-                                        SettingsPage.SECURITY -> "Security"
+                                        SettingsPage.SECURITY -> tr("الأمان", "Sécurité", "Security", "Taɣellist")
                                     },
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
@@ -758,14 +759,14 @@ fun SettingsDrawer(
                                                 Spacer(modifier = Modifier.width(12.dp))
                                                 Column {
                                                     Text(
-                                                        text = "Account & Cloud",
+                                                        text = tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna"),
                                                         fontSize = 14.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = textColor
                                                     )
                                                     Text(
                                                         text = if (isCloudSignedIn) {
-                                                            "Cloud Sync Active"
+                                                            tr("مرتبط بالسحابة", "Sync cloud active", "Cloud Sync Active", "Amtawi n usigna yermed")
                                                         } else {
                                                             if (isArabic) "الملف الشخصي والنسخ الاحتياطي" else "Sync, Profile & Local Backup"
                                                         },
@@ -801,9 +802,9 @@ fun SettingsDrawer(
                                             CalmNavigationRow(
                                                 icon = Icons.Rounded.DeleteOutline,
                                                 iconTint = tertiaryAccent,
-                                                title = "Trash",
+                                                title = tr("سلة المهملات", "Corbeille", "Trash", "Taqecwalt"),
                                                 subtitle = tr(
-                                                    "سلة المهملات • تحذف خلال 30 يوماً",
+                                                    "تحذف تلقائياً خلال 30 يوماً",
                                                     "Suppression auto sous 30 jours",
                                                     "Auto-deleted in 30 days",
                                                     "Tukksa tawurmant deg 30 wussan"
@@ -827,7 +828,7 @@ fun SettingsDrawer(
                                             CalmNavigationRow(
                                                 icon = Icons.Rounded.Archive,
                                                 iconTint = primaryAccent,
-                                                title = "Archives",
+                                                title = tr("الأرشيف", "Archives", "Archives", "Aɣbar"),
                                                 subtitle = tr(
                                                     "الملاحظات المؤرشفة",
                                                     "Notes archivées",
@@ -853,7 +854,7 @@ fun SettingsDrawer(
                                             CalmNavigationRow(
                                                 icon = Icons.Rounded.Palette,
                                                 iconTint = secondaryAccent,
-                                                title = "Appearance",
+                                                title = tr("المظهر", "Apparence", "Appearance", "Timeẓri"),
                                                 subtitle = currentPreset.name,
                                                 badgeCount = 0,
                                                 textColor = textColor,
@@ -873,11 +874,11 @@ fun SettingsDrawer(
                                             CalmNavigationRow(
                                                 icon = Icons.Rounded.Security,
                                                 iconTint = primaryAccent,
-                                                title = "Security",
+                                                title = tr("الأمان", "Sécurité", "Security", "Taɣellist"),
                                                 subtitle = if (isBiometricEnabled) {
-                                                    tr("Biometric Lock • مفعّل", "Verrouillage • Activé", "Biometric Lock • Enabled", "Asekkeṛ • Yermed")
+                                                    tr("قفل البصمة • مفعّل", "Verrouillage • Activé", "Biometric Lock • Enabled", "Asekkeṛ • Yermed")
                                                 } else {
-                                                    tr("Biometric Lock • متوقف", "Verrouillage • Désactivé", "Biometric Lock • Off", "Asekkeṛ • Yensa")
+                                                    tr("قفل البصمة • متوقف", "Verrouillage • Désactivé", "Biometric Lock • Off", "Asekkeṛ • Yensa")
                                                 },
                                                 badgeCount = 0,
                                                 textColor = textColor,
@@ -957,7 +958,7 @@ fun SettingsDrawer(
                                                 } else {
                                                     Icon(
                                                         imageVector = Icons.Rounded.SystemUpdate,
-                                                        contentDescription = "Check for Updates",
+                                                        contentDescription = tr("التحقق من التحديثات", "Mises à jour", "Check for Updates", "Senqed ileqman"),
                                                         tint = primaryAccent,
                                                         modifier = Modifier.size(19.dp)
                                                     )
@@ -966,7 +967,7 @@ fun SettingsDrawer(
 
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Check for Updates",
+                                                    text = tr("التحقق من التحديثات", "Mises à jour", "Check for Updates", "Senqed ileqman"),
                                                     fontSize = 14.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = textColor
@@ -2292,7 +2293,7 @@ fun SettingsDrawer(
                                                     Spacer(modifier = Modifier.width(12.dp))
                                                     Column {
                                                         Text(
-                                                            text = "Biometric Lock",
+                                                            text = tr("قفل البصمة", "Verrouillage biométrique", "Biometric Lock", "Asekkeṛ s uḍad"),
                                                             fontSize = 14.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = textColor

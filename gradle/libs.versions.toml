@@ -45,8 +45,6 @@ mlkitTextRecognition = "16.0.1"
 mlkitBarcodeScanning = "17.3.0"
 mlkitDocumentScanner = "16.0.0"
 tesseract4android = "4.9.0"
-blurview = "version-3.1.0"
-haze = "1.5.2"
 
 
 [libraries]
@@ -107,8 +105,6 @@ mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning"
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "mlkitDocumentScanner" }
 tesseract4android = { group = "cz.adaptech.tesseract4android", name = "tesseract4android", version.ref = "tesseract4android" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version = "21.3.0" }
-blurview = { group = "com.github.Dimezis", name = "BlurView", version.ref = "blurview" }
-haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 
 
 [plugins]

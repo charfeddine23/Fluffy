@@ -148,6 +148,7 @@ class MainActivity : FragmentActivity() {
             val isScreenshotProtectionEnabled by viewModel.isScreenshotProtectionEnabled.collectAsState()
             val isVaultLockEnabled by viewModel.isVaultLockEnabled.collectAsState()
             val hasVaultPasskey by viewModel.hasVaultPasskey.collectAsState()
+            val vaultPasskeyLockoutUntilMs by viewModel.vaultPasskeyLockoutUntilMs.collectAsState()
             val isVaultUnlockedForSession by viewModel.isVaultUnlockedForSession.collectAsState()
             val vaultSessionId by viewModel.vaultSessionId.collectAsState()
             val isThemesScreenOpen by viewModel.isThemesScreenOpen.collectAsState()
@@ -281,8 +282,16 @@ class MainActivity : FragmentActivity() {
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        viewModel.retryInstallAfterPermissionIfReady()
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> {
+                            viewModel.retryInstallAfterPermissionIfReady()
+                        }
+                        Lifecycle.Event.ON_STOP -> {
+                            if (!isChangingConfigurations) {
+                                viewModel.lockApp()
+                            }
+                        }
+                        else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
@@ -301,8 +310,6 @@ class MainActivity : FragmentActivity() {
                     darkTheme = effectiveIsDark,
                     themePreset = activeThemePreset,
                     coloredContainerBorders = isColoredBordersEnabled,
-                    liquidGlassButtonsEnabled = appearanceConfig.liquidGlassLab.enabled,
-                    secondLiquidGlassEnabled = false,
                     fontOption = activeFontOption,
                     appearanceConfig = appearanceConfig
                 ) {
@@ -312,15 +319,12 @@ class MainActivity : FragmentActivity() {
                     ) {
                         if (isAppLocked) {
                             BiometricLockScreen(
-                                isDark = isDark,
+                                isDark = effectiveIsDark,
                                 isArabic = isArabic,
                                 onTriggerAuth = {
                                     authErrorMessage = null
                                     val availability = biometricAuthManager.checkAvailability()
-                                    if (availability == BiometricAvailability.NO_HARDWARE) {
-                                        // Fallback if no biometric hardware
-                                        viewModel.unlockApp()
-                                    } else {
+                                    if (availability == BiometricAvailability.AVAILABLE) {
                                         biometricAuthManager.promptBiometricAuth(
                                             title = if (isArabic) "حماية ملاحظات Fluffy" else "Fluffy Notes Protection",
                                             subtitle = if (isArabic) "قم بتأكيد بصمة الإصبع أو رمز قفل الجهاز" else "Confirm with biometrics or device PIN",
@@ -332,9 +336,22 @@ class MainActivity : FragmentActivity() {
                                                 authErrorMessage = err
                                             }
                                         )
+                                    } else {
+                                        authErrorMessage = translateText(
+                                            appLanguage,
+                                            ar = "لا تتوفر مصادقة حيوية أو قفل جهاز على هذا الهاتف — فعّل قفل الجهاز أو استخدم Passkey",
+                                            fr = "Biométrie et code d'appareil indisponibles — utilisez votre Passkey ou activez un code système",
+                                            en = "Biometrics and device lock are unavailable — enable a device PIN or use your Passkey",
+                                            tzm = "Ulac tasemzert neɣ tangalt n yibenk — seqdec Passkey neɣ rmed tangalt n unagraw"
+                                        )
                                     }
                                 },
-                                errorMessage = authErrorMessage
+                                errorMessage = authErrorMessage,
+                                hasPasskeyFallback = hasVaultPasskey,
+                                lockoutUntilMs = vaultPasskeyLockoutUntilMs,
+                                onVerifyPasskey = { passkey ->
+                                    viewModel.verifyVaultPasskeyForAppUnlock(passkey)
+                                }
                             )
                         } else {
                             val currentEditingNote = editingNote
@@ -651,6 +668,7 @@ class MainActivity : FragmentActivity() {
                                                 isVaultActive = isVaultOpen,
                                                 vaultSessionId = vaultSessionId,
                                                 hasVaultPasskey = hasVaultPasskey,
+                                                vaultLockoutUntilMs = vaultPasskeyLockoutUntilMs,
                                                 snackbarMessage = snackbarMessage,
                                                 onClearSnackbar = { viewModel.clearSnackbar() },
                                                 onShowSnackbar = { msg -> viewModel.showSnackbar(msg) },
@@ -659,11 +677,7 @@ class MainActivity : FragmentActivity() {
                                                         return@VaultScreen
                                                     }
                                                     val availability = biometricAuthManager.checkAvailability()
-                                                    if (availability == BiometricAvailability.NO_HARDWARE) {
-                                                        if (!hasVaultPasskey && viewModel.isVaultOpen.value) {
-                                                            viewModel.markVaultUnlocked()
-                                                        }
-                                                    } else {
+                                                    if (availability == BiometricAvailability.AVAILABLE) {
                                                         biometricAuthManager.promptBiometricAuth(
                                                             title = translateText(
                                                                 appLanguage,
@@ -686,6 +700,16 @@ class MainActivity : FragmentActivity() {
                                                                 }
                                                             },
                                                             onError = { }
+                                                        )
+                                                    } else {
+                                                        viewModel.showSnackbar(
+                                                            translateText(
+                                                                appLanguage,
+                                                                ar = if (hasVaultPasskey) "البصمة غير متوفرة — استخدم رمز Passkey لفتح الـ Vault" else "البصمة وقفل الجهاز غير متوفرين على هذا الجهاز",
+                                                                fr = if (hasVaultPasskey) "Biométrie indisponible — utilisez votre Passkey" else "Biométrie et verrouillage système indisponibles",
+                                                                en = if (hasVaultPasskey) "Biometrics unavailable — use your Vault Passkey" else "Biometrics and device credential are unavailable",
+                                                                tzm = if (hasVaultPasskey) "Ulac adad — seqdec Passkey i Vault" else "Ulac adad neɣ tangalt n unagraw"
+                                                            )
                                                         )
                                                     }
                                                 },

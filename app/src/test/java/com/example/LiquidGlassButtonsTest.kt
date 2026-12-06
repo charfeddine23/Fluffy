@@ -30,10 +30,11 @@ import com.example.ui.components.SettingsDrawer
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LiquidGlassButton
-import com.example.ui.glass.LiquidGlassDemoScreen
 import com.example.ui.glass.LiquidGlassPillButton
 import com.example.ui.theme.AppThemeRegistry
+import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.FluffyTheme
+import com.example.ui.theme.LiquidGlassLabConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -66,7 +67,7 @@ class LiquidGlassButtonsTest {
             FluffyTheme(
                 darkTheme = true,
                 themePreset = AppThemeRegistry.defaultDark,
-                liquidGlassButtonsEnabled = true
+                appearanceConfig = AppearanceConfig(liquidGlassLab = LiquidGlassLabConfig(enabled = true))
             ) {
                 Column(
                     modifier = Modifier
@@ -125,7 +126,7 @@ class LiquidGlassButtonsTest {
             FluffyTheme(
                 darkTheme = darkMode,
                 themePreset = if (darkMode) AppThemeRegistry.defaultDark else AppThemeRegistry.defaultLight,
-                liquidGlassButtonsEnabled = glassMode
+                appearanceConfig = AppearanceConfig(liquidGlassLab = LiquidGlassLabConfig(enabled = glassMode))
             ) {
                 Column(
                     modifier = Modifier
@@ -217,40 +218,6 @@ class LiquidGlassButtonsTest {
     }
 
     @Test
-    fun liquidGlassDemoScreenSupportsThemeToggleAndButtons() {
-        var isEnabled by mutableStateOf(true)
-        var backClicks = 0
-
-        composeRule.setContent {
-            FluffyTheme(
-                darkTheme = true,
-                themePreset = AppThemeRegistry.defaultDark,
-                liquidGlassButtonsEnabled = isEnabled
-            ) {
-                LiquidGlassDemoScreen(
-                    isArabic = false,
-                    isGloballyEnabled = isEnabled,
-                    onToggleGlobal = { isEnabled = it },
-                    onBack = { backClicks++ }
-                )
-            }
-        }
-
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("liquid_glass_demo_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("liquid_glass_demo_theme_toggle").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("liquid_glass_demo_primary_btn").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertTrue(!isEnabled)
-
-        composeRule.onNodeWithTag("liquid_glass_demo_icon_pill").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("liquid_glass_demo_label_pill").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("liquid_glass_demo_back_btn").assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, backClicks)
-    }
-
-    @Test
     fun liquidGlassButtonsHarmonizeAcrossAllThemePresetsAndModes() {
         var presetIndex by mutableStateOf(0)
         var coloredBorders by mutableStateOf(true)
@@ -272,7 +239,7 @@ class LiquidGlassButtonsTest {
                 darkTheme = activePreset.isDark,
                 themePreset = activePreset,
                 coloredContainerBorders = coloredBorders,
-                liquidGlassButtonsEnabled = true
+                appearanceConfig = AppearanceConfig(liquidGlassLab = LiquidGlassLabConfig(enabled = true))
             ) {
                 Column(
                     modifier = Modifier

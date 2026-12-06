@@ -14,6 +14,7 @@ import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.data.storage.NoteImageStorageManager
+import com.example.data.storage.NotesVaultCryptoHelper
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -398,12 +399,10 @@ object FirebaseSyncRepository {
             "profileFirstName" to settings.profileFirstName,
             "profileLastName" to settings.profileLastName,
             "profileAvatarChoice" to settings.profileAvatarChoice,
-            "liquidGlassButtonsEnabled" to settings.liquidGlassButtonsEnabled,
             "floatingGlassDockEnabled" to settings.floatingGlassDockEnabled,
             "themeMode" to settings.themeMode,
             "appFontScale" to settings.appFontScale.toDouble(),
             "lineHeightMultiplier" to settings.lineHeightMultiplier.toDouble(),
-            "glassIntensity" to settings.glassIntensity,
             "cardCornerStyle" to settings.cardCornerStyle,
             "backdropOrbMode" to settings.backdropOrbMode,
             "wallpaperDimAlpha" to settings.wallpaperDimAlpha.toDouble(),
@@ -483,43 +482,47 @@ object FirebaseSyncRepository {
     // --- Cloud Firestore Immutable Vault Sync (users/{userId}/vault/{vaultId}) ---
 
     suspend fun upsertVaultItemIfAbsent(context: Context, userId: String, item: VaultItemEntity) {
+        val plainItem = LocalDeviceStorageManager.decryptVaultItemFromStorage(context, item)
         // Rule: Audio recordings exceeding 900 MB MUST NOT be stored in the cloud.
-        if (!AudioCloudPolicy.canStoreVaultItemInCloud(item)) return
-        val vaultMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(context, item.id)
+        if (!AudioCloudPolicy.canStoreVaultItemInCloud(plainItem)) return
+        val vaultMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(context, plainItem.id)
         if (vaultMeta != null && !NoteImageStorageManager.canSyncNoteToCloud(vaultMeta)) return
 
         val db = getFirestoreOrNull(context) ?: return
-        val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT/${item.id}"
+        val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT/${plainItem.id}"
         try {
             val ref = db.collection(COLLECTION_USERS)
                 .document(userId)
                 .collection(COLLECTION_VAULT)
-                .document(item.id)
+                .document(plainItem.id)
 
             val existing = ref.get().await()
             if (existing.exists()) return // Write-once immutable guarantee!
 
             var inlineFileB64: String? = null
-            if (item.fileName.isNotEmpty() && item.localFilePath.isNotBlank()) {
-                val file = File(item.localFilePath)
-                if (file.exists() && file.length() <= MAX_FIRESTORE_INLINE_BYTES) {
-                    inlineFileB64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            if (plainItem.fileName.isNotEmpty() && plainItem.localFilePath.isNotBlank()) {
+                val file = File(plainItem.localFilePath)
+                if (file.exists() && file.length() <= MAX_FIRESTORE_INLINE_BYTES + 64L) {
+                    val plainBytes = NotesVaultCryptoHelper.readDecryptedFileBytes(context, file)
+                    if (plainBytes != null && plainBytes.size <= MAX_FIRESTORE_INLINE_BYTES) {
+                        inlineFileB64 = Base64.encodeToString(plainBytes, Base64.NO_WRAP)
+                    }
                 }
             }
 
-            val noteMetaJson = LocalDeviceStorageManager.loadVaultNoteMetaJson(context, item.id)
+            val noteMetaJson = LocalDeviceStorageManager.loadVaultNoteMetaJson(context, plainItem.id)
                 ?.takeIf { it.toByteArray(Charsets.UTF_8).size <= MAX_FIRESTORE_INLINE_BYTES }
 
             val data = hashMapOf(
-                "id" to item.id,
+                "id" to plainItem.id,
                 "userId" to userId,
-                "title" to item.title,
-                "literalContent" to item.literalContent,
-                "fileName" to item.fileName,
-                "mimeType" to item.mimeType,
-                "byteSize" to item.byteSize,
-                "sha256" to item.sha256,
-                "createdAt" to item.createdAt,
+                "title" to plainItem.title,
+                "literalContent" to plainItem.literalContent,
+                "fileName" to plainItem.fileName,
+                "mimeType" to plainItem.mimeType,
+                "byteSize" to plainItem.byteSize,
+                "sha256" to plainItem.sha256,
+                "createdAt" to plainItem.createdAt,
                 "isImmutable" to true,
                 "rawFileBase64" to (inlineFileB64 ?: ""),
                 "noteMetaJson" to (noteMetaJson ?: ""),
@@ -536,40 +539,44 @@ object FirebaseSyncRepository {
      * Note: Scanner files are strictly excluded from cloud sync per ScannerLocalStoragePolicy.
      */
     suspend fun upsertVaultItem(context: Context, userId: String, item: VaultItemEntity) {
-        if (!AudioCloudPolicy.canStoreVaultItemInCloud(item)) return
-        val vaultMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(context, item.id)
+        val plainItem = LocalDeviceStorageManager.decryptVaultItemFromStorage(context, item)
+        if (!AudioCloudPolicy.canStoreVaultItemInCloud(plainItem)) return
+        val vaultMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(context, plainItem.id)
         if (vaultMeta != null && !NoteImageStorageManager.canSyncNoteToCloud(vaultMeta)) return
 
         val db = getFirestoreOrNull(context) ?: return
-        val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT/${item.id}"
+        val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT/${plainItem.id}"
         try {
             val ref = db.collection(COLLECTION_USERS)
                 .document(userId)
                 .collection(COLLECTION_VAULT)
-                .document(item.id)
+                .document(plainItem.id)
 
             var inlineFileB64: String? = null
-            if (item.fileName.isNotEmpty() && item.localFilePath.isNotBlank()) {
-                val file = File(item.localFilePath)
-                if (file.exists() && file.length() <= MAX_FIRESTORE_INLINE_BYTES) {
-                    inlineFileB64 = Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+            if (plainItem.fileName.isNotEmpty() && plainItem.localFilePath.isNotBlank()) {
+                val file = File(plainItem.localFilePath)
+                if (file.exists() && file.length() <= MAX_FIRESTORE_INLINE_BYTES + 64L) {
+                    val plainBytes = NotesVaultCryptoHelper.readDecryptedFileBytes(context, file)
+                    if (plainBytes != null && plainBytes.size <= MAX_FIRESTORE_INLINE_BYTES) {
+                        inlineFileB64 = Base64.encodeToString(plainBytes, Base64.NO_WRAP)
+                    }
                 }
             }
 
-            val noteMetaJson = LocalDeviceStorageManager.loadVaultNoteMetaJson(context, item.id)
+            val noteMetaJson = LocalDeviceStorageManager.loadVaultNoteMetaJson(context, plainItem.id)
                 ?.takeIf { it.toByteArray(Charsets.UTF_8).size <= MAX_FIRESTORE_INLINE_BYTES }
 
             val data = hashMapOf(
-                "id" to item.id,
+                "id" to plainItem.id,
                 "userId" to userId,
-                "title" to item.title,
-                "literalContent" to item.literalContent,
-                "fileName" to item.fileName,
-                "mimeType" to item.mimeType,
-                "byteSize" to item.byteSize,
-                "sha256" to item.sha256,
-                "createdAt" to item.createdAt,
-                "isImmutable" to item.isImmutable,
+                "title" to plainItem.title,
+                "literalContent" to plainItem.literalContent,
+                "fileName" to plainItem.fileName,
+                "mimeType" to plainItem.mimeType,
+                "byteSize" to plainItem.byteSize,
+                "sha256" to plainItem.sha256,
+                "createdAt" to plainItem.createdAt,
+                "isImmutable" to plainItem.isImmutable,
                 "rawFileBase64" to (inlineFileB64 ?: ""),
                 "noteMetaJson" to (noteMetaJson ?: ""),
                 "serverUpdatedAt" to FieldValue.serverTimestamp()
@@ -698,12 +705,10 @@ object FirebaseSyncRepository {
             profileFirstName = getString("profileFirstName") ?: "",
             profileLastName = getString("profileLastName") ?: "",
             profileAvatarChoice = getString("profileAvatarChoice") ?: "",
-            liquidGlassButtonsEnabled = getBoolean("liquidGlassButtonsEnabled") ?: false,
             floatingGlassDockEnabled = getBoolean("floatingGlassDockEnabled") ?: false,
             themeMode = getString("themeMode") ?: if (isDark) "dark" else "light",
             appFontScale = (getDouble("appFontScale") ?: 1.0).toFloat().coerceIn(0.85f, 1.35f),
             lineHeightMultiplier = (getDouble("lineHeightMultiplier") ?: 1.0).toFloat().coerceIn(0.95f, 1.40f),
-            glassIntensity = getString("glassIntensity") ?: "balanced",
             cardCornerStyle = getString("cardCornerStyle") ?: "balanced",
             backdropOrbMode = getString("backdropOrbMode") ?: "static",
             wallpaperDimAlpha = (getDouble("wallpaperDimAlpha") ?: 0.45).toFloat().coerceIn(0.10f, 0.85f),
@@ -715,7 +720,7 @@ object FirebaseSyncRepository {
             useDynamicColor = getBoolean("useDynamicColor") ?: false,
             customAccentArgb = getLong("customAccentArgb") ?: 0L,
             reduceMotionEnabled = getBoolean("reduceMotionEnabled") ?: false,
-            liquidGlassLabEnabled = getBoolean("liquidGlassLabEnabled") ?: false,
+            liquidGlassLabEnabled = getBoolean("liquidGlassLabEnabled") ?: (getBoolean("liquidGlassButtonsEnabled") ?: false),
             liquidGlassLabCornerRadiusDp = (getDouble("liquidGlassLabCornerRadiusDp") ?: 24.0).toFloat().coerceIn(8f, 42f),
             liquidGlassLabBlurIntensity = (getDouble("liquidGlassLabBlurIntensity") ?: 20.0).toFloat().coerceIn(0f, 36f),
             liquidGlassLabRefractionStrength = (getDouble("liquidGlassLabRefractionStrength") ?: 0.24).toFloat().coerceIn(0f, 0.60f),

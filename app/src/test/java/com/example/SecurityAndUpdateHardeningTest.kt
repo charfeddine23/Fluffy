@@ -1,0 +1,205 @@
+package com.example
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.FluffyDatabase
+import com.example.data.model.VaultItemEntity
+import com.example.data.storage.LocalDeviceStorageManager
+import com.example.data.storage.NotesVaultCryptoHelper
+import com.example.update.AppUpdateManager
+import com.example.viewmodel.FluffyViewModel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.security.MessageDigest
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SecurityAndUpdateHardeningTest {
+
+    private lateinit var app: Application
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+    }
+
+    @Test
+    fun vaultCryptoHelperRoundtripsAndDetectsTampering() {
+        val secretTitle = "Top Secret Key"
+        val encryptedTitle = NotesVaultCryptoHelper.encryptText(app, secretTitle)
+        assertTrue(NotesVaultCryptoHelper.isEncryptedText(encryptedTitle))
+        assertNotEquals(secretTitle, encryptedTitle)
+        assertEquals(secretTitle, NotesVaultCryptoHelper.decryptText(app, encryptedTitle))
+
+        // Legacy plaintext passes through transparently
+        assertEquals("legacy_plain", NotesVaultCryptoHelper.decryptText(app, "legacy_plain"))
+
+        // Binary stream roundtrip + SHA-256 verification
+        val payload = "Binary Vault Content • Fluffy 2026".repeat(20).toByteArray(Charsets.UTF_8)
+        val expectedDigest = MessageDigest.getInstance("SHA-256")
+            .digest(payload)
+            .joinToString("") { "%02x".format(it) }
+
+        val outFile = File(app.cacheDir, "vault_crypto_test.bin")
+        val actualDigest = MessageDigest.getInstance("SHA-256")
+        val writtenLen = NotesVaultCryptoHelper.encryptStreamToFile(
+            context = app,
+            input = ByteArrayInputStream(payload),
+            destFile = outFile,
+            sha256Out = actualDigest
+        )
+        assertEquals(payload.size.toLong(), writtenLen)
+        assertTrue(NotesVaultCryptoHelper.isEncryptedFile(outFile))
+        assertEquals(expectedDigest, NotesVaultCryptoHelper.computeDecryptedFileSha256(app, outFile))
+        assertArrayEquals(payload, NotesVaultCryptoHelper.readDecryptedFileBytes(app, outFile))
+
+        // Tampering with ciphertext invalidates GCM auth tag
+        val tamperedBytes = outFile.readBytes()
+        tamperedBytes[tamperedBytes.size - 1] = (tamperedBytes[tamperedBytes.size - 1].toInt() xor 0xFF).toByte()
+        outFile.writeBytes(tamperedBytes)
+        assertNull(NotesVaultCryptoHelper.readDecryptedFileBytes(app, outFile))
+        assertNull(NotesVaultCryptoHelper.computeDecryptedFileSha256(app, outFile))
+        outFile.delete()
+    }
+
+    @Test
+    fun passkeyUsesPbkdf2MigratesLegacyHashEnforcesLockoutAndLocksVault() {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        vm.setVaultPasskey("9876")
+        val prefs = app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+        val storedV2 = prefs.getString("vault_passkey_hash", "").orEmpty()
+        assertTrue("Expected PBKDF2 prefix", storedV2.startsWith("pbkdf2v2:"))
+        assertTrue(vm.verifyVaultPasskey("9876"))
+
+        // Legacy SHA-256 hash compatibility + automatic upgrade to PBKDF2
+        val legacyDigest = MessageDigest.getInstance("SHA-256")
+            .digest("fluffy_vault_passkey_v1::5544".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        prefs.edit()
+            .putString("vault_passkey_hash", legacyDigest)
+            .putInt("vault_passkey_fail_count", 0)
+            .putLong("vault_passkey_lockout_until_ms", 0L)
+            .commit()
+
+        assertTrue(vm.verifyVaultPasskey("5544"))
+        val migrated = prefs.getString("vault_passkey_hash", "").orEmpty()
+        assertTrue("Legacy hash must auto-upgrade to pbkdf2v2", migrated.startsWith("pbkdf2v2:"))
+
+        // Lockout after 5 failed attempts blocks even the right passkey temporarily
+        repeat(FluffyViewModel.MAX_PASSKEY_ATTEMPTS) {
+            assertFalse(vm.verifyVaultPasskey("0000"))
+        }
+        assertTrue(vm.vaultPasskeyLockoutUntilMs.value > System.currentTimeMillis())
+        assertFalse(vm.verifyVaultPasskey("5544"))
+
+        // Reset lockout window and confirm app-unlock + background auto-lock behavior
+        prefs.edit().putLong("vault_passkey_lockout_until_ms", 0L).commit()
+        vm.setBiometricEnabled(true)
+        vm.setVaultLockEnabled(true)
+        vm.markVaultUnlocked()
+        assertTrue(vm.isVaultUnlockedForSession.value)
+
+        vm.lockApp()
+        assertTrue(vm.isAppLocked.value)
+        assertFalse(vm.isVaultUnlockedForSession.value)
+
+        assertTrue(vm.verifyVaultPasskeyForAppUnlock("5544"))
+        assertFalse(vm.isAppLocked.value)
+    }
+
+    @Test
+    fun roomVaultItemsStayEncryptedAtRestWhileViewModelExposesDecryptedCopy() {
+        val db = FluffyDatabase.getDatabase(app)
+        val plainItem = VaultItemEntity(
+            id = "vault_enc_test_1",
+            title = "Private Key",
+            fileName = "",
+            mimeType = "text/plain",
+            literalContent = "Sensitive recovery phrase",
+            localFilePath = "",
+            byteSize = 25L,
+            sha256 = "abc",
+            createdAt = 1_700_000_000_000L
+        )
+        val encryptedForRoom = LocalDeviceStorageManager.encryptVaultItemForStorage(app, plainItem)
+        assertTrue(NotesVaultCryptoHelper.isEncryptedText(encryptedForRoom.title))
+        assertTrue(NotesVaultCryptoHelper.isEncryptedText(encryptedForRoom.literalContent))
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            db.vaultDao().insertImmutableItem(encryptedForRoom)
+        }
+
+        val vm = FluffyViewModel(app)
+        var collected: List<VaultItemEntity> = emptyList()
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            vm.vaultItems.collect { list ->
+                collected = list
+            }
+        }
+        try {
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (System.currentTimeMillis() < deadline) {
+                ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+                if (collected.any { it.id == "vault_enc_test_1" }) break
+                Thread.sleep(40L)
+            }
+            val item = collected.firstOrNull { it.id == "vault_enc_test_1" }
+            assertNotNull("Expected decrypted vault item from ViewModel StateFlow", item)
+            assertEquals("Private Key", item!!.title)
+            assertEquals("Sensitive recovery phrase", item.literalContent)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun appUpdateVerifierParsesSha256AndRejectsInvalidOrMismatchedApks() {
+        val validHex = "a1b2c3d4e5f60718293a4b5c6d7e8f9011223344556677889900aabbccddeeff"
+        val notes = """
+            - **Version Code**: 42
+            - **SHA-256**: `$validHex`
+        """.trimIndent()
+        assertEquals(42, AppUpdateManager.extractVersionCode(notes))
+        assertEquals(validHex, AppUpdateManager.extractSha256(notes))
+
+        val missingFile = File(app.cacheDir, "does_not_exist.apk")
+        assertTrue(
+            AppUpdateManager.verifyDownloadedApk(app, missingFile) is AppUpdateManager.ApkVerificationResult.InvalidFile
+        )
+
+        val fakeApk = File(app.cacheDir, "fake_update.apk").apply {
+            writeText("not-a-real-apk")
+        }
+        val wrongHex = "0".repeat(64)
+        assertTrue(
+            AppUpdateManager.verifyDownloadedApk(app, fakeApk, wrongHex) is AppUpdateManager.ApkVerificationResult.ChecksumMismatch
+        )
+        val actualHex = AppUpdateManager.computeFileSha256(fakeApk)
+        assertNotNull(actualHex)
+        assertTrue(
+            AppUpdateManager.verifyDownloadedApk(app, fakeApk, actualHex) is AppUpdateManager.ApkVerificationResult.InvalidFile
+        )
+        fakeApk.delete()
+    }
+}

@@ -45,14 +45,11 @@ data class FluffySettingsSnapshot(
     val profileFirstName: String = "",
     val profileLastName: String = "",
     val profileAvatarChoice: String = "",
-    val liquidGlassButtonsEnabled: Boolean = false,
-    val secondLiquidGlassEnabled: Boolean = false,
     val notesSortOrder: String = "custom",
     val floatingGlassDockEnabled: Boolean = false,
     val themeMode: String = if (isDarkMode) "dark" else "light",
     val appFontScale: Float = 1.0f,
     val lineHeightMultiplier: Float = 1.0f,
-    val glassIntensity: String = "balanced",
     val cardCornerStyle: String = "balanced",
     val backdropOrbMode: String = "static",
     val customWallpaperPath: String = "",
@@ -160,6 +157,20 @@ object LocalDeviceStorageManager {
         atomicWriteUtf8(target, content, syncFd = true)
     }
 
+    fun encryptVaultItemForStorage(context: Context, item: VaultItemEntity): VaultItemEntity {
+        return item.copy(
+            title = NotesVaultCryptoHelper.encryptText(context, item.title),
+            literalContent = NotesVaultCryptoHelper.encryptText(context, item.literalContent)
+        )
+    }
+
+    fun decryptVaultItemFromStorage(context: Context, item: VaultItemEntity): VaultItemEntity {
+        return item.copy(
+            title = NotesVaultCryptoHelper.decryptText(context, item.title),
+            literalContent = NotesVaultCryptoHelper.decryptText(context, item.literalContent)
+        )
+    }
+
     fun saveSettingsSnapshot(context: Context, settings: FluffySettingsSnapshot) {
         runCatching {
             val json = settingsToJson(settings).toString()
@@ -254,17 +265,10 @@ object LocalDeviceStorageManager {
         val sha256 = computeSha256(rawBytes)
         val rawFile = File(subDir(context, VAULT_RAW_DIR), "${id}_literal.txt")
         if (!rawFile.exists()) {
-            FileOutputStream(rawFile).use { out ->
-                out.write(rawBytes)
-                out.flush()
-                try {
-                    out.fd.sync()
-                } catch (_: Exception) {
-                }
-            }
+            NotesVaultCryptoHelper.writeEncryptedFile(context, rawFile, rawBytes)
         }
 
-        val entity = VaultItemEntity(
+        val plainEntity = VaultItemEntity(
             id = id,
             title = title,
             literalContent = literalContent,
@@ -277,8 +281,9 @@ object LocalDeviceStorageManager {
             isImmutable = true
         )
 
-        persistVaultEntityWriteOnce(context, entity)
-        entity
+        val persistedEntity = encryptVaultItemForStorage(context, plainEntity)
+        persistVaultEntityWriteOnce(context, persistedEntity)
+        persistedEntity
     }
 
     suspend fun saveFileUriLiterallyToVault(
@@ -297,30 +302,20 @@ object LocalDeviceStorageManager {
         var totalBytes = 0L
 
         if (!destFile.exists()) {
-            val tmpFile = File(destFile.parentFile, "${destFile.name}.part")
             resolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(tmpFile).use { output ->
-                    val buffer = ByteArray(8192)
-                    var read: Int
-                    while (input.read(buffer).also { read = it } != -1) {
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        totalBytes += read
-                    }
-                    output.flush()
-                    try {
-                        output.fd.sync()
-                    } catch (_: Exception) {
-                    }
-                }
+                totalBytes = NotesVaultCryptoHelper.encryptStreamToFile(
+                    context = context,
+                    input = input,
+                    destFile = destFile,
+                    sha256Out = digest
+                )
             } ?: throw IllegalStateException("Cannot open selected file")
-            tmpFile.renameTo(destFile)
         } else {
             totalBytes = destFile.length()
         }
 
         val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-        val entity = VaultItemEntity(
+        val plainEntity = VaultItemEntity(
             id = id,
             title = customTitle.ifEmpty { originalName },
             literalContent = "",
@@ -333,27 +328,34 @@ object LocalDeviceStorageManager {
             isImmutable = true
         )
 
-        persistVaultEntityWriteOnce(context, entity)
-        entity
+        val persistedEntity = encryptVaultItemForStorage(context, plainEntity)
+        persistVaultEntityWriteOnce(context, persistedEntity)
+        persistedEntity
     }
 
     fun persistVaultEntityWriteOnce(context: Context, item: VaultItemEntity) {
-        val metaFile = File(subDir(context, VAULT_ITEMS_DIR), "${item.id}.json")
-        writeOnceUtf8(metaFile, vaultItemToJson(item, includeRawFile = false).toString(2))
+        val encryptedItem = encryptVaultItemForStorage(context, item)
+        val metaFile = File(subDir(context, VAULT_ITEMS_DIR), "${encryptedItem.id}.json")
+        val json = vaultItemToJson(context, encryptedItem, includeRawFile = false).toString(2)
+        writeOnceUtf8(metaFile, NotesVaultCryptoHelper.encryptText(context, json))
     }
 
     fun persistVaultNoteMetaJson(context: Context, vaultId: String, noteJson: String?) {
         if (noteJson.isNullOrBlank()) return
         runCatching {
             val file = File(subDir(context, VAULT_NOTE_META_DIR), "$vaultId.json")
-            writeOnceUtf8(file, noteJson)
+            writeOnceUtf8(file, NotesVaultCryptoHelper.encryptText(context, noteJson))
         }
     }
 
     fun loadVaultNoteMetaJson(context: Context, vaultId: String): String? {
         return runCatching {
             val file = File(subDir(context, VAULT_NOTE_META_DIR), "$vaultId.json")
-            if (file.exists()) file.readText(Charsets.UTF_8) else null
+            if (file.exists()) {
+                NotesVaultCryptoHelper.decryptText(context, file.readText(Charsets.UTF_8))
+            } else {
+                null
+            }
         }.getOrNull()
     }
 
@@ -368,7 +370,10 @@ object LocalDeviceStorageManager {
             dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
                 ?.mapNotNull { file ->
                     val id = file.name.removeSuffix(".json")
-                    runCatching { id to jsonToNote(JSONObject(file.readText(Charsets.UTF_8))) }.getOrNull()
+                    runCatching {
+                        val raw = NotesVaultCryptoHelper.decryptText(context, file.readText(Charsets.UTF_8))
+                        id to jsonToNote(JSONObject(raw))
+                    }.getOrNull()
                 }
                 ?.toMap()
                 ?: emptyMap()
@@ -453,23 +458,14 @@ object LocalDeviceStorageManager {
                     val digest = MessageDigest.getInstance("SHA-256")
                     var total = 0L
                     val copied = runCatching {
-                        val tmpFile = File(destFile.parentFile, "${destFile.name}.part")
                         resolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(tmpFile).use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var read: Int
-                                while (input.read(buffer).also { read = it } != -1) {
-                                    output.write(buffer, 0, read)
-                                    digest.update(buffer, 0, read)
-                                    total += read
-                                }
-                                output.flush()
-                            }
+                            total = NotesVaultCryptoHelper.encryptStreamToFile(
+                                context = context,
+                                input = input,
+                                destFile = destFile,
+                                sha256Out = digest
+                            )
                         } ?: error("Cannot open audio URI")
-                        if (!tmpFile.renameTo(destFile)) {
-                            tmpFile.copyTo(destFile, overwrite = true)
-                            tmpFile.delete()
-                        }
                         true
                     }.getOrDefault(false)
 
@@ -477,7 +473,7 @@ object LocalDeviceStorageManager {
                         resolvedFileName = origName
                         resolvedMimeType = resolver.getType(uri) ?: guessAudioMimeType(origName)
                         resolvedLocalPath = destFile.absolutePath
-                        resolvedByteSize = maxOf(total, destFile.length())
+                        resolvedByteSize = total.coerceAtLeast(1L)
                         resolvedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                     } else {
                         resolvedFileName = origName
@@ -502,30 +498,16 @@ object LocalDeviceStorageManager {
                 if (srcFile.exists()) {
                     val destFile = File(subDir(context, VAULT_RAW_DIR), "${id}_$safeName")
                     val digest = MessageDigest.getInstance("SHA-256")
-                    var total = 0L
-                    val tmpFile = File(destFile.parentFile, "${destFile.name}.part")
-                    FileInputStream(srcFile).use { input ->
-                        FileOutputStream(tmpFile).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var read: Int
-                            while (input.read(buffer).also { read = it } != -1) {
-                                output.write(buffer, 0, read)
-                                digest.update(buffer, 0, read)
-                                total += read
-                            }
-                            output.flush()
-                            try {
-                                output.fd.sync()
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                    if (!tmpFile.renameTo(destFile)) {
-                        tmpFile.copyTo(destFile, overwrite = true)
-                        tmpFile.delete()
+                    val total = FileInputStream(srcFile).use { input ->
+                        NotesVaultCryptoHelper.encryptStreamToFile(
+                            context = context,
+                            input = input,
+                            destFile = destFile,
+                            sha256Out = digest
+                        )
                     }
                     resolvedLocalPath = destFile.absolutePath
-                    resolvedByteSize = maxOf(total, destFile.length())
+                    resolvedByteSize = total.coerceAtLeast(1L)
                     resolvedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                 } else {
                     resolvedLocalPath = sourcePath
@@ -538,14 +520,7 @@ object LocalDeviceStorageManager {
             resolvedSha256 = computeSha256(rawBytes)
             val rawFile = File(subDir(context, VAULT_RAW_DIR), "${id}_literal.txt")
             if (!rawFile.exists()) {
-                FileOutputStream(rawFile).use { out ->
-                    out.write(rawBytes)
-                    out.flush()
-                    try {
-                        out.fd.sync()
-                    } catch (_: Exception) {
-                    }
-                }
+                NotesVaultCryptoHelper.writeEncryptedFile(context, rawFile, rawBytes)
             }
             resolvedLocalPath = rawFile.absolutePath
             resolvedByteSize = rawBytes.size.toLong()
@@ -563,7 +538,7 @@ object LocalDeviceStorageManager {
         )
         persistVaultNoteMetaJson(context, id, noteToJson(normalizedNote).toString(2))
 
-        val entity = VaultItemEntity(
+        val plainEntity = VaultItemEntity(
             id = id,
             title = note.title.ifEmpty {
                 if (hasAudio) "Voice Recording" else ""
@@ -578,8 +553,9 @@ object LocalDeviceStorageManager {
             isImmutable = true
         )
 
-        persistVaultEntityWriteOnce(context, entity)
-        entity
+        val persistedEntity = encryptVaultItemForStorage(context, plainEntity)
+        persistVaultEntityWriteOnce(context, persistedEntity)
+        persistedEntity
     }
 
     /**
@@ -606,15 +582,16 @@ object LocalDeviceStorageManager {
         isFavorite: Boolean = existingMeta?.isFavorite ?: false,
         reminderAt: Long = existingMeta?.reminderAt ?: 0L
     ): VaultItemEntity = withContext(Dispatchers.IO) {
-        val id = existingItem.id
+        val plainExisting = decryptVaultItemFromStorage(context, existingItem)
+        val id = plainExisting.id
         val now = System.currentTimeMillis()
         val rawDir = subDir(context, VAULT_RAW_DIR)
         val checklistJson = ChecklistItem.listToJson(checklist)
 
         val baseMeta = existingMeta ?: NoteEntity(
             id = 0L,
-            title = existingItem.title,
-            content = existingItem.literalContent,
+            title = plainExisting.title,
+            content = plainExisting.literalContent,
             category = category,
             colorPreset = colorPreset,
             backgroundId = backgroundId,
@@ -622,7 +599,7 @@ object LocalDeviceStorageManager {
             isPinned = isPinned,
             isFavorite = isFavorite,
             reminderAt = reminderAt,
-            createdAt = existingItem.createdAt,
+            createdAt = plainExisting.createdAt,
             updatedAt = now,
             syncId = id
         )
@@ -646,26 +623,29 @@ object LocalDeviceStorageManager {
         )
         val literalText = buildReadableVaultLiteral(updatedNoteTemp)
 
-        val wasNonAudioBinaryFile = existingItem.fileName.isNotEmpty() &&
-            !AudioCloudPolicy.isAudioFile(existingItem.mimeType, existingItem.fileName) &&
+        val wasNonAudioBinaryFile = plainExisting.fileName.isNotEmpty() &&
+            !AudioCloudPolicy.isAudioFile(plainExisting.mimeType, plainExisting.fileName) &&
             audioFilePath.isBlank()
 
-        var resolvedFileName = existingItem.fileName
-        var resolvedMimeType = existingItem.mimeType
-        var resolvedLocalPath = existingItem.localFilePath
-        var resolvedByteSize = existingItem.byteSize
-        var resolvedSha256 = existingItem.sha256
+        var resolvedFileName = plainExisting.fileName
+        var resolvedMimeType = plainExisting.mimeType
+        var resolvedLocalPath = plainExisting.localFilePath
+        var resolvedByteSize = plainExisting.byteSize
+        var resolvedSha256 = plainExisting.sha256
         var resolvedDuration = audioDurationSec
 
         if (wasNonAudioBinaryFile) {
             // Keep imported non-audio binary file untouched while persisting title/note annotations
         } else if (audioFilePath.isNotBlank()) {
-            if (audioFilePath == existingItem.localFilePath) {
+            if (audioFilePath == plainExisting.localFilePath) {
                 // Keep existing audio file inside VAULT_RAW_DIR
                 val existingFile = File(audioFilePath)
                 if (existingFile.exists()) {
-                    resolvedByteSize = existingFile.length()
-                    resolvedSha256 = existingItem.sha256.ifBlank { computeFileSha256(existingFile) }
+                    resolvedByteSize = plainExisting.byteSize.takeIf { it > 0L } ?: existingFile.length()
+                    resolvedSha256 = plainExisting.sha256.ifBlank {
+                        NotesVaultCryptoHelper.computeDecryptedFileSha256(context, existingFile)
+                            ?: computeFileSha256(existingFile)
+                    }
                 } else {
                     resolvedByteSize = AudioCloudPolicy.effectiveAudioByteSize(audioByteSize, audioFilePath)
                 }
@@ -685,37 +665,28 @@ object LocalDeviceStorageManager {
                 val canCopyLocally = queriedSize in 1L..(150L * 1024L * 1024L)
                 if (canCopyLocally) {
                     val destFile = File(rawDir, "${id}_${now}_$safeName")
-                    val tmpFile = File(destFile.parentFile, "${destFile.name}.part")
                     val digest = MessageDigest.getInstance("SHA-256")
                     var total = 0L
                     val copied = runCatching {
                         resolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(tmpFile).use { output ->
-                                val buffer = ByteArray(64 * 1024)
-                                var read: Int
-                                while (input.read(buffer).also { read = it } != -1) {
-                                    output.write(buffer, 0, read)
-                                    digest.update(buffer, 0, read)
-                                    total += read
-                                }
-                                output.flush()
-                            }
+                            total = NotesVaultCryptoHelper.encryptStreamToFile(
+                                context = context,
+                                input = input,
+                                destFile = destFile,
+                                sha256Out = digest
+                            )
                         } ?: error("Cannot open audio URI")
-                        if (!tmpFile.renameTo(destFile)) {
-                            tmpFile.copyTo(destFile, overwrite = true)
-                            tmpFile.delete()
-                        }
                         true
                     }.getOrDefault(false)
 
                     if (copied && destFile.exists()) {
-                        if (existingItem.localFilePath.isNotBlank() && existingItem.localFilePath != destFile.absolutePath) {
-                            runCatching { File(existingItem.localFilePath).takeIf { it.parentFile?.absolutePath == rawDir.absolutePath }?.delete() }
+                        if (plainExisting.localFilePath.isNotBlank() && plainExisting.localFilePath != destFile.absolutePath) {
+                            runCatching { File(plainExisting.localFilePath).takeIf { it.parentFile?.absolutePath == rawDir.absolutePath }?.delete() }
                         }
                         resolvedFileName = origName
                         resolvedMimeType = resolver.getType(uri) ?: guessAudioMimeType(origName)
                         resolvedLocalPath = destFile.absolutePath
-                        resolvedByteSize = maxOf(total, destFile.length())
+                        resolvedByteSize = total.coerceAtLeast(1L)
                         resolvedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                     }
                 } else {
@@ -736,47 +707,36 @@ object LocalDeviceStorageManager {
                 resolvedMimeType = guessAudioMimeType(origName)
                 if (srcFile.exists()) {
                     val destFile = File(rawDir, "${id}_${now}_$safeName")
-                    val tmpFile = File(destFile.parentFile, "${destFile.name}.part")
                     val digest = MessageDigest.getInstance("SHA-256")
-                    var total = 0L
-                    FileInputStream(srcFile).use { input ->
-                        FileOutputStream(tmpFile).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            var read: Int
-                            while (input.read(buffer).also { read = it } != -1) {
-                                output.write(buffer, 0, read)
-                                digest.update(buffer, 0, read)
-                                total += read
-                            }
-                            output.flush()
-                            try {
-                                output.fd.sync()
-                            } catch (_: Exception) {
-                            }
-                        }
+                    val total = FileInputStream(srcFile).use { input ->
+                        NotesVaultCryptoHelper.encryptStreamToFile(
+                            context = context,
+                            input = input,
+                            destFile = destFile,
+                            sha256Out = digest
+                        )
                     }
-                    if (!tmpFile.renameTo(destFile)) {
-                        tmpFile.copyTo(destFile, overwrite = true)
-                        tmpFile.delete()
-                    }
-                    if (existingItem.localFilePath.isNotBlank() && existingItem.localFilePath != destFile.absolutePath) {
-                        runCatching { File(existingItem.localFilePath).takeIf { it.parentFile?.absolutePath == rawDir.absolutePath }?.delete() }
+                    if (plainExisting.localFilePath.isNotBlank() && plainExisting.localFilePath != destFile.absolutePath) {
+                        runCatching { File(plainExisting.localFilePath).takeIf { it.parentFile?.absolutePath == rawDir.absolutePath }?.delete() }
                     }
                     resolvedLocalPath = destFile.absolutePath
-                    resolvedByteSize = maxOf(total, destFile.length())
+                    resolvedByteSize = total.coerceAtLeast(1L)
                     resolvedSha256 = digest.digest().joinToString("") { "%02x".format(it) }
                     val audioDir = AudioStorageManager.audioDir(context)
                     if (srcFile.parentFile?.absolutePath == audioDir.absolutePath) {
                         runCatching { srcFile.delete() }
                     }
-                } else if (existingItem.localFilePath.isNotBlank() && File(existingItem.localFilePath).exists()) {
+                } else if (plainExisting.localFilePath.isNotBlank() && File(plainExisting.localFilePath).exists()) {
                     // Temp audio source was already moved to vault/raw on a preceding auto-save
-                    val existingFile = File(existingItem.localFilePath)
-                    resolvedFileName = existingItem.fileName.ifBlank { existingFile.name }
-                    resolvedMimeType = existingItem.mimeType.ifBlank { guessAudioMimeType(resolvedFileName) }
-                    resolvedLocalPath = existingItem.localFilePath
-                    resolvedByteSize = existingFile.length()
-                    resolvedSha256 = existingItem.sha256.ifBlank { computeFileSha256(existingFile) }
+                    val existingFile = File(plainExisting.localFilePath)
+                    resolvedFileName = plainExisting.fileName.ifBlank { existingFile.name }
+                    resolvedMimeType = plainExisting.mimeType.ifBlank { guessAudioMimeType(resolvedFileName) }
+                    resolvedLocalPath = plainExisting.localFilePath
+                    resolvedByteSize = plainExisting.byteSize.takeIf { it > 0L } ?: existingFile.length()
+                    resolvedSha256 = plainExisting.sha256.ifBlank {
+                        NotesVaultCryptoHelper.computeDecryptedFileSha256(context, existingFile)
+                            ?: computeFileSha256(existingFile)
+                    }
                     if (resolvedDuration <= 0) {
                         resolvedDuration = AudioStorageManager.computeDurationSec(context, resolvedLocalPath)
                     }
@@ -790,10 +750,10 @@ object LocalDeviceStorageManager {
                 }
             }
         } else {
-            // Audio removed or plain rich note/blog edit -> write literal UTF-8 file
-            if (existingItem.localFilePath.isNotBlank() && existingItem.fileName.isNotEmpty()) {
+            // Audio removed or plain rich note/blog edit -> write encrypted literal UTF-8 file
+            if (plainExisting.localFilePath.isNotBlank() && plainExisting.fileName.isNotEmpty()) {
                 runCatching {
-                    File(existingItem.localFilePath).takeIf { it.parentFile?.absolutePath == rawDir.absolutePath }?.delete()
+                    File(plainExisting.localFilePath).takeIf { it.parentFile?.absolutePath == rawDir.absolutePath }?.delete()
                 }
             }
             resolvedFileName = ""
@@ -801,20 +761,7 @@ object LocalDeviceStorageManager {
             val rawBytes = literalText.toByteArray(Charsets.UTF_8)
             resolvedSha256 = computeSha256(rawBytes)
             val rawFile = File(rawDir, "${id}_literal.txt")
-            val tmpFile = File(rawDir, "${id}_literal.txt.part")
-            FileOutputStream(tmpFile).use { out ->
-                out.write(rawBytes)
-                out.flush()
-                try {
-                    out.fd.sync()
-                } catch (_: Exception) {
-                }
-            }
-            if (rawFile.exists()) rawFile.delete()
-            if (!tmpFile.renameTo(rawFile)) {
-                tmpFile.copyTo(rawFile, overwrite = true)
-                tmpFile.delete()
-            }
+            NotesVaultCryptoHelper.writeEncryptedFile(context, rawFile, rawBytes)
             resolvedLocalPath = rawFile.absolutePath
             resolvedByteSize = rawBytes.size.toLong()
             resolvedDuration = 0
@@ -826,9 +773,12 @@ object LocalDeviceStorageManager {
             audioByteSize = if (audioFilePath.isNotBlank()) resolvedByteSize else 0L
         )
         val noteMetaFile = File(subDir(context, VAULT_NOTE_META_DIR), "$id.json")
-        atomicWriteUtf8(noteMetaFile, noteToJson(finalMetaNote).toString(2))
+        atomicWriteUtf8(
+            noteMetaFile,
+            NotesVaultCryptoHelper.encryptText(context, noteToJson(finalMetaNote).toString(2))
+        )
 
-        val updatedEntity = existingItem.copy(
+        val updatedPlainEntity = plainExisting.copy(
             title = title.ifEmpty {
                 if (resolvedFileName.isNotEmpty() && audioFilePath.isNotBlank()) "Voice Recording" else ""
             },
@@ -840,9 +790,16 @@ object LocalDeviceStorageManager {
             sha256 = resolvedSha256
         )
 
+        val updatedEncryptedEntity = encryptVaultItemForStorage(context, updatedPlainEntity)
         val itemMetaFile = File(subDir(context, VAULT_ITEMS_DIR), "$id.json")
-        atomicWriteUtf8(itemMetaFile, vaultItemToJson(updatedEntity, includeRawFile = false).toString(2))
-        updatedEntity
+        atomicWriteUtf8(
+            itemMetaFile,
+            NotesVaultCryptoHelper.encryptText(
+                context,
+                vaultItemToJson(context, updatedEncryptedEntity, includeRawFile = false).toString(2)
+            )
+        )
+        updatedEncryptedEntity
     }
 
     suspend fun buildNoteFromVaultItem(
@@ -851,9 +808,10 @@ object LocalDeviceStorageManager {
         isArabic: Boolean,
         targetSortOrder: Long
     ): NoteEntity = withContext(Dispatchers.IO) {
+        val plainItem = decryptVaultItemFromStorage(context, item)
         val now = System.currentTimeMillis()
-        val meta = loadVaultNoteMetadata(context, item.id)
-        val isAudioItem = AudioCloudPolicy.isAudioFile(item.mimeType, item.fileName) ||
+        val meta = loadVaultNoteMetadata(context, plainItem.id)
+        val isAudioItem = AudioCloudPolicy.isAudioFile(plainItem.mimeType, plainItem.fileName) ||
             (meta != null && (meta.audioFilePath.isNotBlank() || meta.audioDurationSec > 0))
 
         var restoredAudioPath = ""
@@ -861,18 +819,15 @@ object LocalDeviceStorageManager {
         var restoredAudioDuration = meta?.audioDurationSec ?: 0
 
         if (isAudioItem) {
-            val sourcePath = item.localFilePath.ifBlank { meta?.audioFilePath.orEmpty() }
+            val sourcePath = plainItem.localFilePath.ifBlank { meta?.audioFilePath.orEmpty() }
             if (sourcePath.isNotBlank() && !sourcePath.startsWith("content://")) {
                 val srcFile = File(sourcePath)
                 if (srcFile.exists()) {
-                    val extName = item.fileName.ifBlank { srcFile.name }.replace(Regex("""[^\w.\-() ]"""), "_")
+                    val extName = plainItem.fileName.ifBlank { srcFile.name }.replace(Regex("""[^\w.\-() ]"""), "_")
                     val destFile = File(AudioStorageManager.audioDir(context), "voice_${now}_$extName")
                     val tmpFile = File(destFile.parentFile, "${destFile.name}.part")
-                    FileInputStream(srcFile).use { input ->
-                        FileOutputStream(tmpFile).use { output ->
-                            input.copyTo(output, bufferSize = 64 * 1024)
-                            output.flush()
-                        }
+                    FileOutputStream(tmpFile).use { output ->
+                        NotesVaultCryptoHelper.decryptFileToStream(context, srcFile, output)
                     }
                     if (!tmpFile.renameTo(destFile)) {
                         tmpFile.copyTo(destFile, overwrite = true)
@@ -885,11 +840,11 @@ object LocalDeviceStorageManager {
                     }
                 } else {
                     restoredAudioPath = sourcePath
-                    restoredAudioBytes = AudioCloudPolicy.effectiveAudioByteSize(item.byteSize, sourcePath)
+                    restoredAudioBytes = AudioCloudPolicy.effectiveAudioByteSize(plainItem.byteSize, sourcePath)
                 }
             } else if (sourcePath.isNotBlank()) {
                 restoredAudioPath = sourcePath
-                restoredAudioBytes = AudioCloudPolicy.effectiveAudioByteSize(item.byteSize, sourcePath)
+                restoredAudioBytes = AudioCloudPolicy.effectiveAudioByteSize(plainItem.byteSize, sourcePath)
                 if (restoredAudioDuration <= 0) {
                     restoredAudioDuration = AudioStorageManager.computeDurationSec(context, sourcePath).coerceAtLeast(1)
                 }
@@ -912,8 +867,8 @@ object LocalDeviceStorageManager {
         }
 
         if (isAudioItem) {
-            val resolvedTitle = item.title.ifBlank {
-                item.fileName.substringBeforeLast('.').ifBlank {
+            val resolvedTitle = plainItem.title.ifBlank {
+                plainItem.fileName.substringBeforeLast('.').ifBlank {
                     if (isArabic) "تسجيل صوتي" else "Voice Recording"
                 }
             }
@@ -925,7 +880,7 @@ object LocalDeviceStorageManager {
                 audioDurationSec = restoredAudioDuration.coerceAtLeast(1),
                 audioFilePath = restoredAudioPath,
                 audioByteSize = restoredAudioBytes,
-                createdAt = item.createdAt,
+                createdAt = plainItem.createdAt,
                 updatedAt = now,
                 syncId = UUID.randomUUID().toString(),
                 sortOrder = targetSortOrder
@@ -934,17 +889,18 @@ object LocalDeviceStorageManager {
 
         // Fallback for standalone Vault text or Vault file item created inside Vault
         val fallbackBody = when {
-            item.literalContent.isNotEmpty() -> item.literalContent
-            item.mimeType.startsWith("text/", ignoreCase = true) && item.localFilePath.isNotBlank() -> {
-                val f = File(item.localFilePath)
-                if (f.exists() && f.length() <= NotePagesCodec.MAX_NOTE_BYTES) {
-                    runCatching { f.readText(Charsets.UTF_8) }.getOrDefault("")
+            plainItem.literalContent.isNotEmpty() -> plainItem.literalContent
+            plainItem.mimeType.startsWith("text/", ignoreCase = true) && plainItem.localFilePath.isNotBlank() -> {
+                val f = File(plainItem.localFilePath)
+                val plainBytes = if (f.exists()) NotesVaultCryptoHelper.readDecryptedFileBytes(context, f) else null
+                if (plainBytes != null && plainBytes.size <= NotePagesCodec.MAX_NOTE_BYTES) {
+                    String(plainBytes, Charsets.UTF_8)
                 } else ""
             }
-            item.fileName.isNotEmpty() -> {
-                val sizeLabel = AudioCloudPolicy.formatByteSize(item.byteSize, isArabic)
-                if (isArabic) "ملف مستورد من الـ Vault: ${item.fileName} ($sizeLabel)"
-                else "Imported from Vault: ${item.fileName} ($sizeLabel)"
+            plainItem.fileName.isNotEmpty() -> {
+                val sizeLabel = AudioCloudPolicy.formatByteSize(plainItem.byteSize, isArabic)
+                if (isArabic) "ملف مستورد من الـ Vault: ${plainItem.fileName} ($sizeLabel)"
+                else "Imported from Vault: ${plainItem.fileName} ($sizeLabel)"
             }
             else -> ""
         }
@@ -952,11 +908,11 @@ object LocalDeviceStorageManager {
         val (fittedBody, _) = NotePagesCodec.fitWithinByteBudget(fallbackBody, NotePagesCodec.MAX_NOTE_BYTES)
 
         return@withContext NoteEntity(
-            title = item.title.ifBlank { item.fileName.ifBlank { if (isArabic) "ملاحظة من الـ Vault" else "Vault Note" } },
+            title = plainItem.title.ifBlank { plainItem.fileName.ifBlank { if (isArabic) "ملاحظة من الـ Vault" else "Vault Note" } },
             content = fittedBody,
             category = if (isArabic) "أفكار" else "Ideas",
             colorPreset = GlassTint.AMETHYST.id,
-            createdAt = item.createdAt,
+            createdAt = plainItem.createdAt,
             updatedAt = now,
             syncId = UUID.randomUUID().toString(),
             sortOrder = targetSortOrder
@@ -969,7 +925,9 @@ object LocalDeviceStorageManager {
             dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
                 ?.mapNotNull { file ->
                     runCatching {
-                        jsonToVaultItem(JSONObject(file.readText(Charsets.UTF_8))).entity
+                        val rawJson = NotesVaultCryptoHelper.decryptText(context, file.readText(Charsets.UTF_8))
+                        val entity = jsonToVaultItem(JSONObject(rawJson)).entity
+                        encryptVaultItemForStorage(context, entity)
                     }.getOrNull()
                 }
                 ?.sortedByDescending { it.createdAt }
@@ -983,41 +941,45 @@ object LocalDeviceStorageManager {
         base64Data: String?,
         noteMetaJson: String? = null
     ): VaultItemEntity {
-        persistVaultNoteMetaJson(context, item.id, noteMetaJson)
+        val plainItem = decryptVaultItemFromStorage(context, item)
+        persistVaultNoteMetaJson(context, plainItem.id, noteMetaJson)
         val rawDir = subDir(context, VAULT_RAW_DIR)
-        if (!base64Data.isNullOrEmpty() && item.fileName.isNotEmpty()) {
-            val safeName = item.fileName.replace(Regex("""[^\w.\-() ]"""), "_")
-            val target = File(rawDir, "${item.id}_$safeName")
+        if (!base64Data.isNullOrEmpty() && plainItem.fileName.isNotEmpty()) {
+            val safeName = plainItem.fileName.replace(Regex("""[^\w.\-() ]"""), "_")
+            val target = File(rawDir, "${plainItem.id}_$safeName")
             if (!target.exists()) {
                 val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-                FileOutputStream(target).use { out ->
-                    out.write(bytes)
-                    out.flush()
-                }
+                NotesVaultCryptoHelper.writeEncryptedFile(context, target, bytes)
             }
-            val updated = item.copy(localFilePath = target.absolutePath)
-            persistVaultEntityWriteOnce(context, updated)
-            return updated
-        } else if (item.literalContent.isNotEmpty()) {
-            val target = File(rawDir, "${item.id}_literal.txt")
+            val encryptedUpdated = encryptVaultItemForStorage(context, plainItem.copy(localFilePath = target.absolutePath))
+            persistVaultEntityWriteOnce(context, encryptedUpdated)
+            return encryptedUpdated
+        } else if (plainItem.literalContent.isNotEmpty()) {
+            val target = File(rawDir, "${plainItem.id}_literal.txt")
             if (!target.exists()) {
-                writeOnceUtf8(target, item.literalContent)
+                NotesVaultCryptoHelper.writeEncryptedFile(
+                    context,
+                    target,
+                    plainItem.literalContent.toByteArray(Charsets.UTF_8)
+                )
             }
-            val updated = item.copy(localFilePath = target.absolutePath)
-            persistVaultEntityWriteOnce(context, updated)
-            return updated
+            val encryptedUpdated = encryptVaultItemForStorage(context, plainItem.copy(localFilePath = target.absolutePath))
+            persistVaultEntityWriteOnce(context, encryptedUpdated)
+            return encryptedUpdated
         }
-        persistVaultEntityWriteOnce(context, item)
-        return item
+        val encrypted = encryptVaultItemForStorage(context, plainItem)
+        persistVaultEntityWriteOnce(context, encrypted)
+        return encrypted
     }
 
-    fun verifyVaultItemIntegrity(item: VaultItemEntity): Boolean {
+    fun verifyVaultItemIntegrity(context: Context, item: VaultItemEntity): Boolean {
         if (item.sha256.isBlank()) return true
         val file = item.localFilePath.takeIf { it.isNotBlank() }?.let(::File)
         val actualHash = if (file != null && file.exists()) {
-            computeFileSha256(file)
+            NotesVaultCryptoHelper.computeDecryptedFileSha256(context, file).orEmpty()
         } else {
-            computeSha256(item.literalContent.toByteArray(Charsets.UTF_8))
+            val plain = NotesVaultCryptoHelper.decryptText(context, item.literalContent)
+            computeSha256(plain.toByteArray(Charsets.UTF_8))
         }
         return actualHash.equals(item.sha256, ignoreCase = true)
     }
@@ -1031,11 +993,10 @@ object LocalDeviceStorageManager {
         resolver.openOutputStream(destUri)?.use { out ->
             val rawFile = item.localFilePath.takeIf { it.isNotBlank() }?.let(::File)
             if (rawFile != null && rawFile.exists()) {
-                FileInputStream(rawFile).use { input ->
-                    input.copyTo(out)
-                }
+                NotesVaultCryptoHelper.decryptFileToStream(context, rawFile, out)
             } else {
-                out.write(item.literalContent.toByteArray(Charsets.UTF_8))
+                val plain = NotesVaultCryptoHelper.decryptText(context, item.literalContent)
+                out.write(plain.toByteArray(Charsets.UTF_8))
             }
             out.flush()
         } ?: throw IllegalStateException("Unable to write to destination")
@@ -1076,7 +1037,8 @@ object LocalDeviceStorageManager {
         val vaultArr = JSONArray()
         vaultItems.forEach { item ->
             persistVaultEntityWriteOnce(context, item)
-            vaultArr.put(vaultItemToJson(item, includeRawFile = true))
+            val decrypted = decryptVaultItemFromStorage(context, item)
+            vaultArr.put(vaultItemToJson(context, decrypted, includeRawFile = true))
         }
 
         val root = JSONObject().apply {
@@ -1193,14 +1155,11 @@ object LocalDeviceStorageManager {
         put("profileFirstName", s.profileFirstName)
         put("profileLastName", s.profileLastName)
         put("profileAvatarChoice", s.profileAvatarChoice)
-        put("liquidGlassButtonsEnabled", s.liquidGlassButtonsEnabled)
-        put("secondLiquidGlassEnabled", s.secondLiquidGlassEnabled)
         put("notesSortOrder", s.notesSortOrder)
         put("floatingGlassDockEnabled", s.floatingGlassDockEnabled)
         put("themeMode", s.themeMode)
         put("appFontScale", s.appFontScale.toDouble())
         put("lineHeightMultiplier", s.lineHeightMultiplier.toDouble())
-        put("glassIntensity", s.glassIntensity)
         put("cardCornerStyle", s.cardCornerStyle)
         put("backdropOrbMode", s.backdropOrbMode)
         put("customWallpaperPath", s.customWallpaperPath)
@@ -1268,14 +1227,11 @@ object LocalDeviceStorageManager {
             profileFirstName = obj.optString("profileFirstName", ""),
             profileLastName = obj.optString("profileLastName", ""),
             profileAvatarChoice = obj.optString("profileAvatarChoice", ""),
-            liquidGlassButtonsEnabled = obj.optBoolean("liquidGlassButtonsEnabled", false),
-            secondLiquidGlassEnabled = obj.optBoolean("secondLiquidGlassEnabled", false),
             notesSortOrder = obj.optString("notesSortOrder", "custom"),
             floatingGlassDockEnabled = obj.optBoolean("floatingGlassDockEnabled", false),
             themeMode = obj.optString("themeMode", if (dark) "dark" else "light"),
             appFontScale = obj.optDouble("appFontScale", 1.0).toFloat().coerceIn(0.85f, 1.35f),
             lineHeightMultiplier = obj.optDouble("lineHeightMultiplier", 1.0).toFloat().coerceIn(0.95f, 1.40f),
-            glassIntensity = obj.optString("glassIntensity", "balanced"),
             cardCornerStyle = obj.optString("cardCornerStyle", "balanced"),
             backdropOrbMode = obj.optString("backdropOrbMode", "static"),
             customWallpaperPath = obj.optString("customWallpaperPath", ""),
@@ -1288,7 +1244,7 @@ object LocalDeviceStorageManager {
             useDynamicColor = obj.optBoolean("useDynamicColor", false),
             customAccentArgb = obj.optLong("customAccentArgb", 0L),
             reduceMotionEnabled = obj.optBoolean("reduceMotionEnabled", false),
-            liquidGlassLabEnabled = obj.optBoolean("liquidGlassLabEnabled", false),
+            liquidGlassLabEnabled = obj.optBoolean("liquidGlassLabEnabled", obj.optBoolean("liquidGlassButtonsEnabled", false)),
             liquidGlassLabCornerRadiusDp = obj.optDouble("liquidGlassLabCornerRadiusDp", 24.0).toFloat().coerceIn(8f, 42f),
             liquidGlassLabBlurIntensity = obj.optDouble("liquidGlassLabBlurIntensity", 20.0).toFloat().coerceIn(0f, 36f),
             liquidGlassLabRefractionStrength = obj.optDouble("liquidGlassLabRefractionStrength", 0.24).toFloat().coerceIn(0f, 0.60f),
@@ -1352,7 +1308,11 @@ object LocalDeviceStorageManager {
         reminderAt = obj.optLong("reminderAt", 0L)
     )
 
-    private fun vaultItemToJson(v: VaultItemEntity, includeRawFile: Boolean): JSONObject = JSONObject().apply {
+    private fun vaultItemToJson(
+        context: Context,
+        v: VaultItemEntity,
+        includeRawFile: Boolean
+    ): JSONObject = JSONObject().apply {
         put("id", v.id)
         put("title", v.title)
         put("literalContent", v.literalContent)
@@ -1366,7 +1326,10 @@ object LocalDeviceStorageManager {
         if (includeRawFile && v.fileName.isNotEmpty() && v.localFilePath.isNotBlank()) {
             val file = File(v.localFilePath)
             if (file.exists() && file.length() <= MAX_INLINE_BACKUP_FILE_BYTES) {
-                put("rawFileBase64", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+                val plainBytes = NotesVaultCryptoHelper.readDecryptedFileBytes(context, file)
+                if (plainBytes != null && plainBytes.size <= MAX_INLINE_BACKUP_FILE_BYTES) {
+                    put("rawFileBase64", Base64.encodeToString(plainBytes, Base64.NO_WRAP))
+                }
             }
         }
     }

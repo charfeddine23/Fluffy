@@ -2,6 +2,8 @@ package com.example.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,7 +15,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 data class ReleaseUpdateInfo(
@@ -23,7 +27,8 @@ data class ReleaseUpdateInfo(
     val releaseNotes: String,
     val apkUrl: String,
     val apkName: String,
-    val apkSizeBytes: Long
+    val apkSizeBytes: Long,
+    val expectedSha256: String? = null
 )
 
 sealed interface UpdateUiState {
@@ -64,6 +69,14 @@ object AppUpdateManager {
         data class UpdateAvailable(val info: ReleaseUpdateInfo) : CheckResult
         data object AlreadyLatest : CheckResult
         data class Failure(val messageAr: String, val messageEn: String) : CheckResult
+    }
+
+    sealed interface ApkVerificationResult {
+        data object Verified : ApkVerificationResult
+        data class InvalidFile(val reason: String) : ApkVerificationResult
+        data class ChecksumMismatch(val expected: String, val actual: String) : ApkVerificationResult
+        data class SignatureMismatch(val reason: String) : ApkVerificationResult
+        data object UnsignedApk : ApkVerificationResult
     }
 
     suspend fun checkForUpdate(): CheckResult = withContext(Dispatchers.IO) {
@@ -121,6 +134,7 @@ object AppUpdateManager {
                 }
 
                 val remoteCode = extractVersionCode(rawNotes)
+                val expectedSha256 = extractSha256(rawNotes)
                 val currentVersion = BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V").trim()
                 val currentCode = BuildConfig.VERSION_CODE
 
@@ -143,7 +157,8 @@ object AppUpdateManager {
                         releaseNotes = cleanedNotes,
                         apkUrl = apkUrl,
                         apkName = apkName,
-                        apkSizeBytes = apkSize
+                        apkSizeBytes = apkSize,
+                        expectedSha256 = expectedSha256
                     )
                 )
             }
@@ -222,6 +237,124 @@ object AppUpdateManager {
         targetFile
     }
 
+    fun verifyDownloadedApk(
+        context: Context,
+        apkFile: File,
+        expectedSha256: String? = null
+    ): ApkVerificationResult {
+        if (!apkFile.exists() || !apkFile.isFile || apkFile.length() <= 0L) {
+            return ApkVerificationResult.InvalidFile("Downloaded APK file is missing or empty")
+        }
+
+        if (!expectedSha256.isNullOrBlank()) {
+            val normalizedExpected = expectedSha256.trim().lowercase()
+            val actual = computeFileSha256(apkFile)
+            if (!actual.equals(normalizedExpected, ignoreCase = true)) {
+                return ApkVerificationResult.ChecksumMismatch(
+                    expected = normalizedExpected,
+                    actual = actual
+                )
+            }
+        }
+
+        if (!hasZipHeader(apkFile)) {
+            return ApkVerificationResult.InvalidFile("Downloaded file is not a valid APK archive")
+        }
+
+        val pm = context.packageManager
+        val archiveInfo = getPackageArchiveCompat(pm, apkFile.absolutePath)
+            ?: return ApkVerificationResult.InvalidFile("Downloaded file is not a valid APK archive")
+
+        if (archiveInfo.packageName.isNullOrBlank()) {
+            return ApkVerificationResult.InvalidFile("Downloaded APK archive has no package metadata")
+        }
+
+        if (archiveInfo.packageName != context.packageName) {
+            return ApkVerificationResult.SignatureMismatch(
+                "APK package mismatch (${archiveInfo.packageName})"
+            )
+        }
+
+        val archiveCerts = extractSigningCertSha256s(archiveInfo)
+        if (archiveCerts.isEmpty()) {
+            return ApkVerificationResult.UnsignedApk
+        }
+
+        val installedInfo = getInstalledPackageCompat(pm, context.packageName)
+        val installedCerts = installedInfo?.let { extractSigningCertSha256s(it) }.orEmpty()
+        if (installedCerts.isNotEmpty() && archiveCerts.intersect(installedCerts).isEmpty()) {
+            return ApkVerificationResult.SignatureMismatch(
+                "APK signing certificate does not match installed app"
+            )
+        }
+
+        return ApkVerificationResult.Verified
+    }
+
+    fun computeFileSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buf = ByteArray(8192)
+            var read: Int
+            while (input.read(buf).also { read = it } != -1) {
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun hasZipHeader(file: File): Boolean {
+        return runCatching {
+            FileInputStream(file).use { input ->
+                val b0 = input.read()
+                val b1 = input.read()
+                b0 == 'P'.code && b1 == 'K'.code
+            }
+        }.getOrDefault(false)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getPackageArchiveCompat(pm: PackageManager, apkPath: String): PackageInfo? {
+        return runCatching {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            pm.getPackageArchiveInfo(apkPath, flags)
+        }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledPackageCompat(pm: PackageManager, packageName: String): PackageInfo? {
+        return runCatching {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                PackageManager.GET_SIGNATURES
+            }
+            pm.getPackageInfo(packageName, flags)
+        }.getOrNull()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun extractSigningCertSha256s(pkgInfo: PackageInfo): Set<String> {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val rawCerts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = pkgInfo.signingInfo
+            val signers = signingInfo?.apkContentsSigners?.takeIf { it.isNotEmpty() }
+                ?: signingInfo?.signingCertificateHistory
+            signers?.map { it.toByteArray() }
+        } else {
+            pkgInfo.signatures?.map { it.toByteArray() }
+        }.orEmpty()
+
+        return rawCerts.mapTo(LinkedHashSet()) { certBytes ->
+            digest.reset()
+            digest.digest(certBytes).joinToString("") { "%02x".format(it) }
+        }
+    }
+
     fun canInstallPackages(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
@@ -241,9 +374,12 @@ object AppUpdateManager {
         } else null
     }
 
-    fun installApk(context: Context, apkFile: File): Boolean {
+    fun installApk(context: Context, apkFile: File, expectedSha256: String? = null): Boolean {
         if (!apkFile.exists()) return false
         if (!canInstallPackages(context)) return false
+        if (verifyDownloadedApk(context, apkFile, expectedSha256) != ApkVerificationResult.Verified) {
+            return false
+        }
 
         val contentUri = FileProvider.getUriForFile(
             context,
@@ -260,9 +396,14 @@ object AppUpdateManager {
         return true
     }
 
-    private fun extractVersionCode(body: String): Int? {
+    internal fun extractVersionCode(body: String): Int? {
         val regex = Regex("""Version Code[^\d]*(\d+)""", RegexOption.IGNORE_CASE)
         return regex.find(body)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    }
+
+    internal fun extractSha256(body: String): String? {
+        val regex = Regex("""sha-?256\s*[:=\-]?\s*`?([a-fA-F0-9]{64})`?""", RegexOption.IGNORE_CASE)
+        return regex.find(body)?.groupValues?.getOrNull(1)?.lowercase()
     }
 
     private fun compareVersions(remote: String, current: String): Int {
@@ -284,7 +425,8 @@ object AppUpdateManager {
             .filter { line ->
                 line.isNotBlank() &&
                     !line.startsWith("- **Download APK**") &&
-                    !line.startsWith("- **Version Code**")
+                    !line.startsWith("- **Version Code**") &&
+                    !line.startsWith("- **SHA-256**", ignoreCase = true)
             }
             .joinToString("\n") { line ->
                 line.replace(Regex("""^#{1,6}\s*"""), "")

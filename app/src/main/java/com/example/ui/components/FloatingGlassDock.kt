@@ -51,12 +51,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.LocalSecondLiquidGlassEnabled
-import com.example.ui.glass.SecondLiquidGlassPillShape
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
-import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
@@ -75,7 +72,6 @@ fun FloatingGlassDock(
     modifier: Modifier = Modifier
 ) {
     val preset = LocalAppThemePreset.current
-    val useSecondGlass = LocalSecondLiquidGlassEnabled.current
     var showCreateTray by remember { mutableStateOf(false) }
 
     Column(
@@ -93,17 +89,11 @@ fun FloatingGlassDock(
             Row(
                 modifier = Modifier
                     .padding(bottom = 10.dp)
-                    .then(
-                        if (useSecondGlass) {
-                            Modifier.secondLiquidGlass(shape = SecondLiquidGlassPillShape)
-                        } else {
-                            Modifier.liquidGlass(
-                                isDark = isDark,
-                                tint = GlassTint.FROST,
-                                shape = RoundedCornerShape(28.dp),
-                                borderWidth = 1.2.dp
-                            )
-                        }
+                    .liquidGlass(
+                        isDark = isDark,
+                        tint = GlassTint.FROST,
+                        shape = RoundedCornerShape(28.dp),
+                        borderWidth = 1.2.dp
                     )
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -144,17 +134,11 @@ fun FloatingGlassDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(62.dp)
-                .then(
-                    if (useSecondGlass) {
-                        Modifier.secondLiquidGlass(shape = SecondLiquidGlassPillShape)
-                    } else {
-                        Modifier.liquidGlass(
-                            isDark = isDark,
-                            tint = GlassTint.FROST,
-                            shape = RoundedCornerShape(32.dp),
-                            borderWidth = 1.3.dp
-                        )
-                    }
+                .liquidGlass(
+                    isDark = isDark,
+                    tint = GlassTint.FROST,
+                    shape = RoundedCornerShape(32.dp),
+                    borderWidth = 1.3.dp
                 )
                 .padding(horizontal = 8.dp, vertical = 6.dp)
                 .testTag("floating_glass_dock"),
@@ -201,7 +185,7 @@ fun FloatingGlassDock(
             Spacer(modifier = Modifier.padding(horizontal = 2.dp))
 
             val lab = LocalAppearanceConfig.current.liquidGlassLab
-            val useGlassAdd = lab.enabled || LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
+            val useGlassAdd = lab.enabled || LocalLiquidGlassButtonsEnabled.current
             val addShape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.85f).coerceIn(10f, 24f).dp) else CircleShape
             Box(
                 modifier = Modifier
@@ -251,14 +235,9 @@ private fun DockDestinationItem(
     modifier: Modifier = Modifier
 ) {
     val preset = LocalAppThemePreset.current
-    val useSecondGlass = LocalSecondLiquidGlassEnabled.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current || useSecondGlass
-    val pillBg = when {
-        selected && useSecondGlass -> Color(0x33FFFFFF)
-        selected -> tint.copy(alpha = 0.16f)
-        else -> Color.Transparent
-    }
+    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current
+    val pillBg = if (selected) tint.copy(alpha = 0.16f) else Color.Transparent
     Column(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)

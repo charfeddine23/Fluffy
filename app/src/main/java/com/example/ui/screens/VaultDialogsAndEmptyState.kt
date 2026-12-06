@@ -48,8 +48,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -202,6 +206,7 @@ internal fun VaultLockGate(
     hasVaultPasskey: Boolean,
     passkeyAttempt: String,
     passkeyError: Boolean,
+    lockoutUntilMs: Long = 0L,
     onPasskeyChange: (String) -> Unit,
     onSubmitPasskey: () -> Unit,
     onTriggerBiometricUnlock: () -> Unit,
@@ -209,6 +214,19 @@ internal fun VaultLockGate(
     modifier: Modifier = Modifier
 ) {
     val activePreset = LocalAppThemePreset.current
+    var nowMs by remember(lockoutUntilMs) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lockoutUntilMs) {
+        if (lockoutUntilMs > System.currentTimeMillis()) {
+            while (lockoutUntilMs > System.currentTimeMillis()) {
+                nowMs = System.currentTimeMillis()
+                delay(500L)
+            }
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val remainingSec = ((lockoutUntilMs - nowMs).coerceAtLeast(0L) + 999L) / 1000L
+    val isLockedOut = remainingSec > 0L
+
     FrostedBackdrop(isDark = effectiveDark) {
         Column(
             modifier = modifier
@@ -350,6 +368,7 @@ internal fun VaultLockGate(
                             OutlinedTextField(
                                 value = passkeyAttempt,
                                 onValueChange = onPasskeyChange,
+                                enabled = !isLockedOut,
                                 label = {
                                     Text(
                                         tr(
@@ -369,7 +388,7 @@ internal fun VaultLockGate(
                                 },
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
-                                isError = passkeyError,
+                                isError = passkeyError || isLockedOut,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = textColor,
@@ -382,7 +401,19 @@ internal fun VaultLockGate(
                                     .testTag("vault_gate_passkey_input")
                             )
 
-                            if (passkeyError) {
+                            if (isLockedOut) {
+                                Text(
+                                    text = tr(
+                                        "تم تجاوز الحد المسموح — أعد المحاولة بعد ${remainingSec}ث",
+                                        "Trop de tentatives — réessayez dans ${remainingSec}s",
+                                        "Too many attempts — retry in ${remainingSec}s",
+                                        "Aṭas n tirmitin — ɛreḍ deg ${remainingSec}s"
+                                    ),
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFF43F5E),
+                                    textAlign = TextAlign.Center
+                                )
+                            } else if (passkeyError) {
                                 Text(
                                     text = tr(
                                         "رمز Passkey غير صحيح",
@@ -397,7 +428,7 @@ internal fun VaultLockGate(
 
                             FluffyButton(
                                 onClick = onSubmitPasskey,
-                                enabled = passkeyAttempt.isNotBlank(),
+                                enabled = !isLockedOut && passkeyAttempt.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = primaryAccent,
                                     contentColor = MaterialTheme.colorScheme.onPrimary

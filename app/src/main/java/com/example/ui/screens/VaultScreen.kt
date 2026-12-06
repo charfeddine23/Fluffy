@@ -101,11 +101,8 @@ import com.example.ui.components.groupChronologically
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.LocalBackdropHazeState
-import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.blurryEdgeMask
 import com.example.ui.glass.rememberTwoMillimetersDp
-import com.example.ui.glass.secondLiquidGlassSource
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import kotlinx.coroutines.delay
@@ -206,6 +203,7 @@ fun VaultScreen(
     isVaultActive: Boolean = true,
     vaultSessionId: Long = 0L,
     hasVaultPasskey: Boolean = false,
+    vaultLockoutUntilMs: Long = 0L,
     snackbarMessage: String? = null,
     onClearSnackbar: () -> Unit = {},
     onShowSnackbar: (String) -> Unit = {},
@@ -586,6 +584,7 @@ fun VaultScreen(
             hasVaultPasskey = hasVaultPasskey,
             passkeyAttempt = passkeyAttempt,
             passkeyError = passkeyError,
+            lockoutUntilMs = vaultLockoutUntilMs,
             onPasskeyChange = {
                 passkeyAttempt = it
                 passkeyError = false
@@ -702,21 +701,8 @@ fun VaultScreen(
         } else {
             FrostedBackdrop(isDark = effectiveDark, showBlurryEdges = false) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    val secondGlassActive = LocalSecondLiquidGlassEnabled.current
-                    val backdropHazeState = LocalBackdropHazeState.current
-                    var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
-                    val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                    val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    val listTopPadding = if (secondGlassActive) {
-                        if (floatingHeaderHeightPx > 0) {
-                            with(density) { floatingHeaderHeightPx.toDp() } + 6.dp
-                        } else {
-                            statusBarTopDp + 186.dp
-                        }
-                    } else {
-                        8.dp
-                    }
-                    val listBottomPadding = if (secondGlassActive) 28.dp + navBarBottomDp else 28.dp
+                    val listTopPadding = 8.dp
+                    val listBottomPadding = 28.dp
 
                     val vaultHeaderContent: @Composable (Modifier) -> Unit = { headerMod ->
                         Column(modifier = headerMod, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -831,7 +817,7 @@ fun VaultScreen(
                                 isArabic = isArabic,
                                 textColor = textColor,
                                 metaColor = metaColor,
-                                modifier = feedModifier.padding(top = if (secondGlassActive) listTopPadding else 0.dp)
+                                modifier = feedModifier
                             )
                         } else if (displayedItems.isEmpty()) {
                             Box(
@@ -1672,41 +1658,20 @@ fun VaultScreen(
                         }
                     }
 
-                    if (secondGlassActive) {
-                        Box(
-                            modifier = modifier
-                                .fillMaxSize()
-                                .testTag("vault_screen")
-                        ) {
-                            vaultFeedContent(
-                                Modifier
-                                    .fillMaxSize()
-                                    .secondLiquidGlassSource(backdropHazeState)
-                            )
-                            vaultHeaderContent(
-                                Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth()
-                                    .windowInsetsPadding(WindowInsets.statusBars)
-                                    .onSizeChanged { floatingHeaderHeightPx = it.height }
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = modifier
-                                .fillMaxSize()
-                                .windowInsetsPadding(WindowInsets.statusBars)
-                                .windowInsetsPadding(WindowInsets.navigationBars)
-                                .testTag("vault_screen"),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            vaultHeaderContent(Modifier.fillMaxWidth())
-                            vaultFeedContent(
-                                Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                            )
-                        }
+                    Column(
+                        modifier = modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .testTag("vault_screen"),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        vaultHeaderContent(Modifier.fillMaxWidth())
+                        vaultFeedContent(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
                     }
 
                     // Custom Frosted Glass Snackbar Host

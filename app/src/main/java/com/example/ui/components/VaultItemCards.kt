@@ -138,8 +138,9 @@ internal fun rememberVaultVisuals(
         AudioCloudPolicy.effectiveAudioByteSize(item.byteSize, item.localFilePath)
     }
     val isLocalOnlyAudio = isAudio && AudioCloudPolicy.isAudioOverCloudLimit(effectiveAudioBytes)
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isIntegrityValid = remember(item.id, item.sha256, item.localFilePath) {
-        LocalDeviceStorageManager.verifyVaultItemIntegrity(item)
+        LocalDeviceStorageManager.verifyVaultItemIntegrity(context, item)
     }
     val categoryLabel = metaNote?.category?.takeIf { it.isNotBlank() } ?: when {
         isAudio -> if (isArabic) "تسجيل صوتي" else "Audio"

@@ -28,10 +28,8 @@ import com.example.data.model.GlassTint
 import com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
 import com.example.ui.glass.LocalColoredContainerBorders
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
-import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import java.util.Locale
@@ -60,9 +58,10 @@ object ScannerGlassPalette {
         @ReadOnlyComposable
         get() {
             val preset = LocalAppThemePreset.current
+            val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
             val alpha = when {
-                preset.isGlassStyle && preset.isDark -> 0.80f
-                preset.isGlassStyle && !preset.isDark -> 0.88f
+                labEnabled && preset.isDark -> 0.80f
+                labEnabled && !preset.isDark -> 0.88f
                 else -> 0.95f
             }
             return preset.surface.copy(alpha = alpha)
@@ -73,10 +72,11 @@ object ScannerGlassPalette {
         @ReadOnlyComposable
         get() {
             val preset = LocalAppThemePreset.current
+            val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
             val base = lerp(preset.surface, preset.background, 0.22f)
             val alpha = when {
-                preset.isGlassStyle && preset.isDark -> 0.78f
-                preset.isGlassStyle && !preset.isDark -> 0.88f
+                labEnabled && preset.isDark -> 0.78f
+                labEnabled && !preset.isDark -> 0.88f
                 else -> 0.95f
             }
             return base.copy(alpha = alpha)
@@ -87,9 +87,10 @@ object ScannerGlassPalette {
         @ReadOnlyComposable
         get() {
             val preset = LocalAppThemePreset.current
+            val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
             val alpha = when {
-                preset.isGlassStyle && preset.isDark -> 0.90f
-                preset.isGlassStyle && !preset.isDark -> 0.94f
+                labEnabled && preset.isDark -> 0.90f
+                labEnabled && !preset.isDark -> 0.94f
                 else -> 0.98f
             }
             return preset.surfaceVariant.copy(alpha = alpha)
@@ -379,12 +380,6 @@ fun Modifier.iosLiquidGlass(
     val preset = LocalAppThemePreset.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
     val isOverlayPanel = fillAlpha >= 0.90f
-    if (LocalSecondLiquidGlassEnabled.current && !isOverlayPanel) {
-        return this.secondLiquidGlass(
-            shape = shape,
-            isSelected = glowAccent
-        )
-    }
     if (isOverlayPanel) {
         val adaptedShape = if (lab.enabled) {
             if (shape == CircleShape) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 32f).dp)

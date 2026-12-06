@@ -203,9 +203,9 @@ fun SpotlightCommandSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         val lab = LocalAppearanceConfig.current.liquidGlassLab
-        val backdropAlpha = if (lab.enabled || preset.isGlassStyle) {
+        val backdropAlpha = if (lab.enabled) {
             com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
-        } else if (isDark) 0.95f else 0.95f
+        } else 0.95f
         Box(
             modifier = Modifier
                 .fillMaxSize()

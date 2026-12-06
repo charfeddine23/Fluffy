@@ -114,45 +114,69 @@ object AudioStorageManager {
 
     fun computeDurationSec(context: Context, pathOrUri: String): Int {
         if (pathOrUri.isBlank()) return 0
-        val retrieved = runCatching {
-            val retriever = MediaMetadataRetriever()
-            try {
-                if (pathOrUri.startsWith("content://")) {
-                    retriever.setDataSource(context.applicationContext, Uri.parse(pathOrUri))
+        var tempDecryptedFile: File? = null
+        val targetPathOrUri = if (!pathOrUri.startsWith("content://")) {
+            val rawFile = File(pathOrUri)
+            if (NotesVaultCryptoHelper.isEncryptedFile(rawFile)) {
+                val tmpDir = File(context.applicationContext.cacheDir, "vault_audio_probe_tmp").apply { mkdirs() }
+                val ext = rawFile.extension.ifBlank { "m4a" }
+                val tmp = File(tmpDir, "probe_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.$ext")
+                if (NotesVaultCryptoHelper.decryptFileToTempFile(context, rawFile, tmp)) {
+                    tempDecryptedFile = tmp
+                    tmp.absolutePath
                 } else {
-                    retriever.setDataSource(pathOrUri)
+                    pathOrUri
                 }
-                val durationMs = retriever
-                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull() ?: 0L
-                if (durationMs > 0L) ((durationMs + 500L) / 1000L).toInt().coerceAtLeast(1) else 0
-            } finally {
-                retriever.release()
+            } else {
+                pathOrUri
             }
-        }.getOrDefault(0)
-        if (retrieved > 0) return retrieved
-
-        // Fallback: parse RIFF/WAV header byte rate if local .wav file
-        if (!pathOrUri.startsWith("content://") && pathOrUri.endsWith(".wav", ignoreCase = true)) {
-            val f = File(pathOrUri)
-            if (f.exists() && f.length() > 44L) {
-                return runCatching {
-                    java.io.RandomAccessFile(f, "r").use { raf ->
-                        raf.seek(28L)
-                        val b0 = raf.read()
-                        val b1 = raf.read()
-                        val b2 = raf.read()
-                        val b3 = raf.read()
-                        val byteRate = b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
-                        val dataBytes = (f.length() - 44L).coerceAtLeast(0L)
-                        if (byteRate > 0) {
-                            ((dataBytes + byteRate / 2L) / byteRate.toLong()).toInt().coerceAtLeast(1)
-                        } else 1
-                    }
-                }.getOrDefault(1)
-            }
+        } else {
+            pathOrUri
         }
-        return 0
+
+        try {
+            val retrieved = runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    if (targetPathOrUri.startsWith("content://")) {
+                        retriever.setDataSource(context.applicationContext, Uri.parse(targetPathOrUri))
+                    } else {
+                        retriever.setDataSource(targetPathOrUri)
+                    }
+                    val durationMs = retriever
+                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull() ?: 0L
+                    if (durationMs > 0L) ((durationMs + 500L) / 1000L).toInt().coerceAtLeast(1) else 0
+                } finally {
+                    retriever.release()
+                }
+            }.getOrDefault(0)
+            if (retrieved > 0) return retrieved
+
+            // Fallback: parse RIFF/WAV header byte rate if local .wav file
+            if (!targetPathOrUri.startsWith("content://") && targetPathOrUri.endsWith(".wav", ignoreCase = true)) {
+                val f = File(targetPathOrUri)
+                if (f.exists() && f.length() > 44L) {
+                    return runCatching {
+                        java.io.RandomAccessFile(f, "r").use { raf ->
+                            raf.seek(28L)
+                            val b0 = raf.read()
+                            val b1 = raf.read()
+                            val b2 = raf.read()
+                            val b3 = raf.read()
+                            val byteRate = b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+                            val dataBytes = (f.length() - 44L).coerceAtLeast(0L)
+                            if (byteRate > 0) {
+                                ((dataBytes + byteRate / 2L) / byteRate.toLong()).toInt().coerceAtLeast(1)
+                            } else 1
+                        }
+                    }.getOrDefault(1)
+                }
+            }
+            return 0
+        } finally {
+            runCatching { tempDecryptedFile?.delete() }
+        }
     }
 
     suspend fun importAudioFromUri(context: Context, uri: Uri): ImportedAudioInfo =

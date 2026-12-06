@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Fluffy</string>
+    <string name="widget_pinned_note_label">Note épinglée Fluffy</string>
+    <string name="widget_pinned_note_desc">Affichez votre note épinglée et cochez vos tâches depuis l\'écran d\'accueil</string>
+    <string name="widget_quick_capture_label">Capture rapide Fluffy</string>
+    <string name="widget_quick_capture_desc">Créez instantanément une note, une liste, un mémo vocal ou un scan</string>
+    <string name="widget_empty_title">Notes Fluffy</string>
+    <string name="widget_empty_subtitle">Appuyez pour créer ou épingler une note</string>
+    <string name="widget_action_note">+ Note</string>
+    <string name="widget_action_tasks">✓ Tâches</string>
+    <string name="widget_action_voice">🎙 Vocal</string>
+    <string name="widget_action_scan">📷 Scanner</string>
+</resources>

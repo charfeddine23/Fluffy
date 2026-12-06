@@ -1,13 +1,11 @@
 package com.example.ui.glass
 
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,31 +13,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -48,16 +30,13 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -274,12 +253,6 @@ fun Modifier.liquidGlassButtonSurface(
 ): Modifier {
     @Suppress("UNUSED_VARIABLE")
     val ignoredElevation = elevation
-    if (LocalSecondLiquidGlassEnabled.current) {
-        return this.secondLiquidGlass(
-            shape = shape,
-            isSelected = isPressed || (!isOutlined && accentTint != null)
-        )
-    }
     val preset = LocalAppThemePreset.current
     val coloredBorders = LocalColoredContainerBorders.current
     val appearance = LocalAppearanceConfig.current
@@ -399,7 +372,7 @@ fun Modifier.adaptiveGlassButtonSurface(
     adaptCircleCornerInLab: Boolean = true
 ): Modifier {
     val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
+    val glassActive = lab.enabled || LocalLiquidGlassButtonsEnabled.current
     if (glassActive) {
         val resolvedShape = if (lab.enabled && (shape != CircleShape || adaptCircleCornerInLab)) {
             val radius = if (shape == CircleShape) {
@@ -500,16 +473,8 @@ fun LiquidGlassButton(
         brush = style.borderBrush
     )
 
-    val backdropModifier = if (lab.enabled) {
-        Modifier.liquidGlassOpticalShader(
-            config = lab,
-            tintColor = style.smokedSurfaceTop,
-            accentColor = style.resolvedAccent ?: preset.primary,
-            cornerRadiusDpOverride = lab.cornerRadiusDp
-        )
-    } else {
-        blurModifier
-    }
+    // Fast GPU path: skip per-button RuntimeShader offscreen FBOs; DrawScope overlay handles Lab optics cleanly.
+    val backdropModifier = blurModifier
 
     Box(
         modifier = modifier
@@ -738,9 +703,8 @@ fun FluffyButton(
     accentTint: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    val secondGlass = LocalSecondLiquidGlassEnabled.current
     val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass && !labEnabled) {
+    if (!LocalLiquidGlassButtonsEnabled.current && !labEnabled) {
         Button(
             onClick = onClick,
             modifier = modifier,
@@ -748,18 +712,6 @@ fun FluffyButton(
             shape = shape,
             colors = colors,
             contentPadding = contentPadding,
-            content = content
-        )
-        return
-    }
-
-    if (secondGlass) {
-        FluffySecondLiquidGlassButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            contentPadding = contentPadding,
-            isOutlined = false,
             content = content
         )
         return
@@ -793,9 +745,8 @@ fun FluffyOutlinedButton(
     accentTint: Color? = null,
     content: @Composable RowScope.() -> Unit
 ) {
-    val secondGlass = LocalSecondLiquidGlassEnabled.current
     val labEnabled = LocalAppearanceConfig.current.liquidGlassLab.enabled
-    if (!LocalLiquidGlassButtonsEnabled.current && !secondGlass && !labEnabled) {
+    if (!LocalLiquidGlassButtonsEnabled.current && !labEnabled) {
         OutlinedButton(
             onClick = onClick,
             modifier = modifier,
@@ -804,18 +755,6 @@ fun FluffyOutlinedButton(
             border = border,
             colors = colors,
             contentPadding = contentPadding,
-            content = content
-        )
-        return
-    }
-
-    if (secondGlass) {
-        FluffySecondLiquidGlassButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            contentPadding = contentPadding,
-            isOutlined = true,
             content = content
         )
         return
@@ -830,65 +769,6 @@ fun FluffyOutlinedButton(
         isOutlined = true,
         content = content
     )
-}
-
-@Composable
-private fun FluffySecondLiquidGlassButton(
-    onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    contentPadding: PaddingValues,
-    isOutlined: Boolean,
-    content: @Composable RowScope.() -> Unit
-) {
-    val preset = LocalAppThemePreset.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
-        label = "fluffy_second_glass_btn_scale"
-    )
-    val ink = if (preset.isDark) Color.White else preset.onSurface
-
-    Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .alpha(if (enabled) 1f else 0.48f)
-            .secondLiquidGlass(
-                shape = SecondLiquidGlassPillShape,
-                isSelected = !isOutlined || isPressed
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = ink),
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            modifier = Modifier.padding(contentPadding),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CompositionLocalProvider(LocalContentColor provides ink) {
-                ProvideTextStyle(
-                    value = MaterialTheme.typography.labelLarge.copy(
-                        color = ink,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                ) {
-                    content()
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -936,16 +816,8 @@ private fun FluffyLiquidGlassContainerButton(
         Modifier
     }
 
-    val containerBackdropModifier = if (lab.enabled) {
-        Modifier.liquidGlassOpticalShader(
-            config = lab,
-            tintColor = style.smokedSurfaceTop,
-            accentColor = style.resolvedAccent ?: preset.primary,
-            cornerRadiusDpOverride = lab.cornerRadiusDp
-        )
-    } else {
-        blurModifier
-    }
+    // Fast GPU path: avoid per-button offscreen RenderEffect shaders; DrawScope overlay handles Lab optics.
+    val containerBackdropModifier = blurModifier
 
     Box(
         modifier = modifier
@@ -1055,213 +927,6 @@ private fun FluffyLiquidGlassContainerButton(
                     )
                 ) {
                     content()
-                }
-            }
-        }
-    }
-}
-
-/**
- * Interactive preview screen over a vibrant multi-orb canvas showcasing [LiquidGlassButton]
- * and [LiquidGlassPillButton] variants in Dark & Light Mode, plus a master switch to activate
- * Liquid Glass Buttons across the entire Fluffy application.
- */
-@Composable
-fun LiquidGlassDemoScreen(
-    isArabic: Boolean,
-    isGloballyEnabled: Boolean,
-    onToggleGlobal: (Boolean) -> Unit,
-    onBack: (() -> Unit)? = null,
-    scrollable: Boolean = true,
-    modifier: Modifier = Modifier
-) {
-    val preset = LocalAppThemePreset.current
-    var previewDark by remember(preset.isDark) { mutableStateOf(preset.isDark) }
-    var tapFeedback by remember { mutableStateOf(0) }
-
-    val canvasBg by animateColorAsState(
-        targetValue = if (previewDark == preset.isDark) {
-            preset.background
-        } else if (previewDark) {
-            Color(0xFF070B18)
-        } else {
-            Color(0xFFEEF4FF)
-        },
-        animationSpec = tween(280),
-        label = "demo_canvas_bg"
-    )
-    val textColor = if (previewDark == preset.isDark) preset.onSurface else if (previewDark) Color.White else Color(0xFF0F172A)
-    val subTextColor = if (previewDark == preset.isDark) preset.onSurfaceVariant else if (previewDark) Color(0xFFCBD5E1) else Color(0xFF475569)
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .testTag("liquid_glass_demo_screen"),
-        color = canvasBg
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Theme-harmonized multi-orb refractive background so blur & specular highlights stand out clearly
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width.coerceAtLeast(1f)
-                val h = size.height.coerceAtLeast(1f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(preset.primary.copy(alpha = 0.68f), Color.Transparent),
-                        center = Offset(w * 0.20f, h * 0.24f),
-                        radius = w * 0.56f
-                    ),
-                    center = Offset(w * 0.20f, h * 0.24f),
-                    radius = w * 0.56f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(preset.secondary.copy(alpha = 0.68f), Color.Transparent),
-                        center = Offset(w * 0.82f, h * 0.42f),
-                        radius = w * 0.58f
-                    ),
-                    center = Offset(w * 0.82f, h * 0.42f),
-                    radius = w * 0.58f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(preset.tertiary.copy(alpha = 0.56f), Color.Transparent),
-                        center = Offset(w * 0.35f, h * 0.84f),
-                        radius = w * 0.52f
-                    ),
-                    center = Offset(w * 0.35f, h * 0.84f),
-                    radius = w * 0.52f
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (onBack != null) {
-                        LiquidGlassPillButton(
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = if (isArabic) "رجوع" else "Back",
-                            onClick = onBack,
-                            isDarkOverride = previewDark,
-                            testTag = "liquid_glass_demo_back_btn"
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-
-                    LiquidGlassPillButton(
-                        icon = if (previewDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = if (previewDark) "Light preview" else "Dark preview",
-                        label = if (previewDark) {
-                            if (isArabic) "داكن" else "Dark"
-                        } else {
-                            if (isArabic) "فاتح" else "Light"
-                        },
-                        onClick = { previewDark = !previewDark },
-                        isDarkOverride = previewDark,
-                        testTag = "liquid_glass_demo_theme_toggle"
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = if (isArabic) "معاينة أزرار Liquid Glass" else "Liquid Glass Buttons",
-                        color = textColor,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Text(
-                        text = if (isArabic) {
-                            "ضبابية خلفية حقيقية، لمعان زجاجي علوي، وحركة ضغط مرنة بتردد عالٍ."
-                        } else {
-                            "Real optical backdrop blur, top-left specular refraction & spring touch physics."
-                        },
-                        color = subTextColor,
-                        fontSize = 12.5.sp
-                    )
-                }
-
-                // Standard primary Liquid Glass Button (24.dp corner radius + leading & trailing icons)
-                LiquidGlassButton(
-                    text = if (isGloballyEnabled) {
-                        if (isArabic) "مفعّل في كل التطبيق ✓" else "Active Across Entire App ✓"
-                    } else {
-                        if (isArabic) "تفعيل في كل التطبيق" else "Enable Across Entire App"
-                    },
-                    onClick = {
-                        tapFeedback++
-                        onToggleGlobal(!isGloballyEnabled)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (isGloballyEnabled) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    },
-                    cornerRadius = 24.dp,
-                    accentTint = if (isGloballyEnabled) Color(0xFF10B981) else Color(0xFF38BDF8),
-                    isDarkOverride = previewDark,
-                    testTag = "liquid_glass_demo_primary_btn"
-                )
-
-                // Pill & Icon Liquid Glass Button Variants
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LiquidGlassButton(
-                        text = if (isArabic) "تجربة اللمس ($tapFeedback)" else "Test Glass ($tapFeedback)",
-                        onClick = { tapFeedback++ },
-                        modifier = Modifier.weight(1f),
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        accentTint = Color(0xFFA855F7),
-                        isDarkOverride = previewDark,
-                        testTag = "liquid_glass_demo_secondary_btn"
-                    )
-
-                    LiquidGlassPillButton(
-                        icon = Icons.Rounded.PlayArrow,
-                        contentDescription = "Play",
-                        onClick = { tapFeedback++ },
-                        accentTint = Color(0xFF38BDF8),
-                        isDarkOverride = previewDark,
-                        testTag = "liquid_glass_demo_icon_pill"
-                    )
-
-                    LiquidGlassPillButton(
-                        icon = Icons.Rounded.Share,
-                        contentDescription = "Share",
-                        label = if (isArabic) "مشاركة" else "Share",
-                        onClick = { tapFeedback++ },
-                        accentTint = Color(0xFFF43F5E),
-                        isDarkOverride = previewDark,
-                        testTag = "liquid_glass_demo_label_pill"
-                    )
                 }
             }
         }

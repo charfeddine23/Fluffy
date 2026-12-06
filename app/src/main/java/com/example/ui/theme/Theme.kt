@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import com.example.ui.glass.LocalColoredContainerBorders
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 
 val LocalAppFontFamily = staticCompositionLocalOf<FontFamily> { FontFamily.SansSerif }
 val LocalAppFontOption = staticCompositionLocalOf<AppFontOption> { AppFontCatalog.defaultFont }
@@ -21,8 +20,6 @@ fun FluffyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     themePreset: AppThemePreset = if (darkTheme) AppThemeRegistry.defaultDark else AppThemeRegistry.defaultLight,
     coloredContainerBorders: Boolean = true,
-    liquidGlassButtonsEnabled: Boolean = appearanceConfig.liquidGlassLab.enabled,
-    secondLiquidGlassEnabled: Boolean = false,
     fontOption: AppFontOption = AppFontCatalog.defaultFont,
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     content: @Composable () -> Unit
@@ -70,8 +67,7 @@ fun FluffyTheme(
     CompositionLocalProvider(
         LocalAppThemePreset provides themePreset,
         LocalColoredContainerBorders provides coloredContainerBorders,
-        LocalLiquidGlassButtonsEnabled provides (liquidGlassButtonsEnabled || appearanceConfig.liquidGlassLab.enabled),
-        LocalSecondLiquidGlassEnabled provides secondLiquidGlassEnabled,
+        LocalLiquidGlassButtonsEnabled provides appearanceConfig.liquidGlassLab.enabled,
         LocalAppFontFamily provides fontOption.fontFamily,
         LocalAppFontOption provides fontOption,
         LocalAppearanceConfig provides appearanceConfig

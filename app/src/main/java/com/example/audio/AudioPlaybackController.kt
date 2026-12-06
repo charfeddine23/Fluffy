@@ -18,12 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.example.data.storage.NotesVaultCryptoHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 
@@ -36,6 +38,9 @@ class AudioPlaybackController(
     private var focusRequest: AudioFocusRequest? = null
     private var mediaPlayer: MediaPlayer? = null
     private var tickerJob: Job? = null
+    private var prepareJob: Job? = null
+    private var prepareGeneration: Long = 0L
+    private var tempDecryptedPlaybackFile: File? = null
 
     var activeTrackId by mutableStateOf<String?>(null)
         private set
@@ -96,7 +101,62 @@ class AudioPlaybackController(
         currentPositionMs = 0L
         totalDurationMs = fallbackDurationSec.coerceAtLeast(1) * 1000L
         isPreparing = true
+        prepareGeneration++
+        val callGen = prepareGeneration
 
+        if (!isContentUri) {
+            val file = File(sourcePathOrUri)
+            if (NotesVaultCryptoHelper.isEncryptedFile(file)) {
+                prepareJob = scope.launch {
+                    val decryptedFile = withContext(Dispatchers.IO) {
+                        val tmpDir = File(context.applicationContext.cacheDir, "vault_audio_play_tmp").apply {
+                            if (!exists()) mkdirs()
+                        }
+                        val ext = file.extension.ifBlank { "m4a" }
+                        val tmp = File(tmpDir, "play_${System.currentTimeMillis()}_${file.hashCode().toUInt()}.$ext")
+                        val ok = NotesVaultCryptoHelper.decryptFileToTempFile(context, file, tmp)
+                        if (ok && tmp.exists() && tmp.length() > 0L) tmp else {
+                            runCatching { tmp.delete() }
+                            null
+                        }
+                    }
+                    if (!isActive || callGen != prepareGeneration) {
+                        runCatching { decryptedFile?.delete() }
+                        return@launch
+                    }
+                    if (decryptedFile == null) {
+                        isPreparing = false
+                        stopInternal(resetTrackId = false)
+                        activeTrackId = trackId
+                        lastError = "PLAYBACK_DECRYPT_ERROR"
+                        return@launch
+                    }
+                    tempDecryptedPlaybackFile = decryptedFile
+                    prepareMediaPlayer(
+                        trackId = trackId,
+                        sourcePathOrUri = decryptedFile.absolutePath,
+                        isContentUri = false,
+                        fallbackDurationSec = fallbackDurationSec
+                    )
+                }
+                return
+            }
+        }
+
+        prepareMediaPlayer(
+            trackId = trackId,
+            sourcePathOrUri = sourcePathOrUri,
+            isContentUri = isContentUri,
+            fallbackDurationSec = fallbackDurationSec
+        )
+    }
+
+    private fun prepareMediaPlayer(
+        trackId: String,
+        sourcePathOrUri: String,
+        isContentUri: Boolean,
+        fallbackDurationSec: Int
+    ) {
         runCatching {
             val mp = MediaPlayer()
             mp.setAudioAttributes(
@@ -251,6 +311,9 @@ class AudioPlaybackController(
     }
 
     private fun stopInternal(resetTrackId: Boolean) {
+        prepareGeneration++
+        prepareJob?.cancel()
+        prepareJob = null
         tickerJob?.cancel()
         tickerJob = null
         isPreparing = false
@@ -266,6 +329,8 @@ class AudioPlaybackController(
             }
         }
         mediaPlayer = null
+        runCatching { tempDecryptedPlaybackFile?.delete() }
+        tempDecryptedPlaybackFile = null
         isPlaying = false
         currentPositionMs = 0L
         if (resetTrackId) {

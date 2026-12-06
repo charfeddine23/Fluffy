@@ -75,7 +75,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
@@ -386,7 +385,7 @@ private fun HorizontalCapsuleOrbButton(
         tintColor.copy(alpha = 0.55f).compositeOver(baseOpaqueSurface)
     }
 
-    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current
+    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
     Box(
         modifier = modifier
             .size(48.dp)
@@ -526,7 +525,6 @@ internal fun VerticalGlassStackMenu(
                     }
 
                     val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current ||
-                        LocalSecondLiquidGlassEnabled.current ||
                         LocalAppearanceConfig.current.liquidGlassLab.enabled
                     Row(
                         modifier = Modifier
@@ -966,7 +964,7 @@ private fun DialSegmentButton(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val lab = LocalAppearanceConfig.current.liquidGlassLab
-        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalSecondLiquidGlassEnabled.current || lab.enabled
+        val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || lab.enabled
         val orbShape = if (lab.enabled) RoundedCornerShape((lab.cornerRadiusDp * 0.78f).coerceIn(8f, 28f).dp) else CircleShape
         Box(
             modifier = Modifier
@@ -1170,7 +1168,6 @@ private fun MosaicTileButton(
             .testTag(action.testTag)
             .then(
                 if (LocalLiquidGlassButtonsEnabled.current ||
-                    LocalSecondLiquidGlassEnabled.current ||
                     LocalAppearanceConfig.current.liquidGlassLab.enabled
                 ) {
                     Modifier.liquidGlassButtonSurface(
@@ -1283,7 +1280,6 @@ private fun CornerMorphFabAnchor(
             }
             .then(
                 if (LocalLiquidGlassButtonsEnabled.current ||
-                    LocalSecondLiquidGlassEnabled.current ||
                     LocalAppearanceConfig.current.liquidGlassLab.enabled
                 ) {
                     val lab = LocalAppearanceConfig.current.liquidGlassLab
@@ -1361,7 +1357,6 @@ internal fun FloatingPlusButtonCore(
             }
             .then(
                 if (LocalLiquidGlassButtonsEnabled.current ||
-                    LocalSecondLiquidGlassEnabled.current ||
                     LocalAppearanceConfig.current.liquidGlassLab.enabled
                 ) {
                     val lab = LocalAppearanceConfig.current.liquidGlassLab

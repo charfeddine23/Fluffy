@@ -24,15 +24,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,28 +47,51 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.tr
+import kotlinx.coroutines.delay
 
 @Composable
 fun BiometricLockScreen(
     isDark: Boolean,
     isArabic: Boolean,
     onTriggerAuth: () -> Unit,
-    errorMessage: String? = null
+    errorMessage: String? = null,
+    hasPasskeyFallback: Boolean = false,
+    lockoutUntilMs: Long = 0L,
+    onVerifyPasskey: ((String) -> Boolean)? = null
 ) {
     // Automatically trigger biometric prompt on first entry
     LaunchedEffect(Unit) {
         onTriggerAuth()
     }
+
+    var passkeyInput by remember { mutableStateOf("") }
+    var passkeyError by remember { mutableStateOf(false) }
+    var nowMs by remember(lockoutUntilMs) { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(lockoutUntilMs) {
+        if (lockoutUntilMs > System.currentTimeMillis()) {
+            while (lockoutUntilMs > System.currentTimeMillis()) {
+                nowMs = System.currentTimeMillis()
+                delay(500L)
+            }
+            nowMs = System.currentTimeMillis()
+        }
+    }
+
+    val remainingSec = ((lockoutUntilMs - nowMs).coerceAtLeast(0L) + 999L) / 1000L
+    val isLockedOut = remainingSec > 0L
 
     val infiniteTransition = rememberInfiniteTransition(label = "lock_pulse")
     val pulseScale by infiniteTransition.animateFloat(
@@ -174,7 +204,7 @@ fun BiometricLockScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(28.dp))
 
                     // Primary Unlock Button
                     val useGlassButtons = LocalLiquidGlassButtonsEnabled.current
@@ -202,10 +232,113 @@ fun BiometricLockScreen(
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
-                                text = if (isArabic) "فتح القفل بالبصمة" else "Unlock with Biometrics",
+                                text = tr(
+                                    "فتح القفل بالبصمة",
+                                    "Déverrouiller par empreinte",
+                                    "Unlock with Biometrics",
+                                    "Ldi s uḍad"
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                                 color = btnFg
+                            )
+                        }
+                    }
+
+                    if (hasPasskeyFallback && onVerifyPasskey != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedTextField(
+                            value = passkeyInput,
+                            onValueChange = {
+                                passkeyInput = it
+                                passkeyError = false
+                            },
+                            enabled = !isLockedOut,
+                            label = {
+                                Text(
+                                    tr(
+                                        "أو أدخل رمز Passkey",
+                                        "Ou entrez votre Passkey",
+                                        "Or enter Passkey",
+                                        "Neɣ sekcem Passkey"
+                                    )
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Key,
+                                    contentDescription = null,
+                                    tint = Color(0xFF38BDF8)
+                                )
+                            },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            isError = passkeyError || isLockedOut,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = textColor,
+                                unfocusedTextColor = textColor,
+                                focusedBorderColor = Color(0xFF38BDF8),
+                                unfocusedBorderColor = metaColor.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("app_lock_passkey_input")
+                        )
+
+                        if (isLockedOut) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = tr(
+                                    "محاولات خاطئة كثيرة — أعد المحاولة بعد ${remainingSec}ث",
+                                    "Trop de tentatives — réessayez dans ${remainingSec}s",
+                                    "Too many attempts — retry in ${remainingSec}s",
+                                    "Aṭas n tirmitin — ɛreḍ deg ${remainingSec}s"
+                                ),
+                                fontSize = 12.sp,
+                                color = Color(0xFFEF4444),
+                                textAlign = TextAlign.Center
+                            )
+                        } else if (passkeyError) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = tr(
+                                    "رمز Passkey غير صحيح",
+                                    "Passkey incorrect",
+                                    "Incorrect Passkey",
+                                    "Passkey mačči d ameɣtu"
+                                ),
+                                fontSize = 12.sp,
+                                color = Color(0xFFEF4444)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        FluffyOutlinedButton(
+                            onClick = {
+                                if (!onVerifyPasskey(passkeyInput)) {
+                                    passkeyError = true
+                                } else {
+                                    passkeyInput = ""
+                                    passkeyError = false
+                                }
+                            },
+                            enabled = !isLockedOut && passkeyInput.isNotBlank(),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("app_lock_passkey_submit")
+                        ) {
+                            Text(
+                                text = tr(
+                                    "فتح بـ Passkey",
+                                    "Déverrouiller avec Passkey",
+                                    "Unlock with Passkey",
+                                    "Ldi s Passkey"
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = textColor
                             )
                         }
                     }

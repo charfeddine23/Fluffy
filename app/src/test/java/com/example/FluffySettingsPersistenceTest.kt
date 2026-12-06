@@ -59,7 +59,7 @@ class FluffySettingsPersistenceTest {
         vm1.setViewMode(NotesViewMode.MAGAZINE)
         vm1.setVaultViewMode(NotesViewMode.LIST)
         vm1.setColoredBordersEnabled(false)
-        assertFalse(vm1.isLiquidGlassButtonsEnabled.value)
+        assertFalse(vm1.appearanceConfig.value.liquidGlassLab.enabled)
         vm1.updateLiquidGlassLab { it.copy(enabled = true) }
         vm1.setFabMenuStyle(FabMenuStyle.ORBITAL_ARC)
         vm1.setCustomFabMenuEnabled(false) // switches to ORIGINAL while keeping lastCustomFabMenuStyle
@@ -89,7 +89,6 @@ class FluffySettingsPersistenceTest {
         assertEquals(NotesViewMode.LIST, vm2.vaultViewMode.value)
         assertFalse(vm2.isColoredBordersEnabled.value)
         assertTrue(vm2.appearanceConfig.value.liquidGlassLab.enabled)
-        assertTrue(vm2.isLiquidGlassButtonsEnabled.value)
         assertEquals(FabMenuStyle.ORIGINAL, vm2.fabMenuStyle.value)
         vm2.setCustomFabMenuEnabled(true)
         assertEquals(FabMenuStyle.ORBITAL_ARC, vm2.fabMenuStyle.value)
@@ -121,8 +120,6 @@ class FluffySettingsPersistenceTest {
             appLanguageCode = AppLanguage.FRENCH.code,
             nonScreenshotEnabled = true,
             coloredContainerBorders = false,
-            liquidGlassButtonsEnabled = false,
-            secondLiquidGlassEnabled = true,
             liquidGlassLabEnabled = true,
             notesViewMode = NotesViewMode.GALLERY.id,
             fabMenuStyle = FabMenuStyle.DIAMOND_MOSAIC.id,
@@ -156,7 +153,7 @@ class FluffySettingsPersistenceTest {
         assertEquals(NotesViewMode.GALLERY, vm.viewMode.value)
         assertEquals(NotesViewMode.MAGAZINE, vm.vaultViewMode.value)
         assertFalse(vm.isColoredBordersEnabled.value)
-        assertTrue(vm.isLiquidGlassButtonsEnabled.value)
+        assertTrue(vm.appearanceConfig.value.liquidGlassLab.enabled)
         assertEquals(FabMenuStyle.DIAMOND_MOSAIC, vm.fabMenuStyle.value)
         assertEquals("monospace", vm.selectedFontId.value)
         assertEquals("Study", vm.selectedCategory.value)

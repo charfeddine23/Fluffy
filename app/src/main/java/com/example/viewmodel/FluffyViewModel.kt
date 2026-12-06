@@ -34,7 +34,6 @@ import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.CardCornerStyle
 import com.example.ui.theme.CardPreviewDensity
-import com.example.ui.theme.GlassIntensity
 import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.ThemeModeOption
 import com.example.ui.theme.translateText
@@ -142,7 +141,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             ),
             appFontScale = prefs.getFloat("appearance_font_scale", 1.0f).coerceIn(0.85f, 1.35f),
             lineHeightMultiplier = prefs.getFloat("appearance_line_height", 1.0f).coerceIn(0.95f, 1.40f),
-            glassIntensity = GlassIntensity.BALANCED,
             cardCornerStyle = CardCornerStyle.fromId(prefs.getString("appearance_card_corner_style", CardCornerStyle.BALANCED.id)),
             backdropOrbMode = BackdropOrbMode.fromId(prefs.getString("appearance_orb_mode", BackdropOrbMode.STATIC.id)),
             customWallpaperPath = prefs.getString("appearance_wallpaper_path", "")
@@ -172,9 +170,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             )
         )
     )
-    val isLiquidGlassButtonsEnabled: StateFlow<Boolean> = appearanceConfig
-        .map { it.liquidGlassLab.enabled }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, appearanceConfig.value.liquidGlassLab.enabled)
 
     // Biometric Authentication, App Lock, Non-Screenshot & Vault Lock (Biometric + Passkey)
     val isBiometricEnabled = MutableStateFlow(prefs.getBoolean("biometric_enabled", false))
@@ -182,6 +177,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val isScreenshotProtectionEnabled = MutableStateFlow(prefs.getBoolean("non_screenshot_enabled", false))
     val isVaultLockEnabled = MutableStateFlow(prefs.getBoolean("vault_lock_enabled", false))
     val hasVaultPasskey = MutableStateFlow(!prefs.getString("vault_passkey_hash", "").isNullOrBlank())
+    val vaultPasskeyLockoutUntilMs = MutableStateFlow(prefs.getLong("vault_passkey_lockout_until_ms", 0L))
     val isVaultUnlockedForSession = MutableStateFlow(false)
     val vaultSessionId = MutableStateFlow(0L)
 
@@ -285,7 +281,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         vaultNoteMetaMap,
         vaultSortOrderIds,
         vaultSortOrder
-    ) { items, metaMap, orderIds, sortMode ->
+    ) { encryptedItems, metaMap, orderIds, sortMode ->
+        val items = withContext(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            encryptedItems.map { LocalDeviceStorageManager.decryptVaultItemFromStorage(app, it) }
+        }
         if (sortMode != NotesSortOrder.CUSTOM) {
             sortVaultItemsList(items, metaMap, sortMode)
         } else {
@@ -1359,14 +1359,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         profileFirstName = profileFirstName.value,
         profileLastName = profileLastName.value,
         profileAvatarChoice = profileAvatarChoice.value,
-        liquidGlassButtonsEnabled = appearanceConfig.value.liquidGlassLab.enabled,
-        secondLiquidGlassEnabled = false,
         notesSortOrder = notesSortOrder.value.id,
         floatingGlassDockEnabled = isFloatingGlassDockEnabled.value,
         themeMode = appearanceConfig.value.themeMode.id,
         appFontScale = appearanceConfig.value.appFontScale,
         lineHeightMultiplier = appearanceConfig.value.lineHeightMultiplier,
-        glassIntensity = GlassIntensity.BALANCED.id,
         cardCornerStyle = appearanceConfig.value.cardCornerStyle.id,
         backdropOrbMode = appearanceConfig.value.backdropOrbMode.id,
         customWallpaperPath = appearanceConfig.value.customWallpaperPath,
@@ -1508,7 +1505,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             themeMode = ThemeModeOption.fromId(s.themeMode),
             appFontScale = s.appFontScale.coerceIn(0.85f, 1.35f),
             lineHeightMultiplier = s.lineHeightMultiplier.coerceIn(0.95f, 1.40f),
-            glassIntensity = GlassIntensity.BALANCED,
             cardCornerStyle = CardCornerStyle.fromId(s.cardCornerStyle),
             backdropOrbMode = BackdropOrbMode.fromId(s.backdropOrbMode),
             customWallpaperPath = resolvedWallpaper,
@@ -3461,11 +3457,61 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    private fun hashPasskey(raw: String): String {
+    private fun hashLegacySha256Passkey(raw: String): String {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         val salted = "fluffy_vault_passkey_v1::$raw"
         return digest.digest(salted.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun pbkdf2HashBytes(raw: String, salt: ByteArray, iterations: Int = PBKDF2_ITERATIONS): ByteArray {
+        val spec = javax.crypto.spec.PBEKeySpec(raw.toCharArray(), salt, iterations, PBKDF2_KEY_BITS)
+        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        return try {
+            factory.generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    private fun hashPasskey(raw: String): String {
+        val salt = ByteArray(16)
+        java.security.SecureRandom().nextBytes(salt)
+        val derived = pbkdf2HashBytes(raw, salt, PBKDF2_ITERATIONS)
+        val saltB64 = android.util.Base64.encodeToString(salt, android.util.Base64.NO_WRAP)
+        val hashB64 = android.util.Base64.encodeToString(derived, android.util.Base64.NO_WRAP)
+        return "$PBKDF2_V2_PREFIX$saltB64:$hashB64"
+    }
+
+    private fun verifyStoredPasskey(rawInput: String, stored: String): Boolean {
+        if (stored.startsWith(PBKDF2_V2_PREFIX)) {
+            val parts = stored.removePrefix(PBKDF2_V2_PREFIX).split(":")
+            if (parts.size != 2) return false
+            val salt = runCatching {
+                android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP)
+            }.getOrNull() ?: return false
+            val expected = runCatching {
+                android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP)
+            }.getOrNull() ?: return false
+            val candidate = pbkdf2HashBytes(rawInput, salt, PBKDF2_ITERATIONS)
+            return java.security.MessageDigest.isEqual(candidate, expected)
+        }
+        // Legacy v1 SHA-256 verification + transparent PBKDF2 migration on match
+        val legacyExpected = stored.toByteArray(Charsets.UTF_8)
+        val legacyCandidate = hashLegacySha256Passkey(rawInput).toByteArray(Charsets.UTF_8)
+        val matched = java.security.MessageDigest.isEqual(legacyCandidate, legacyExpected)
+        if (matched) {
+            commitPrefs { putString("vault_passkey_hash", hashPasskey(rawInput)) }
+        }
+        return matched
+    }
+
+    private fun resetPasskeyRateLimit() {
+        commitPrefs {
+            putInt("vault_passkey_fail_count", 0)
+            putLong("vault_passkey_lockout_until_ms", 0L)
+        }
+        vaultPasskeyLockoutUntilMs.value = 0L
     }
 
     fun setVaultPasskey(passkey: String) {
@@ -3475,7 +3521,10 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         commitPrefs {
             putString("vault_passkey_hash", hashed)
             putBoolean("vault_lock_enabled", true)
+            putInt("vault_passkey_fail_count", 0)
+            putLong("vault_passkey_lockout_until_ms", 0L)
         }
+        vaultPasskeyLockoutUntilMs.value = 0L
         hasVaultPasskey.value = true
         isVaultLockEnabled.value = true
         persistSettingsSnapshot(syncToCloud = true)
@@ -3508,17 +3557,61 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    fun verifyVaultPasskey(input: String): Boolean {
+    private fun verifyPasskeyInternal(input: String): Boolean {
+        val now = System.currentTimeMillis()
+        val lockedUntil = prefs.getLong("vault_passkey_lockout_until_ms", 0L)
+        if (lockedUntil > now) {
+            vaultPasskeyLockoutUntilMs.value = lockedUntil
+            return false
+        } else if (lockedUntil > 0L) {
+            // Lockout window elapsed; reset counter cleanly
+            commitPrefs {
+                putInt("vault_passkey_fail_count", 0)
+                putLong("vault_passkey_lockout_until_ms", 0L)
+            }
+            vaultPasskeyLockoutUntilMs.value = 0L
+        }
+
         val stored = prefs.getString("vault_passkey_hash", "") ?: ""
         if (stored.isBlank()) return false
-        val matches = stored == hashPasskey(input.trim())
+        val clean = input.trim()
+        val matches = verifyStoredPasskey(clean, stored)
+        if (matches) {
+            resetPasskeyRateLimit()
+        } else {
+            val fails = prefs.getInt("vault_passkey_fail_count", 0) + 1
+            if (fails >= MAX_PASSKEY_ATTEMPTS) {
+                val until = System.currentTimeMillis() + PASSKEY_LOCKOUT_DURATION_MS
+                commitPrefs {
+                    putInt("vault_passkey_fail_count", 0)
+                    putLong("vault_passkey_lockout_until_ms", until)
+                }
+                vaultPasskeyLockoutUntilMs.value = until
+            } else {
+                commitPrefs { putInt("vault_passkey_fail_count", fails) }
+            }
+        }
+        return matches
+    }
+
+    fun verifyVaultPasskey(input: String): Boolean {
+        val matches = verifyPasskeyInternal(input)
         if (matches) {
             isVaultUnlockedForSession.value = true
         }
         return matches
     }
 
+    fun verifyVaultPasskeyForAppUnlock(input: String): Boolean {
+        val matches = verifyPasskeyInternal(input)
+        if (matches) {
+            isAppLocked.value = false
+        }
+        return matches
+    }
+
     fun markVaultUnlocked() {
+        resetPasskeyRateLimit()
         isVaultUnlockedForSession.value = true
     }
 
@@ -3526,7 +3619,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         if (isBiometricEnabled.value) {
             isAppLocked.value = true
         }
-        if (isVaultLockEnabled.value && isVaultOpen.value) {
+        if (isVaultLockEnabled.value) {
             isVaultUnlockedForSession.value = false
         }
     }
@@ -3648,9 +3741,29 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
 
+                val verification = withContext(Dispatchers.IO) {
+                    AppUpdateManager.verifyDownloadedApk(appContext, apkFile, info.expectedSha256)
+                }
+                if (verification != AppUpdateManager.ApkVerificationResult.Verified) {
+                    runCatching { apkFile.delete() }
+                    updateState.value = UpdateUiState.Error(
+                        messageAr = "تم رفض التحديث لأن التحقق من التوقيع أو البصمة فشل لحماية جهازك",
+                        messageEn = "Update rejected: APK signature or checksum verification failed",
+                        info = info
+                    )
+                    return@launch
+                }
+
                 if (AppUpdateManager.canInstallPackages(appContext)) {
                     updateState.value = UpdateUiState.ReadyToInstall(info, apkFile)
-                    AppUpdateManager.installApk(appContext, apkFile)
+                    val launched = AppUpdateManager.installApk(appContext, apkFile, info.expectedSha256)
+                    if (!launched) {
+                        updateState.value = UpdateUiState.Error(
+                            messageAr = "تعذر التحقق من ملف التحديث أو بدء التثبيت",
+                            messageEn = "Could not verify or launch update installer",
+                            info = info
+                        )
+                    }
                 } else {
                     updateState.value = UpdateUiState.NeedsInstallPermission(info, apkFile)
                 }
@@ -3674,8 +3787,17 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         if (AppUpdateManager.canInstallPackages(appContext)) {
+            if (AppUpdateManager.verifyDownloadedApk(appContext, file, info.expectedSha256) != AppUpdateManager.ApkVerificationResult.Verified) {
+                runCatching { file.delete() }
+                updateState.value = UpdateUiState.Error(
+                    messageAr = "تم رفض التحديث لأن التحقق من التوقيع أو البصمة فشل",
+                    messageEn = "Update rejected: APK signature or checksum verification failed",
+                    info = info
+                )
+                return
+            }
             updateState.value = UpdateUiState.ReadyToInstall(info, file)
-            AppUpdateManager.installApk(appContext, file)
+            AppUpdateManager.installApk(appContext, file, info.expectedSha256)
         } else {
             updateState.value = UpdateUiState.NeedsInstallPermission(info, file)
         }
@@ -3686,8 +3808,17 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         if (currentState is UpdateUiState.NeedsInstallPermission) {
             val appContext = getApplication<Application>()
             if (AppUpdateManager.canInstallPackages(appContext)) {
+                if (AppUpdateManager.verifyDownloadedApk(appContext, currentState.apkFile, currentState.info.expectedSha256) != AppUpdateManager.ApkVerificationResult.Verified) {
+                    runCatching { currentState.apkFile.delete() }
+                    updateState.value = UpdateUiState.Error(
+                        messageAr = "تم رفض التحديث لأن التحقق من التوقيع أو البصمة فشل",
+                        messageEn = "Update rejected: APK signature or checksum verification failed",
+                        info = currentState.info
+                    )
+                    return
+                }
                 updateState.value = UpdateUiState.ReadyToInstall(currentState.info, currentState.apkFile)
-                AppUpdateManager.installApk(appContext, currentState.apkFile)
+                AppUpdateManager.installApk(appContext, currentState.apkFile, currentState.info.expectedSha256)
             }
         }
     }
@@ -3699,5 +3830,10 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     companion object {
         const val TRASH_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
         const val PREMIUM_REDEEM_CODE = "Charfeddine23a"
+        private const val PBKDF2_V2_PREFIX = "pbkdf2v2:"
+        private const val PBKDF2_ITERATIONS = 65_536
+        private const val PBKDF2_KEY_BITS = 256
+        const val MAX_PASSKEY_ATTEMPTS = 5
+        const val PASSKEY_LOCKOUT_DURATION_MS = 30_000L
     }
 }

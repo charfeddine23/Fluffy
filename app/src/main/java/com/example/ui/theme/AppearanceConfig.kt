@@ -29,58 +29,6 @@ enum class ThemeModeOption(val id: String) {
     }
 }
 
-enum class GlassIntensity(
-    val id: String,
-    val darkSurfaceAlpha: Float,
-    val lightSurfaceAlpha: Float,
-    val solidSurfaceAlphaDark: Float,
-    val solidSurfaceAlphaLight: Float,
-    val borderAlphaMultiplier: Float,
-    val highlightAlphaMultiplier: Float
-) {
-    SUBTLE(
-        id = "subtle",
-        darkSurfaceAlpha = 0.36f,
-        lightSurfaceAlpha = 0.62f,
-        solidSurfaceAlphaDark = 0.72f,
-        solidSurfaceAlphaLight = 0.82f,
-        borderAlphaMultiplier = 0.70f,
-        highlightAlphaMultiplier = 0.65f
-    ),
-    BALANCED(
-        id = "balanced",
-        darkSurfaceAlpha = 0.56f,
-        lightSurfaceAlpha = 0.80f,
-        solidSurfaceAlphaDark = 0.88f,
-        solidSurfaceAlphaLight = 0.94f,
-        borderAlphaMultiplier = 1.0f,
-        highlightAlphaMultiplier = 1.0f
-    ),
-    RICH(
-        id = "rich",
-        darkSurfaceAlpha = 0.78f,
-        lightSurfaceAlpha = 0.92f,
-        solidSurfaceAlphaDark = 0.96f,
-        solidSurfaceAlphaLight = 0.98f,
-        borderAlphaMultiplier = 1.20f,
-        highlightAlphaMultiplier = 1.22f
-    ),
-    CLEAR(
-        id = "clear",
-        darkSurfaceAlpha = 0.20f,
-        lightSurfaceAlpha = 0.42f,
-        solidSurfaceAlphaDark = 0.46f,
-        solidSurfaceAlphaLight = 0.60f,
-        borderAlphaMultiplier = 1.15f,
-        highlightAlphaMultiplier = 1.30f
-    );
-
-    companion object {
-        fun fromId(id: String?): GlassIntensity =
-            entries.firstOrNull { it.id == id } ?: BALANCED
-    }
-}
-
 enum class CardCornerStyle(
     val id: String,
     val cardRadiusDp: Float,
@@ -147,7 +95,6 @@ data class AppearanceConfig(
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
     val appFontScale: Float = 1.0f,
     val lineHeightMultiplier: Float = 1.0f,
-    val glassIntensity: GlassIntensity = GlassIntensity.BALANCED,
     val cardCornerStyle: CardCornerStyle = CardCornerStyle.BALANCED,
     val backdropOrbMode: BackdropOrbMode = BackdropOrbMode.STATIC,
     val customWallpaperPath: String = "",

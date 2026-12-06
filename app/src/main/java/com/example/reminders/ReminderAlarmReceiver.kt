@@ -37,7 +37,8 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
             try {
                 if (vaultItemId.isNotBlank() && noteId <= 0L) {
                     val db = FluffyDatabase.getDatabase(appContext)
-                    val vaultItem = db.vaultDao().getAllVaultItemsOnce().firstOrNull { it.id == vaultItemId } ?: return@launch
+                    val rawVaultItem = db.vaultDao().getAllVaultItemsOnce().firstOrNull { it.id == vaultItemId } ?: return@launch
+                    val vaultItem = LocalDeviceStorageManager.decryptVaultItemFromStorage(appContext, rawVaultItem)
                     val meta = LocalDeviceStorageManager.loadVaultNoteMetadata(appContext, vaultItemId)
                     if (action == NoteReminderScheduler.ACTION_DISMISS_REMINDER) {
                         NoteReminderScheduler.cancelVaultReminder(appContext, vaultItemId)

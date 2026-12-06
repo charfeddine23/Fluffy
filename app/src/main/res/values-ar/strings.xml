@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Fluffy</string>
+    <string name="widget_pinned_note_label">الملاحظة المثبتة في Fluffy</string>
+    <string name="widget_pinned_note_desc">اعرض ملاحظتك المثبتة وأنجز المهام مباشرة من الشاشة الرئيسية</string>
+    <string name="widget_quick_capture_label">التقاط سريع في Fluffy</string>
+    <string name="widget_quick_capture_desc">إنشاء ملاحظة أو قائمة مهام أو تسجيل صوتي أو مسح مستند فوراً</string>
+    <string name="widget_empty_title">ملاحظات Fluffy</string>
+    <string name="widget_empty_subtitle">اضغط لإنشاء أو تثبيت ملاحظة</string>
+    <string name="widget_action_note">+ ملاحظة</string>
+    <string name="widget_action_tasks">✓ المهام</string>
+    <string name="widget_action_voice">🎙 صوتي</string>
+    <string name="widget_action_scan">📷 مسح</string>
+</resources>

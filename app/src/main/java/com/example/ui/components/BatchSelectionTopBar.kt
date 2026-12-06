@@ -57,12 +57,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.LocalSecondLiquidGlassEnabled
-import com.example.ui.glass.SecondLiquidGlassPillShape
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.glass.liquidGlassButtonSurface
-import com.example.ui.glass.secondLiquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
@@ -115,7 +112,6 @@ fun BatchSelectionTopBar(
                     .padding(end = 8.dp)
             ) {
                 val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled
-                val useSecondGlass = LocalSecondLiquidGlassEnabled.current
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -133,14 +129,14 @@ fun BatchSelectionTopBar(
                         modifier = Modifier
                             .size(40.dp)
                             .then(
-                                when {
-                                    useSecondGlass -> Modifier.secondLiquidGlass(shape = CircleShape)
-                                    useLiquidGlassButtons -> Modifier.liquidGlassButtonSurface(
+                                if (useLiquidGlassButtons) {
+                                    Modifier.liquidGlassButtonSurface(
                                         shape = RoundedCornerShape(13.dp),
                                         isDark = isDark,
                                         elevation = 10.dp
                                     )
-                                    else -> Modifier.liquidGlass(
+                                } else {
+                                    Modifier.liquidGlass(
                                         isDark = isDark,
                                         tint = GlassTint.FROST,
                                         shape = RoundedCornerShape(13.dp),
@@ -238,23 +234,16 @@ fun BatchSelectionTopBar(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        val useSecondGlassStrip = LocalSecondLiquidGlassEnabled.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .then(
-                    if (useSecondGlassStrip) {
-                        Modifier.secondLiquidGlass(shape = SecondLiquidGlassPillShape)
-                    } else {
-                        Modifier.liquidGlass(
-                            isDark = isDark,
-                            tint = GlassTint.FROST,
-                            shape = RoundedCornerShape(24.dp),
-                            borderWidth = 1.2.dp,
-                            isOverlaySurface = true
-                        )
-                    }
+                .liquidGlass(
+                    isDark = isDark,
+                    tint = GlassTint.FROST,
+                    shape = RoundedCornerShape(24.dp),
+                    borderWidth = 1.2.dp,
+                    isOverlaySurface = true
                 )
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 6.dp, vertical = 2.dp),

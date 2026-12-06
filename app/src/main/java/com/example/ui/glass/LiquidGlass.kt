@@ -59,7 +59,6 @@ import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
-import dev.chrisbanes.haze.HazeState
 import java.io.File
 import kotlin.math.cos
 import kotlin.math.pow
@@ -75,9 +74,8 @@ fun liquidGlassOverlayContainerColor(
     baseColor: Color = LocalAppThemePreset.current.surface,
     fallbackAlpha: Float = 0.98f
 ): Color {
-    val activePreset = LocalAppThemePreset.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val alpha = if (lab.enabled || activePreset.isGlassStyle) {
+    val alpha = if (lab.enabled) {
         LIQUID_GLASS_OVERLAY_ALPHA
     } else {
         fallbackAlpha
@@ -226,10 +224,11 @@ fun FrostedBackdrop(
     val orbColor1 = activePreset.orb1
     val orbColor2 = activePreset.orb2
     val orbColor3 = activePreset.orb3
+    val labEnabled = appearance.liquidGlassLab.enabled
     val orbColor4 = if (effectiveDark) {
-        activePreset.secondary.copy(alpha = if (activePreset.isGlassStyle) 0.28f else 0.16f)
+        activePreset.secondary.copy(alpha = if (labEnabled) 0.28f else 0.16f)
     } else {
-        activePreset.tertiary.copy(alpha = if (activePreset.isGlassStyle) 0.22f else 0.12f)
+        activePreset.tertiary.copy(alpha = if (labEnabled) 0.22f else 0.12f)
     }
 
     val wallpaperFile = remember(appearance.customWallpaperPath) {
@@ -257,16 +256,10 @@ fun FrostedBackdrop(
         0f
     }
 
-    val secondGlassEnabled = LocalSecondLiquidGlassEnabled.current
-    val backdropHazeState = remember(secondGlassEnabled) {
-        if (secondGlassEnabled) HazeState() else null
-    }
-
     Box(modifier = modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .secondLiquidGlassSource(backdropHazeState)
                 .background(baseBackground)
         ) {
             if (wallpaperFile != null) {
@@ -414,12 +407,10 @@ fun FrostedBackdrop(
             }
         }
 
-        CompositionLocalProvider(LocalBackdropHazeState provides backdropHazeState) {
-            content()
+        content()
 
-            if (showBlurryEdges) {
-                BlurryScreenEdges(isDark = effectiveDark)
-            }
+        if (showBlurryEdges) {
+            BlurryScreenEdges(isDark = effectiveDark)
         }
     }
 }
@@ -591,7 +582,7 @@ fun Modifier.liquidGlass(
         shape
     }
     val effectiveDark = activePreset.isDark
-    val overlayOpacity = if (lab.enabled || activePreset.isGlassStyle) LIQUID_GLASS_OVERLAY_ALPHA else 0.98f
+    val overlayOpacity = if (lab.enabled) LIQUID_GLASS_OVERLAY_ALPHA else 0.98f
     val presetFill = when {
         isOverlaySurface && customFill != null -> customFill.copy(alpha = overlayOpacity)
         isOverlaySurface && tint == GlassTint.FROST -> activePreset.surface.copy(alpha = overlayOpacity)
@@ -604,13 +595,10 @@ fun Modifier.liquidGlass(
         tint == GlassTint.FROST -> activePreset.surface.copy(
             alpha = if (lab.enabled) {
                 (lab.tintScrim + if (effectiveDark) 0.16f else 0.34f).coerceIn(0.08f, 0.92f)
+            } else if (effectiveDark) {
+                0.88f
             } else {
-                when {
-                    activePreset.isGlassStyle && effectiveDark -> 0.56f
-                    activePreset.isGlassStyle && !effectiveDark -> 0.80f
-                    !activePreset.isGlassStyle && effectiveDark -> 0.88f
-                    else -> 0.94f
-                }
+                0.94f
             }
         )
         else -> {
@@ -868,12 +856,11 @@ fun LiquidGlassPill(
     content: @Composable BoxScope.() -> Unit
 ) {
     val activeTint = if (isSelected) tint else GlassTint.FROST
-    val secondGlass = LocalSecondLiquidGlassEnabled.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val shape = when {
-        secondGlass -> SecondLiquidGlassPillShape
-        lab.enabled -> RoundedCornerShape(lab.cornerRadiusDp.coerceAtMost(32f).dp)
-        else -> CircleShape
+    val shape = if (lab.enabled) {
+        RoundedCornerShape(lab.cornerRadiusDp.coerceAtMost(32f).dp)
+    } else {
+        CircleShape
     }
     val activeBorderWidth = if (isSelected) 2.dp else 1.dp
     val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current || lab.enabled
@@ -881,7 +868,7 @@ fun LiquidGlassPill(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if ((liquidGlassButtons || secondGlass) && pressed && !reduceMotion) 0.95f else 1f,
+        targetValue = if (liquidGlassButtons && pressed && !reduceMotion) 0.95f else 1f,
         animationSpec = if (reduceMotion) tween(0) else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
         label = "pill_press_scale"
     )
@@ -890,17 +877,8 @@ fun LiquidGlassPill(
         modifier = modifier
             .testTag(testTag)
             .then(
-                when {
-                    secondGlass -> Modifier
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .secondLiquidGlass(
-                            shape = shape,
-                            isSelected = isSelected || pressed
-                        )
-                    liquidGlassButtons -> Modifier
+                if (liquidGlassButtons) {
+                    Modifier
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
@@ -913,7 +891,8 @@ fun LiquidGlassPill(
                             elevation = if (isSelected) 14.dp else 9.dp,
                             isOutlined = !isSelected
                         )
-                    else -> Modifier.liquidGlass(
+                } else {
+                    Modifier.liquidGlass(
                         isDark = isDark,
                         tint = activeTint,
                         shape = shape,
@@ -950,12 +929,6 @@ fun Modifier.darkLiquidGlass(
     baseAlpha: Float = 0.50f,
     isPressed: Boolean = false
 ): Modifier {
-    if (LocalSecondLiquidGlassEnabled.current) {
-        return this.secondLiquidGlass(
-            shape = shape,
-            isSelected = isPressed
-        )
-    }
     if (LocalLiquidGlassButtonsEnabled.current || LocalAppearanceConfig.current.liquidGlassLab.enabled) {
         return this.liquidGlassButtonSurface(
             shape = shape,

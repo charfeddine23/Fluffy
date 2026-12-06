@@ -1,21 +1,50 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Keep source file and line numbers for readable stack traces
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
+-renamesourcefileattribute SourceFile
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Kotlin Serialization / Coroutines / Reflection
+-keepattributes *Annotation*
+-keepclassmembers class kotlinx.coroutines.android.AndroidExceptionPreHandler { *; }
+-dontwarn kotlinx.coroutines.**
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Room & SQLite
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-dontwarn androidx.room.paging.**
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Data models, entities, and reminder/widget/scanner components
+-keep class com.example.data.model.** { *; }
+-keep class com.charfeddine.fluffy.scanner.data.model.** { *; }
+-keep class com.example.reminders.** { *; }
+-keep class com.example.widget.** { *; }
+-keep class com.example.update.** { *; }
+
+# Firebase Auth, Firestore & Google Play Services / Credential Manager
+-keepclassmembers class com.google.firebase.** { *; }
+-keep class com.google.android.gms.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class androidx.credentials.** { *; }
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+
+# Biometric
+-keep class androidx.biometric.** { *; }
+
+# ML Kit, CameraX & Tesseract OCR (JNI native callbacks)
+-keep class com.google.mlkit.** { *; }
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class cz.adaptech.tesseract4android.** { *; }
+-keepclassmembers class * {
+    native <methods>;
+}
+-dontwarn com.google.mlkit.**
+
+# OkHttp & Okio
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+
+# Coil
+-keep class coil.** { *; }

@@ -104,11 +104,8 @@ import com.example.ui.components.groupChronologically
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.LocalBackdropHazeState
-import com.example.ui.glass.LocalSecondLiquidGlassEnabled
 import com.example.ui.glass.blurryEdgeMask
 import com.example.ui.glass.rememberTwoMillimetersDp
-import com.example.ui.glass.secondLiquidGlassSource
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.update.UpdateUiState
@@ -456,19 +453,7 @@ fun FluffyHomeScreen(
                     }
                 }
         ) {
-            val secondGlassActive = LocalSecondLiquidGlassEnabled.current
-            val backdropHazeState = LocalBackdropHazeState.current
-            var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
-            val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-            val listTopPadding = if (secondGlassActive) {
-                if (floatingHeaderHeightPx > 0) {
-                    with(density) { floatingHeaderHeightPx.toDp() } + 6.dp
-                } else {
-                    statusBarTopDp + 186.dp
-                }
-            } else {
-                8.dp
-            }
+            val listTopPadding = 8.dp
 
             val topHeaderContent: @Composable (Modifier) -> Unit = { headerMod ->
                 Column(modifier = headerMod) {
@@ -1413,34 +1398,17 @@ fun FluffyHomeScreen(
             }
             }
 
-            if (secondGlassActive) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    notesFeedContent(
-                        Modifier
-                            .fillMaxSize()
-                            .secondLiquidGlassSource(backdropHazeState)
-                    )
-                    topHeaderContent(
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .onSizeChanged { floatingHeaderHeightPx = it.height }
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                ) {
-                    topHeaderContent(Modifier.fillMaxWidth())
-                    notesFeedContent(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    )
-                }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+            ) {
+                topHeaderContent(Modifier.fillMaxWidth())
+                notesFeedContent(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
             }
 
             // Floating Glass Bottom Bar or Optional Floating Glass Dock
