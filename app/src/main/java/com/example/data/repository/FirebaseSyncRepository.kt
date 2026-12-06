@@ -90,13 +90,30 @@ object FirebaseSyncRepository {
         }
     }
 
+    private fun resolveStringResourceByName(context: Context, name: String): String {
+        val appCtx = context.applicationContext ?: context
+        val res = appCtx.resources
+        val candidatePackages = listOf(appCtx.packageName, context.packageName, "com.example").distinct()
+        for (pkg in candidatePackages) {
+            val resId = res.getIdentifier(name, "string", pkg)
+            if (resId != 0) {
+                val value = runCatching { res.getString(resId).trim() }.getOrNull().orEmpty()
+                if (value.isNotEmpty()) return value
+            }
+        }
+        val reflectedResId = runCatching {
+            val rStringClass = Class.forName("com.example.R\$string")
+            rStringClass.getField(name).getInt(null)
+        }.getOrNull() ?: 0
+        if (reflectedResId != 0) {
+            val value = runCatching { res.getString(reflectedResId).trim() }.getOrNull().orEmpty()
+            if (value.isNotEmpty()) return value
+        }
+        return ""
+    }
+
     fun getWebClientId(context: Context): String {
-        val resId = context.applicationContext.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            context.applicationContext.packageName
-        )
-        return if (resId != 0) context.applicationContext.getString(resId) else ""
+        return resolveStringResourceByName(context, "default_web_client_id")
     }
 
     private fun getAuthOrNull(context: Context): FirebaseAuth? {
@@ -107,13 +124,7 @@ object FirebaseSyncRepository {
     private fun getFirestoreOrNull(context: Context): FirebaseFirestore? {
         if (!isFirebaseAvailable(context)) return null
         return runCatching {
-            val res = context.applicationContext.resources
-            val dbIdRes = res.getIdentifier(
-                "firestore_database_id",
-                "string",
-                context.applicationContext.packageName
-            )
-            val dbId = if (dbIdRes != 0) res.getString(dbIdRes).trim() else ""
+            val dbId = resolveStringResourceByName(context, "firestore_database_id")
             if (dbId.isNotEmpty() && dbId != "(default)") {
                 FirebaseFirestore.getInstance(FirebaseApp.getInstance(), dbId)
             } else {

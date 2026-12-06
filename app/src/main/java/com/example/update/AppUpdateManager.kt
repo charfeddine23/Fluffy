@@ -402,7 +402,7 @@ object AppUpdateManager {
     }
 
     internal fun extractSha256(body: String): String? {
-        val regex = Regex("""sha-?256\s*[:=\-]?\s*`?([a-fA-F0-9]{64})`?""", RegexOption.IGNORE_CASE)
+        val regex = Regex("""sha-?256[\s*:=\-`]*([a-fA-F0-9]{64})""", RegexOption.IGNORE_CASE)
         return regex.find(body)?.groupValues?.getOrNull(1)?.lowercase()
     }
 

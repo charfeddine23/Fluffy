@@ -48,3 +48,9 @@
 
 # Coil
 -keep class coil.** { *; }
+
+# Keep dynamically looked-up string resources (e.g. default_web_client_id, firestore_database_id)
+-keepclassmembers class **.R$string {
+    public static <fields>;
+}
+

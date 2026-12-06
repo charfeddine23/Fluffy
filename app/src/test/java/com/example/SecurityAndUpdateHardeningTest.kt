@@ -202,4 +202,13 @@ class SecurityAndUpdateHardeningTest {
         )
         fakeApk.delete()
     }
+
+    @Test
+    fun firebaseWebClientIdResolvesFromGoogleServicesResources() {
+        val webClientId = com.example.data.repository.FirebaseSyncRepository.getWebClientId(app)
+        assertTrue(
+            "Expected non-empty default_web_client_id ending with .apps.googleusercontent.com, got '$webClientId'",
+            webClientId.endsWith(".apps.googleusercontent.com")
+        )
+    }
 }
