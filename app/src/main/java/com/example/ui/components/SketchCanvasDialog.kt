@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,14 +154,18 @@ fun SketchCanvasDialog(
 
     Dialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false,
+            decorFitsSystemWindows = false
+        )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(if (isDark) Color(0xF5050812) else Color(0xF5E2E8F0))
-                .systemBarsPadding()
-                .padding(12.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 18.dp)
                 .testTag("sketch_canvas_dialog")
         ) {
             Column(
@@ -359,15 +366,22 @@ fun SketchCanvasDialog(
                     }
                 }
 
-                // Drawing Canvas Surface
+                // Drawing Canvas Surface (compactly framed to avoid crowding top/bottom panels)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(paperBg)
-                        .border(1.2.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
-                        .onSizeChanged { canvasSize = it }
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.86f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(paperBg)
+                            .border(1.2.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                            .onSizeChanged { canvasSize = it }
                         .pointerInput(selectedTool, selectedColor, strokeWidthPx, paperBg) {
                             detectDragGestures(
                                 onDragStart = { offset ->
@@ -489,6 +503,7 @@ fun SketchCanvasDialog(
                         }
                     }
                 }
+                }
 
                 // Bottom Tools, Paper, Colors & Stroke Width Deck
                 LiquidGlassCard(
@@ -502,8 +517,8 @@ fun SketchCanvasDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         // Row 1: Drawing Tools
                         Row(
