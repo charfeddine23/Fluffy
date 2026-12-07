@@ -89,7 +89,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.glass.FluffyButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -1410,7 +1409,7 @@ fun ScannerHubScreen(
                             showCreateFolderDialog = false
                         }
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(if (isArabic) "إنشاء" else "Create", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -1472,7 +1471,7 @@ fun ScannerHubScreen(
                             docToRename = null
                         }
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(if (isArabic) "حفظ" else "Save", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }

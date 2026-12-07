@@ -99,7 +99,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -607,7 +606,7 @@ fun PdfReaderScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
                         accentTint = ScannerGlassPalette.CyanGlow
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(
                             text = if (isArabic) "العودة للمكتبة" else "Back to Library",
                             color = fg,
@@ -1563,7 +1562,7 @@ fun PdfReaderScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = if (isArabic) "تأثير التلاشي إلى iOS 27 Liquid Glass" else "Fade to iOS 27 Liquid Glass",
+                            text = if (isArabic) "تلاشي ناعم للأشرطة والحواف" else "Soft Toolbar Edge Fade",
                             color = ScannerGlassPalette.TextPrimary,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium
@@ -1652,7 +1651,7 @@ fun PdfReaderScreen(
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                    val fg = ScannerGlassPalette.OnAccent
                     Icon(Icons.Default.CenterFocusStrong, contentDescription = null, tint = fg)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -1840,7 +1839,7 @@ fun PdfReaderScreen(
                                 .fillMaxWidth()
                                 .height(48.dp)
                         ) {
-                            val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                            val fg = ScannerGlassPalette.OnAccent
                             Text(
                                 text = if (isArabic) "تصدير كل الصفحات المحفوظة كـ PDF" else "Export Saved Pages as PDF",
                                 color = fg,
@@ -2102,7 +2101,7 @@ fun PdfReaderScreen(
                             showJumpPageDialog = false
                         }
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(if (isArabic) "انتقال" else "Jump", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -2165,7 +2164,7 @@ fun PdfReaderScreen(
                         accentTint = ScannerGlassPalette.CyanGlow,
                         modifier = Modifier.weight(1f)
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Icon(Icons.Default.ContentCopy, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(if (isArabic) "نسخ" else "Copy", color = fg, fontWeight = FontWeight.Bold)
@@ -2500,21 +2499,13 @@ private fun Modifier.frostedReaderGlass(
         )
     }
 
-    val hideGlassShadow = LocalLiquidGlassButtonsEnabled.current
-
     return this
-        .then(
-            if (hideGlassShadow) {
-                Modifier
-            } else {
-                Modifier.shadow(
-                    elevation = elevation,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color.Black.copy(alpha = 0.38f),
-                    spotColor = Color.Black.copy(alpha = 0.52f)
-                )
-            }
+        .shadow(
+            elevation = elevation,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.38f),
+            spotColor = Color.Black.copy(alpha = 0.52f)
         )
         .clip(shape)
         .drawBehind {

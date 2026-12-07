@@ -74,7 +74,6 @@ import com.example.data.storage.AudioStorageManager
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import kotlinx.coroutines.launch
@@ -539,7 +538,6 @@ fun VoiceRecorderDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Save / Attach Button
-                val saveFg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else onAccentColor
                 FluffyButton(
                     onClick = {
                         playbackController.stop()
@@ -570,7 +568,7 @@ fun VoiceRecorderDialog(
                     ),
                     accentTint = primaryAccent
                 ) {
-                    val resolvedFg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else onAccentColor
+                    val resolvedFg = onAccentColor
                     if (isFinalizing) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),

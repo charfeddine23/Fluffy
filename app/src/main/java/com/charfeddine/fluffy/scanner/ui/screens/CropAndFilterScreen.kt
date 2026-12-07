@@ -77,7 +77,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.glass.FluffyButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -978,7 +977,7 @@ fun CropAndFilterScreen(
                             .height(50.dp)
                             .testTag("crop_apply_next_btn")
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(
                             text = if (isArabic) "تصحيح المنظور →" else "Warp & Filter →",
                             color = fg,
@@ -1578,7 +1577,7 @@ fun CropAndFilterScreen(
                                 .height(52.dp)
                                 .testTag("crop_save_document_btn")
                         ) {
-                            val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                            val fg = ScannerGlassPalette.OnAccent
                             if (isBusy) {
                                 CircularProgressIndicator(color = fg, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                             } else {

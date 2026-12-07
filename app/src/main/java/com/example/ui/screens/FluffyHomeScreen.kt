@@ -1556,9 +1556,7 @@ fun FluffyHomeScreen(
                     onToggleDynamicColor = { viewModel.setUseDynamicColor(it) },
                     onSelectCustomAccent = { viewModel.setCustomAccentArgb(it) },
                     onToggleReduceMotion = { viewModel.setReduceMotionEnabled(it) },
-                    onResetAppearance = { viewModel.resetAppearanceToDefaults() },
-                    onUpdateLiquidGlassLab = { transform -> viewModel.updateLiquidGlassLab(transform) },
-                    onResetLiquidGlassLab = { viewModel.resetLiquidGlassLabDefaults() }
+                    onResetAppearance = { viewModel.resetAppearanceToDefaults() }
                 )
             )
         }

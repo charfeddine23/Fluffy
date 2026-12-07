@@ -74,9 +74,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.FabMenuStyle
-import com.example.ui.glass.LabOpticalGlassBox
 import com.example.ui.theme.LocalAppThemePreset
-import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import kotlin.math.roundToInt
 
@@ -511,70 +509,45 @@ private fun ConstellationCornerMenu(
                             }
 
                             val activePreset = LocalAppThemePreset.current
-                            val lab = LocalAppearanceConfig.current.liquidGlassLab
                             val closeSurface = if (isDark) activePreset.surface.copy(alpha = 1f) else Color.White
-                            val closeBaseMod = Modifier
-                                .offset {
-                                    IntOffset(
-                                        x = (hubPxX - hubSizePx / 2f).roundToInt(),
-                                        y = (hubPxY - hubSizePx / 2f).roundToInt()
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        IntOffset(
+                                            x = (hubPxX - hubSizePx / 2f).roundToInt(),
+                                            y = (hubPxY - hubSizePx / 2f).roundToInt()
+                                        )
+                                    }
+                                    .size(hubSizeDp)
+                                    .minimumInteractiveComponentSize()
+                                    .fabCancelTarget(dragController, active = isExpanded)
+                                    .graphicsLayer {
+                                        scaleX = closeScale * (0.70f + 0.30f * expandProgress)
+                                        scaleY = closeScale * (0.70f + 0.30f * expandProgress)
+                                        rotationZ = (1f - expandProgress) * -45f
+                                        alpha = (expandProgress * 1.4f).coerceIn(0f, 1f)
+                                    }
+                                    .testTag("action_collapse_dock_btn")
+                                    .clip(CircleShape)
+                                    .background(closeSurface)
+                                    .border(
+                                        1.3.dp,
+                                        accentColor.copy(alpha = 0.72f).compositeOver(closeSurface),
+                                        CircleShape
                                     )
-                                }
-                                .size(hubSizeDp)
-                                .minimumInteractiveComponentSize()
-                                .fabCancelTarget(dragController, active = isExpanded)
-                                .graphicsLayer {
-                                    scaleX = closeScale * (0.70f + 0.30f * expandProgress)
-                                    scaleY = closeScale * (0.70f + 0.30f * expandProgress)
-                                    rotationZ = (1f - expandProgress) * -45f
-                                    alpha = (expandProgress * 1.4f).coerceIn(0f, 1f)
-                                }
-                                .testTag("action_collapse_dock_btn")
-                            if (lab.enabled) {
-                                LabOpticalGlassBox(
-                                    config = lab,
-                                    tintColor = activePreset.surface,
-                                    accentColor = accentColor,
-                                    isDark = activePreset.isDark,
-                                    cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.90f).coerceIn(8f, 29f),
-                                    isPressed = isClosePressed,
-                                    modifier = closeBaseMod.clickable(
+                                    .clickable(
                                         interactionSource = closeInteraction,
                                         indication = ripple(bounded = true, color = accentColor),
                                         onClick = onCollapse
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = cancelLabel,
-                                        tint = if (activePreset.isDark) Color.White else activePreset.onSurface,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
-                            } else {
-                                Box(
-                                    modifier = closeBaseMod
-                                        .clip(CircleShape)
-                                        .background(closeSurface)
-                                        .border(
-                                            1.3.dp,
-                                            accentColor.copy(alpha = 0.72f).compositeOver(closeSurface),
-                                            CircleShape
-                                        )
-                                        .clickable(
-                                            interactionSource = closeInteraction,
-                                            indication = ripple(bounded = true, color = accentColor),
-                                            onClick = onCollapse
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = cancelLabel,
-                                        tint = if (isDark) Color.White else Color(0xFF0F172A),
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = cancelLabel,
+                                    tint = if (isDark) Color.White else Color(0xFF0F172A),
+                                    modifier = Modifier.size(26.dp)
+                                )
                             }
                         }
                     }
@@ -662,84 +635,63 @@ private fun ConstellationDropletOrb(
             },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        val lab = LocalAppearanceConfig.current.liquidGlassLab
-        val orbMod = Modifier
-            .size(orbSize)
-            .minimumInteractiveComponentSize()
-            .fabDragTarget(dragController, action.testTag)
-            .testTag(action.testTag)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = action.tintColor),
-                onClick = action.onClick
-            )
-        if (lab.enabled) {
-            LabOpticalGlassBox(
-                config = lab,
-                tintColor = preset.surface,
-                accentColor = preset.primary,
-                isDark = preset.isDark,
-                cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 28f),
-                isPressed = isPressed || isDragHovered,
-                modifier = orbMod
-            ) {
-                Icon(
-                    imageVector = action.icon,
-                    contentDescription = action.contentDescription,
-                    tint = action.tintColor,
-                    modifier = Modifier.size(26.dp)
+        Box(
+            modifier = Modifier
+                .size(orbSize)
+                .minimumInteractiveComponentSize()
+                .fabDragTarget(dragController, action.testTag)
+                .testTag(action.testTag)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = ripple(bounded = true, color = action.tintColor),
+                    onClick = action.onClick
                 )
-            }
-        } else {
-            Box(
-                modifier = orbMod
-                    .clip(CircleShape)
-                    .background(orbFill)
-                    .then(
-                        if (isDragHovered) {
-                            Modifier.border(2.2.dp, action.tintColor, CircleShape)
-                        } else {
-                            Modifier
-                        }
+                .clip(CircleShape)
+                .background(orbFill)
+                .then(
+                    if (isDragHovered) {
+                        Modifier.border(2.2.dp, action.tintColor, CircleShape)
+                    } else {
+                        Modifier
+                    }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeW = 1.8.dp.toPx()
+                val inset = strokeW / 2f
+                val arcSize = Size(size.width - strokeW, size.height - strokeW)
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (isDark) 0.68f else 0.88f),
+                            action.tintColor.copy(alpha = 0.96f),
+                            action.tintColor.copy(alpha = 0.22f)
+                        )
                     ),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeW = 1.8.dp.toPx()
-                    val inset = strokeW / 2f
-                    val arcSize = Size(size.width - strokeW, size.height - strokeW)
-                    drawArc(
-                        brush = Brush.sweepGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (isDark) 0.68f else 0.88f),
-                                action.tintColor.copy(alpha = 0.96f),
-                                action.tintColor.copy(alpha = 0.22f)
-                            )
-                        ),
-                        startAngle = 200f,
-                        sweepAngle = 155f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        color = action.tintColor.copy(alpha = 0.55f),
-                        startAngle = 35f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-                Icon(
-                    imageVector = action.icon,
-                    contentDescription = action.contentDescription,
-                    tint = action.tintColor,
-                    modifier = Modifier.size(26.dp)
+                    startAngle = 200f,
+                    sweepAngle = 155f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = action.tintColor.copy(alpha = 0.55f),
+                    startAngle = 35f,
+                    sweepAngle = 110f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
+            Icon(
+                imageVector = action.icon,
+                contentDescription = action.contentDescription,
+                tint = action.tintColor,
+                modifier = Modifier.size(26.dp)
+            )
         }
 
         Spacer(modifier = Modifier.height(3.dp))

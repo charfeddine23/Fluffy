@@ -51,16 +51,11 @@ import com.example.ui.components.SketchCanvasDialog
 import com.example.ui.components.UnifiedWritingBottomBar
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
-import com.example.ui.glass.LIQUID_GLASS_LAB_AGSL_SRC
-import com.example.ui.glass.LiquidGlassButton
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.LiquidGlassPillButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.FluffyTheme
-import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
@@ -221,73 +216,6 @@ class PowerFeaturesAndLiquidGlassLabTest {
     }
 
     @Test
-    fun liquidGlassLab_agslShaderUniformsPersistAndResetCleanly() {
-        // Verify all 4 new AGSL uniforms, safe SkSL literals, and shader math exist in shader source
-        assertFalse(LIQUID_GLASS_LAB_AGSL_SRC.contains("1.0h"))
-        assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("edgeProximity > 0.0001"))
-        assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("uniform float uEdgeFalloff;"))
-        assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("uniform float uLensZoom;"))
-        assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("uniform float uRefractionCurve;"))
-        assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("uniform float uDispersion;"))
-        assertTrue(LIQUID_GLASS_LAB_AGSL_SRC.contains("pow(edgeProximity"))
-
-        val defaults = LiquidGlassLabConfig()
-        assertEquals(0.28f, defaults.edgeFalloff, 0.001f)
-        assertEquals(1.04f, defaults.lensZoom, 0.001f)
-        assertEquals(2.2f, defaults.refractionCurve, 0.001f)
-        assertEquals(0.08f, defaults.chromaticDispersion, 0.001f)
-
-        LocalDeviceStorageManager.saveSettingsSnapshot(
-            app,
-            FluffySettingsSnapshot(
-                isDarkMode = true,
-                isArabic = true,
-                isGridView = true,
-                isBiometricEnabled = false,
-                selectedCategory = "ALL"
-            )
-        )
-
-        val vm1 = FluffyViewModel(app)
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-
-        vm1.updateLiquidGlassLab {
-            it.copy(
-                enabled = true,
-                cornerRadiusDp = 32f,
-                blurIntensity = 28f,
-                refractionStrength = 0.44f,
-                specularRim = 0.72f,
-                tintScrim = 0.24f,
-                accentGlow = 0.50f,
-                edgeFalloff = 0.45f,
-                lensZoom = 1.12f,
-                refractionCurve = 3.4f,
-                chromaticDispersion = 0.21f
-            )
-        }
-        assertTrue(vm1.appearanceConfig.value.liquidGlassLab.enabled)
-        Thread.sleep(300L)
-
-        val vm2 = FluffyViewModel(app)
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
-        val restoredLab = vm2.appearanceConfig.value.liquidGlassLab
-        assertTrue(restoredLab.enabled)
-        assertEquals(32f, restoredLab.cornerRadiusDp, 0.01f)
-        assertEquals(0.45f, restoredLab.edgeFalloff, 0.005f)
-        assertEquals(1.12f, restoredLab.lensZoom, 0.005f)
-        assertEquals(3.4f, restoredLab.refractionCurve, 0.01f)
-        assertEquals(0.21f, restoredLab.chromaticDispersion, 0.005f)
-
-        vm2.resetLiquidGlassLabDefaults()
-        val afterReset = vm2.appearanceConfig.value.liquidGlassLab
-        assertEquals(0.28f, afterReset.edgeFalloff, 0.001f)
-        assertEquals(1.04f, afterReset.lensZoom, 0.001f)
-        assertEquals(2.2f, afterReset.refractionCurve, 0.001f)
-        assertEquals(0.08f, afterReset.chromaticDispersion, 0.001f)
-    }
-
-    @Test
     fun smartFiltersAndTemplates_workCorrectlyInViewModel() {
         LocalDeviceStorageManager.saveSettingsSnapshot(
             app,
@@ -319,10 +247,7 @@ class PowerFeaturesAndLiquidGlassLabTest {
     }
 
     @Test
-    fun settingsDrawer_navigatesToLiquidGlassLab_showsNewOpticalSlidersAndNoSecondLiquidGlass() {
-        var resetTriggered = false
-        var latestLab = LiquidGlassLabConfig()
-
+    fun settingsDrawer_appearancePage_omitsLiquidGlassControls() {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalAppLanguage provides AppLanguage.ENGLISH,
@@ -342,33 +267,17 @@ class PowerFeaturesAndLiquidGlassLabTest {
                     onToggleViewMode = {},
                     initialSubPage = "APPEARANCE",
                     appearanceConfig = AppearanceConfig(),
-                    appearanceCallbacks = AppearanceCallbacks(
-                        onUpdateLiquidGlassLab = { transform -> latestLab = transform(latestLab) },
-                        onResetLiquidGlassLab = { resetTriggered = true }
-                    )
+                    appearanceCallbacks = AppearanceCallbacks()
                 )
             }
         }
 
         composeRule.waitForIdle()
-        // Old "Second Liquid Glass" and legacy glass toggles must never reappear
         composeRule.onNodeWithText("Second Liquid Glass").assertDoesNotExist()
+        composeRule.onNodeWithText("Liquid Glass").assertDoesNotExist()
         composeRule.onNodeWithTag("liquid_glass_buttons_switch").assertDoesNotExist()
         composeRule.onNodeWithTag("glass_intensity_balanced").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_liquid_glass_lab_button").performScrollTo().performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("liquid_glass_lab_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("liquid_glass_lab_preview_stage").assertIsDisplayed()
-        composeRule.onNodeWithTag("liquid_glass_lab_master_switch").assertIsDisplayed()
-        composeRule.onNodeWithTag("lab_slider_edge_falloff").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("lab_slider_lens_zoom").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("lab_slider_refraction_curve").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("lab_slider_chromatic_dispersion").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("liquid_glass_lab_preview_stage").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("liquid_glass_lab_reset_btn").performScrollTo().performClick()
-        assertTrue(resetTriggered)
+        composeRule.onNodeWithTag("settings_liquid_glass_lab_button").assertDoesNotExist()
     }
 
     @Test
@@ -433,25 +342,12 @@ class PowerFeaturesAndLiquidGlassLabTest {
     }
 
     @Test
-    fun liquidGlassLab_whenEnabled_rendersAllGlassSurfacesButtonsDocksCardsAndEditorCleanly() {
-        val activeLab = LiquidGlassLabConfig(
-            enabled = true,
-            cornerRadiusDp = 14f,
-            blurIntensity = 22f,
-            refractionStrength = 0.42f,
-            specularRim = 0.72f,
-            tintScrim = 0.24f,
-            accentGlow = 0.48f,
-            edgeFalloff = 0.48f,
-            lensZoom = 1.12f,
-            refractionCurve = 3.4f,
-            chromaticDispersion = 0.24f
-        )
-        val appearance = AppearanceConfig(liquidGlassLab = activeLab)
+    fun coreSurfacesButtonsDocksCardsAndEditor_renderCleanly() {
+        val appearance = AppearanceConfig()
         val sampleNote = NoteEntity(
             id = 99L,
             title = "Optical Lab Note",
-            content = "Refraction test body",
+            content = "Note card test body",
             syncId = "lab99"
         )
         val audioScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
@@ -479,18 +375,6 @@ class PowerFeaturesAndLiquidGlassLabTest {
                     LiquidGlassCard(isDark = true, testTag = "lab_global_card") {
                         Text("Card")
                     }
-                    LiquidGlassButton(
-                        text = "Primary Glass",
-                        onClick = {},
-                        testTag = "lab_global_button"
-                    )
-                    LiquidGlassPillButton(
-                        icon = Icons.Rounded.AutoAwesome,
-                        contentDescription = "Sparkle",
-                        label = "Pill",
-                        onClick = {},
-                        testTag = "lab_global_pill"
-                    )
                     FluffyButton(onClick = {}, modifier = Modifier.testTag("lab_fluffy_btn")) {
                         Text("Fluffy")
                     }
@@ -555,8 +439,6 @@ class PowerFeaturesAndLiquidGlassLabTest {
         composeRule.onNodeWithTag("menu_drawer_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("spotlight_search_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_global_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("lab_global_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("lab_global_pill").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_fluffy_btn").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_fluffy_outlined").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("compact_note_card_99").performScrollTo().assertIsDisplayed()
@@ -568,76 +450,12 @@ class PowerFeaturesAndLiquidGlassLabTest {
     }
 
     @Test
-    fun overlaySurfacesAndGlobalButtons_remainUnaffectedWhenLiquidGlassLabEnabled() {
-        var resolvedLabOverlayAlpha = 0f
-        var resolvedSolidFallbackAlpha = 0f
-        var globalButtonsEnabledUnderLab = true
-
+    fun plusButtonAndBottomBanner_renderAndExpandAcrossAllFabStyles() {
         composeRule.setContent {
             FluffyTheme(
                 darkTheme = true,
                 themePreset = AppThemeRegistry.defaultDark,
-                appearanceConfig = AppearanceConfig(
-                    liquidGlassLab = LiquidGlassLabConfig(enabled = true, tintScrim = 0.08f)
-                )
-            ) {
-                globalButtonsEnabledUnderLab = LocalLiquidGlassButtonsEnabled.current
-                resolvedLabOverlayAlpha = com.example.ui.glass.liquidGlassOverlayContainerColor(
-                    baseColor = Color(0xFF0F172A),
-                    fallbackAlpha = 1f
-                ).alpha
-                LiquidGlassCard(
-                    isDark = true,
-                    isOverlaySurface = true,
-                    testTag = "overlay_surface_card"
-                ) {
-                    Text("Overlay Dialog")
-                }
-            }
-
-            val solidPreset = AppThemeRegistry.defaultDark.copy(group = com.example.ui.theme.AppThemeGroup.CLASSIC)
-            CompositionLocalProvider(
-                LocalAppLanguage provides AppLanguage.ENGLISH,
-                LocalAppThemePreset provides solidPreset,
-                LocalAppearanceConfig provides AppearanceConfig(
-                    liquidGlassLab = LiquidGlassLabConfig(enabled = false)
-                )
-            ) {
-                resolvedSolidFallbackAlpha = com.example.ui.glass.liquidGlassOverlayContainerColor(
-                    baseColor = Color.White,
-                    fallbackAlpha = 0.98f
-                ).alpha
-            }
-        }
-
-        composeRule.waitForIdle()
-        assertFalse(globalButtonsEnabledUnderLab)
-        assertEquals(1f, resolvedLabOverlayAlpha, 0.001f)
-        assertEquals(0.98f, resolvedSolidFallbackAlpha, 0.001f)
-        composeRule.onNodeWithTag("overlay_surface_card").assertIsDisplayed()
-    }
-
-    @Test
-    fun plusButtonAndBottomBanner_renderWithLabOpticalGlassAcrossAllFabStyles() {
-        val activeLab = LiquidGlassLabConfig(
-            enabled = true,
-            cornerRadiusDp = 18f,
-            blurIntensity = 20f,
-            refractionStrength = 0.40f,
-            specularRim = 0.78f,
-            tintScrim = 0.20f,
-            accentGlow = 0.45f,
-            edgeFalloff = 0.45f,
-            lensZoom = 1.08f,
-            refractionCurve = 3.0f,
-            chromaticDispersion = 0.22f
-        )
-
-        composeRule.setContent {
-            FluffyTheme(
-                darkTheme = true,
-                themePreset = AppThemeRegistry.defaultDark,
-                appearanceConfig = AppearanceConfig(liquidGlassLab = activeLab)
+                appearanceConfig = AppearanceConfig()
             ) {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     FloatingGlassDock(
@@ -655,7 +473,7 @@ class PowerFeaturesAndLiquidGlassLabTest {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp)
+                                .height(360.dp)
                                 .testTag("fab_style_box_${style.id}")
                         ) {
                             FluffyBottomBar(
@@ -678,29 +496,25 @@ class PowerFeaturesAndLiquidGlassLabTest {
         composeRule.onNodeWithTag("dock_add_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("dock_add_note").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("dock_add_checklist").assertIsDisplayed()
-        composeRule.onNodeWithTag("dock_add_voice").assertIsDisplayed()
-        composeRule.onNodeWithTag("dock_add_scan").assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_checklist").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_voice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_scan").performScrollTo().assertIsDisplayed()
 
-        // Verify each FAB style expands and renders its popped-out buttons cleanly under Lab Glass
         FabMenuStyle.entries.forEach { style ->
-            val container = composeRule.onNodeWithTag("fab_style_box_${style.id}")
-            container.performScrollTo()
-            composeRule.waitForIdle()
             val plusButtons = composeRule.onAllNodes(
                 androidx.compose.ui.test.hasTestTag("floating_new_note_button") and
                     androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("fab_style_box_${style.id}"))
             )
-            plusButtons[0].performClick()
+            plusButtons[0].performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onAllNodes(
                 androidx.compose.ui.test.hasTestTag("action_new_note_btn") and
                     androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("fab_style_box_${style.id}"))
-            )[0].assertIsDisplayed()
+            )[0].performScrollTo().assertIsDisplayed()
             composeRule.onAllNodes(
                 androidx.compose.ui.test.hasTestTag("action_collapse_dock_btn") and
                     androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("fab_style_box_${style.id}"))
-            )[0].assertIsDisplayed()
+            )[0].performScrollTo().assertIsDisplayed()
         }
     }
 }

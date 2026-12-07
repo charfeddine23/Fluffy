@@ -110,7 +110,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -436,7 +435,7 @@ fun DocumentDetailEditorScreen(
                     onClick = handleBackExit,
                     modifier = Modifier
                         .size(48.dp)
-                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
+                        .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                         .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
                 ) {
                     Icon(
@@ -451,7 +450,7 @@ fun DocumentDetailEditorScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
+                        .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                         .iosLiquidGlass(CircleShape, fillAlpha = 0.68f)
                         .clickable { showRenameDialog = true }
                         .padding(horizontal = 14.dp),
@@ -525,7 +524,7 @@ fun DocumentDetailEditorScreen(
                     Row(
                         modifier = Modifier
                             .height(48.dp)
-                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
+                            .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                             .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.74f)
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -741,7 +740,7 @@ fun DocumentDetailEditorScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(18.dp, RoundedCornerShape(24.dp)))
+                                .shadow(18.dp, RoundedCornerShape(24.dp))
                                 .iosLiquidGlass(RoundedCornerShape(24.dp), glowAccent = true, fillAlpha = 0.82f)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -880,7 +879,7 @@ fun DocumentDetailEditorScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(64.dp)
-                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(20.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black))
+                            .shadow(20.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                             .iosLiquidGlass(CircleShape, fillAlpha = 0.74f)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center
@@ -972,7 +971,7 @@ fun DocumentDetailEditorScreen(
                         onClick = onAddMorePages,
                         modifier = Modifier
                             .size(58.dp)
-                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(20.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black))
+                            .shadow(20.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black)
                             .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.80f)
                             .testTag("doc_add_page_btn")
                     ) {
@@ -1029,7 +1028,7 @@ fun DocumentDetailEditorScreen(
                             showRenameDialog = false
                         }
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(if (isArabic) "حفظ" else "Save", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -1087,7 +1086,7 @@ fun DocumentDetailEditorScreen(
                         accentTint = ScannerGlassPalette.CyanGlow,
                         onClick = { showTagsDialog = false }
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(if (isArabic) "تم" else "Done", color = fg, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -1215,7 +1214,7 @@ fun DocumentDetailEditorScreen(
                             Toast.makeText(context, if (isArabic) "تم نسخ النص ✓" else "Text copied ✓", Toast.LENGTH_SHORT).show()
                         }
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Icon(Icons.Default.ContentCopy, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(if (isArabic) "نسخ الكل" else "Copy All", color = fg, fontWeight = FontWeight.Bold)
@@ -1600,7 +1599,7 @@ private fun DocumentPagerStageSlot(
                     colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
                     accentTint = ScannerGlassPalette.CyanGlow
                 ) {
-                    val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                    val fg = ScannerGlassPalette.OnAccent
                     Text(
                         text = if (isArabic) "فتح قفل المستند" else "Unlock Document",
                         color = fg,
@@ -1818,7 +1817,7 @@ private fun DocumentPagerStageSlot(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 8.dp)
-                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape))
+                        .shadow(14.dp, CircleShape)
                         .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.85f)
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -2447,7 +2446,7 @@ private fun DocumentExportSheet(
                     accentTint = ScannerGlassPalette.CyanGlow,
                     modifier = Modifier.weight(1f).height(50.dp)
                 ) {
-                    val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                    val fg = ScannerGlassPalette.OnAccent
                     Icon(Icons.Default.FileDownload, contentDescription = null, tint = fg)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(if (isArabic) "حفظ في الهاتف" else "Save Downloads", color = fg, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)

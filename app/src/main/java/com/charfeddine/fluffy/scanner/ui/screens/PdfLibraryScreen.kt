@@ -74,7 +74,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.glass.FluffyButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -746,7 +745,6 @@ fun PdfLibraryScreen(
                                     fontSize = 12.sp
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    val useGlass = LocalLiquidGlassButtonsEnabled.current
                                     FluffyButton(
                                         onClick = { folderTreeLauncher.launch(null) },
                                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.EmeraldGlow),
@@ -754,7 +752,7 @@ fun PdfLibraryScreen(
                                     ) {
                                         Text(
                                             text = if (isArabic) "فحص مجلد" else "Scan Folder",
-                                            color = if (useGlass) LocalContentColor.current else ScannerGlassPalette.OnAccent,
+                                            color = ScannerGlassPalette.OnAccent,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -765,7 +763,7 @@ fun PdfLibraryScreen(
                                     ) {
                                         Text(
                                             text = if (isArabic) "اختيار PDF" else "Pick PDF",
-                                            color = if (useGlass) LocalContentColor.current else ScannerGlassPalette.OnAccent,
+                                            color = ScannerGlassPalette.OnAccent,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }

@@ -76,21 +76,6 @@ enum class CardPreviewDensity(
 }
 
 @Immutable
-data class LiquidGlassLabConfig(
-    val enabled: Boolean = false,
-    val cornerRadiusDp: Float = 24f,
-    val blurIntensity: Float = 20f,
-    val refractionStrength: Float = 0.24f,
-    val specularRim: Float = 0.45f,
-    val tintScrim: Float = 0.16f,
-    val accentGlow: Float = 0.22f,
-    val edgeFalloff: Float = 0.28f,
-    val lensZoom: Float = 1.04f,
-    val refractionCurve: Float = 2.2f,
-    val chromaticDispersion: Float = 0.08f
-)
-
-@Immutable
 data class AppearanceConfig(
     val themeMode: ThemeModeOption = ThemeModeOption.DARK,
     val appFontScale: Float = 1.0f,
@@ -106,8 +91,7 @@ data class AppearanceConfig(
     val cardShowDateFooter: Boolean = true,
     val useDynamicColor: Boolean = false,
     val customAccentArgb: Long = 0L,
-    val reduceMotionEnabled: Boolean = false,
-    val liquidGlassLab: LiquidGlassLabConfig = LiquidGlassLabConfig()
+    val reduceMotionEnabled: Boolean = false
 )
 
 val LocalAppearanceConfig = staticCompositionLocalOf { AppearanceConfig() }

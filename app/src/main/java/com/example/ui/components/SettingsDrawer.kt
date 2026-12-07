@@ -151,7 +151,6 @@ import com.example.data.model.NotesViewMode
 import com.example.data.repository.CloudSyncStatus
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.AppFontCatalog
@@ -175,7 +174,6 @@ private enum class SettingsPage {
     ROOT,
     ACCOUNT_CLOUD,
     APPEARANCE,
-    LIQUID_GLASS_LAB,
     FAB_MENU_DESIGN,
     FONT_SELECTION,
     SECURITY
@@ -254,7 +252,6 @@ fun SettingsDrawer(
         mutableStateOf(
             when (initialSubPage) {
                 "APPEARANCE" -> SettingsPage.APPEARANCE
-                "LIQUID_GLASS_LAB" -> SettingsPage.LIQUID_GLASS_LAB
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
@@ -272,7 +269,6 @@ fun SettingsDrawer(
         if (isOpen && initialSubPage != null) {
             currentPage = when (initialSubPage) {
                 "APPEARANCE" -> SettingsPage.APPEARANCE
-                "LIQUID_GLASS_LAB" -> SettingsPage.LIQUID_GLASS_LAB
                 "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
@@ -291,7 +287,6 @@ fun SettingsDrawer(
     if (isOpen) {
         BackHandler {
             when (currentPage) {
-                SettingsPage.LIQUID_GLASS_LAB,
                 SettingsPage.FAB_MENU_DESIGN,
                 SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
                 SettingsPage.ROOT -> onClose()
@@ -546,8 +541,7 @@ fun SettingsDrawer(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = ripple(bounded = true)
                                         ) {
-                                            currentPage = if (currentPage == SettingsPage.LIQUID_GLASS_LAB ||
-                                                currentPage == SettingsPage.FAB_MENU_DESIGN ||
+                                            currentPage = if (currentPage == SettingsPage.FAB_MENU_DESIGN ||
                                                 currentPage == SettingsPage.FONT_SELECTION
                                             ) {
                                                 SettingsPage.APPEARANCE
@@ -573,7 +567,6 @@ fun SettingsDrawer(
                                         SettingsPage.ROOT -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
                                         SettingsPage.ACCOUNT_CLOUD -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
                                         SettingsPage.APPEARANCE -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
-                                        SettingsPage.LIQUID_GLASS_LAB -> "Liquid Glass Lab"
                                         SettingsPage.FAB_MENU_DESIGN -> tr(
                                             "تصميم قائمة زر (+)",
                                             "Menu du bouton (+)",
@@ -598,8 +591,7 @@ fun SettingsDrawer(
                                 )
                                 if (currentPage != SettingsPage.ROOT) {
                                     Text(
-                                        text = if (currentPage == SettingsPage.LIQUID_GLASS_LAB ||
-                                            currentPage == SettingsPage.FAB_MENU_DESIGN ||
+                                        text = if (currentPage == SettingsPage.FAB_MENU_DESIGN ||
                                             currentPage == SettingsPage.FONT_SELECTION
                                         ) {
                                             tr("المظهر", "Apparence", "Appearance", "Timeẓri")
@@ -646,8 +638,7 @@ fun SettingsDrawer(
                     AnimatedContent(
                         targetState = currentPage,
                         transitionSpec = {
-                            val forward = targetState == SettingsPage.LIQUID_GLASS_LAB ||
-                                targetState == SettingsPage.FAB_MENU_DESIGN ||
+                            val forward = targetState == SettingsPage.FAB_MENU_DESIGN ||
                                 targetState == SettingsPage.FONT_SELECTION ||
                                 (initialState == SettingsPage.ROOT && targetState != SettingsPage.ROOT)
                             val dir = if (forward) 1 else -1
@@ -659,31 +650,12 @@ fun SettingsDrawer(
                         label = "settings_page_transition",
                         modifier = Modifier.weight(1f)
                     ) { page ->
-                        if (page == SettingsPage.LIQUID_GLASS_LAB) {
-                            LiquidGlassLabContent(
-                                labConfig = appearanceConfig.liquidGlassLab,
-                                callbacks = LiquidGlassLabCallbacks(
-                                    onUpdateLab = appearanceCallbacks.onUpdateLiquidGlassLab,
-                                    onResetDefaults = appearanceCallbacks.onResetLiquidGlassLab
-                                ),
-                                activePreset = activePreset,
-                                effectiveDark = effectiveDark,
-                                isArabic = isArabic,
-                                cardTileColor = cardTileColor,
-                                dividerColor = dividerColor,
-                                primaryAccent = primaryAccent,
-                                secondaryAccent = secondaryAccent,
-                                tertiaryAccent = tertiaryAccent,
-                                textColor = textColor,
-                                subTextColor = subTextColor
-                            )
-                        } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                when (page) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            when (page) {
                                 SettingsPage.ROOT -> {
                                     // 1. Topmost Button: Account & Cloud
                                     LiquidGlassCard(
@@ -1805,14 +1777,9 @@ fun SettingsDrawer(
                                         },
                                         onOpenFontSelection = {
                                             currentPage = SettingsPage.FONT_SELECTION
-                                        },
-                                        onOpenLiquidGlassLab = {
-                                            currentPage = SettingsPage.LIQUID_GLASS_LAB
                                         }
                                     )
                                 }
-
-                                SettingsPage.LIQUID_GLASS_LAB -> Unit
 
                                 SettingsPage.FAB_MENU_DESIGN -> {
                                     // 1. Master Enable/Disable Switch (Disable reverts to Original)
@@ -2574,7 +2541,6 @@ fun SettingsDrawer(
                                 }
                             }
                         }
-                        }
                     }
                 }
             }
@@ -2929,11 +2895,7 @@ private fun VaultPasskeySetupDialog(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    val saveBtnFg = if (LocalLiquidGlassButtonsEnabled.current && !LocalAppThemePreset.current.isDark) {
-                        Color(0xFF0F172A)
-                    } else {
-                        Color.White
-                    }
+                    val saveBtnFg = Color.White
                     FluffyButton(
                         onClick = {
                             val clean = passkey.trim()

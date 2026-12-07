@@ -81,8 +81,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import com.example.ui.glass.FluffyButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
-import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import androidx.compose.ui.geometry.Offset
@@ -721,7 +719,6 @@ fun AuthWelcomeScreen(
                     }
                 },
                 confirmButton = {
-                    val useGlass = LocalLiquidGlassButtonsEnabled.current
                     FluffyButton(
                         onClick = {
                             onResetPassword(resetEmail)
@@ -737,11 +734,7 @@ fun AuthWelcomeScreen(
                         Text(
                             text = tr("إرسال الرابط", "Envoyer", "Send Link", "Azen aseɣwen"),
                             fontWeight = FontWeight.Bold,
-                            color = if (useGlass) {
-                                if (effectiveDark) Color.White else Color(0xFF0F172A)
-                            } else {
-                                accentForeground
-                            }
+                            color = accentForeground
                         )
                     }
                 },
@@ -1534,48 +1527,19 @@ private fun ThemePillButton(
     isLoading: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(horizontal = 24.dp, vertical = 11.dp)
 ) {
-    val useGlass = LocalLiquidGlassButtonsEnabled.current
-    val isDark = LocalAppThemePreset.current.isDark
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (useGlass && isPressed && enabled) 0.96f else 1f,
-        animationSpec = tween(130),
-        label = "theme_pill_scale"
-    )
-    val resolvedFg = if (useGlass) {
-        if (isDark) Color.White else Color(0xFF0F172A)
-    } else {
-        accentForeground
-    }
+    val resolvedFg = accentForeground
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 44.dp)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .then(
-                if (useGlass) {
-                    Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
-                        isDark = isDark,
-                        isPressed = isPressed,
-                        accentTint = primaryAccent,
-                        elevation = 14.dp
-                    )
-                } else {
-                    Modifier
-                        .shadow(
-                            elevation = 10.dp,
-                            shape = CircleShape,
-                            ambientColor = primaryAccent.copy(alpha = 0.45f),
-                            spotColor = primaryAccent.copy(alpha = 0.50f)
-                        )
-                        .clip(CircleShape)
-                        .background(primaryAccent)
-                }
+            .shadow(
+                elevation = 10.dp,
+                shape = CircleShape,
+                ambientColor = primaryAccent.copy(alpha = 0.45f),
+                spotColor = primaryAccent.copy(alpha = 0.50f)
             )
+            .clip(CircleShape)
+            .background(primaryAccent)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -1618,48 +1582,24 @@ private fun GooglePillButton(
     isLoading: Boolean,
     onClick: () -> Unit
 ) {
-    val useGlass = LocalLiquidGlassButtonsEnabled.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (useGlass && isPressed && !isLoading) 0.96f else 1f,
-        animationSpec = tween(130),
-        label = "google_pill_scale"
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .testTag("welcome_google_sign_in_button")
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .then(
-                if (useGlass) {
-                    Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
-                        isDark = isDark,
-                        isPressed = isPressed,
-                        accentTint = null,
-                        elevation = 10.dp
-                    )
-                } else {
-                    Modifier
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
-                            spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f)
-                        )
-                        .clip(CircleShape)
-                        .background(fieldSurface)
-                        .border(
-                            width = 1.dp,
-                            color = textPrimary.copy(alpha = if (isDark) 0.14f else 0.07f),
-                            shape = CircleShape
-                        )
-                }
+            .shadow(
+                elevation = 6.dp,
+                shape = CircleShape,
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.08f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.35f else 0.10f)
+            )
+            .clip(CircleShape)
+            .background(fieldSurface)
+            .border(
+                width = 1.dp,
+                color = textPrimary.copy(alpha = if (isDark) 0.14f else 0.07f),
+                shape = CircleShape
             )
             .clickable(
                 enabled = !isLoading,
@@ -1677,7 +1617,7 @@ private fun GooglePillButton(
             text = label,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (useGlass) (if (isDark) Color.White else Color(0xFF0F172A)) else textPrimary
+            color = textPrimary
         )
     }
 }
@@ -1691,44 +1631,20 @@ private fun GuestModePillButton(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    val useGlass = LocalLiquidGlassButtonsEnabled.current
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (useGlass && isPressed && enabled) 0.96f else 1f,
-        animationSpec = tween(130),
-        label = "guest_pill_scale"
-    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 46.dp)
             .testTag("welcome_guest_mode_button")
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .then(
-                if (useGlass) {
-                    Modifier.liquidGlassButtonSurface(
-                        shape = CircleShape,
-                        isDark = isDark,
-                        isPressed = isPressed,
-                        accentTint = primaryAccent,
-                        elevation = 10.dp
-                    )
-                } else {
-                    Modifier
-                        .clip(CircleShape)
-                        .background(
-                            primaryAccent.copy(alpha = if (isDark) 0.12f else 0.08f)
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = primaryAccent.copy(alpha = if (isDark) 0.30f else 0.22f),
-                            shape = CircleShape
-                        )
-                }
+            .clip(CircleShape)
+            .background(
+                primaryAccent.copy(alpha = if (isDark) 0.12f else 0.08f)
+            )
+            .border(
+                width = 1.dp,
+                color = primaryAccent.copy(alpha = if (isDark) 0.30f else 0.22f),
+                shape = CircleShape
             )
             .clickable(
                 enabled = enabled,
@@ -1751,11 +1667,7 @@ private fun GuestModePillButton(
             text = label,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = when {
-                useGlass -> if (isDark) Color.White else Color(0xFF0F172A)
-                isDark -> primaryAccent
-                else -> textSecondary
-            }
+            color = if (isDark) primaryAccent else textSecondary
         )
     }
 }

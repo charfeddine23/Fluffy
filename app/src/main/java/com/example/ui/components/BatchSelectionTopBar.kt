@@ -56,10 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
-import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
@@ -111,7 +109,6 @@ fun BatchSelectionTopBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                 Box(
                     modifier = Modifier
                         .size(48.dp)
@@ -128,21 +125,11 @@ fun BatchSelectionTopBar(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .then(
-                                if (useLiquidGlassButtons) {
-                                    Modifier.liquidGlassButtonSurface(
-                                        shape = RoundedCornerShape(13.dp),
-                                        isDark = isDark,
-                                        elevation = 10.dp
-                                    )
-                                } else {
-                                    Modifier.liquidGlass(
-                                        isDark = isDark,
-                                        tint = GlassTint.FROST,
-                                        shape = RoundedCornerShape(13.dp),
-                                        borderWidth = 1.2.dp
-                                    )
-                                }
+                            .liquidGlass(
+                                isDark = isDark,
+                                tint = GlassTint.FROST,
+                                shape = RoundedCornerShape(13.dp),
+                                borderWidth = 1.2.dp
                             ),
                         contentAlignment = Alignment.Center
                     ) {

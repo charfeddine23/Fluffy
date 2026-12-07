@@ -243,7 +243,7 @@ class PdfReaderAndToolsTest {
 
         // Wait until PDF finishes loading and resumes directly on Page 3 of 4
         composeRule.waitUntil(8_000L) {
-            composeRule.onAllNodes(hasText("Page 3 of 4", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodes(hasText("Page 3/4", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("pdf_reader_top_bar").assertIsDisplayed()
         composeRule.onNodeWithTag("pdf_reader_bottom_bar").assertIsDisplayed()

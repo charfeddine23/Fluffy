@@ -93,10 +93,8 @@ import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
-import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.glass.liquidGlassOverlayContainerColor
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
@@ -235,13 +233,6 @@ fun VaultTopBar(
                             .padding(end = 8.dp)
                     ) {
                         val backInteraction = remember { MutableInteractionSource() }
-                        val backPressed by backInteraction.collectIsPressedAsState()
-                        val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
-                        val backScale by animateFloatAsState(
-                            targetValue = if (liquidGlassBtns && backPressed) 0.92f else 1f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
-                            label = "vault_back_btn_scale"
-                        )
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
@@ -257,26 +248,11 @@ fun VaultTopBar(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .graphicsLayer {
-                                        scaleX = backScale
-                                        scaleY = backScale
-                                    }
-                                    .then(
-                                        if (liquidGlassBtns) {
-                                            Modifier.liquidGlassButtonSurface(
-                                                shape = RoundedCornerShape(13.dp),
-                                                isDark = isDark,
-                                                isPressed = backPressed,
-                                                elevation = 10.dp
-                                            )
-                                        } else {
-                                            Modifier.liquidGlass(
-                                                isDark = isDark,
-                                                tint = GlassTint.FROST,
-                                                shape = RoundedCornerShape(13.dp),
-                                                borderWidth = 1.2.dp
-                                            )
-                                        }
+                                    .liquidGlass(
+                                        isDark = isDark,
+                                        tint = GlassTint.FROST,
+                                        shape = RoundedCornerShape(13.dp),
+                                        borderWidth = 1.2.dp
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -674,27 +650,15 @@ private fun VaultContextualTopActionBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                val useLiquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .testTag("vault_contextual_close")
-                        .then(
-                            if (useLiquidGlassButtons) {
-                                Modifier.liquidGlassButtonSurface(
-                                    shape = RoundedCornerShape(13.dp),
-                                    isDark = isDark,
-                                    accentTint = null,
-                                    elevation = 10.dp
-                                )
-                            } else {
-                                Modifier.liquidGlass(
-                                    isDark = isDark,
-                                    tint = GlassTint.FROST,
-                                    shape = RoundedCornerShape(13.dp),
-                                    borderWidth = 1.2.dp
-                                )
-                            }
+                        .liquidGlass(
+                            isDark = isDark,
+                            tint = GlassTint.FROST,
+                            shape = RoundedCornerShape(13.dp),
+                            borderWidth = 1.2.dp
                         )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -958,39 +922,17 @@ private fun VaultGlassIconAction(
     onClick: () -> Unit
 ) {
     val iconColor = LocalAppThemePreset.current.onBackground
-    val liquidGlassBtns = LocalLiquidGlassButtonsEnabled.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (liquidGlassBtns && pressed) 0.92f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
-        label = "vault_topbar_icon_scale"
-    )
     val actionShape = CircleShape
     Box(
         modifier = Modifier
             .size(38.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
             .testTag(testTag)
-            .then(
-                if (liquidGlassBtns) {
-                    Modifier.liquidGlassButtonSurface(
-                        shape = actionShape,
-                        isDark = isDark,
-                        isPressed = pressed,
-                        elevation = 10.dp
-                    )
-                } else {
-                    Modifier.liquidGlass(
-                        isDark = isDark,
-                        tint = GlassTint.FROST,
-                        shape = actionShape,
-                        borderWidth = 1.2.dp
-                    )
-                }
+            .liquidGlass(
+                isDark = isDark,
+                tint = GlassTint.FROST,
+                shape = actionShape,
+                borderWidth = 1.2.dp
             )
             .clickable(
                 interactionSource = interaction,

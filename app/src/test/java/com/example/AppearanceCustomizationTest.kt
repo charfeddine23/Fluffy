@@ -158,7 +158,6 @@ class AppearanceCustomizationTest {
         vm1.setThemeMode(ThemeModeOption.AMOLED, systemIsDark = false)
         vm1.setAppFontScale(1.25f)
         vm1.setLineHeightMultiplier(1.30f)
-        vm1.updateLiquidGlassLab { it.copy(enabled = true, cornerRadiusDp = 28f) }
         vm1.setCardCornerStyle(CardCornerStyle.SOFT)
         vm1.setBackdropOrbMode(BackdropOrbMode.BREATHING)
         vm1.setWallpaperDimAlpha(0.70f)
@@ -179,8 +178,6 @@ class AppearanceCustomizationTest {
         assertEquals(ThemeModeOption.AMOLED, restored.themeMode)
         assertEquals(1.25f, restored.appFontScale, 0.01f)
         assertEquals(1.30f, restored.lineHeightMultiplier, 0.01f)
-        assertTrue(restored.liquidGlassLab.enabled)
-        assertEquals(28f, restored.liquidGlassLab.cornerRadiusDp, 0.01f)
         assertEquals(CardCornerStyle.SOFT, restored.cardCornerStyle)
         assertEquals(BackdropOrbMode.BREATHING, restored.backdropOrbMode)
         assertEquals(0.70f, restored.wallpaperDimAlpha, 0.01f)
@@ -196,8 +193,6 @@ class AppearanceCustomizationTest {
         val reset = vm2.appearanceConfig.value
         assertEquals(ThemeModeOption.DARK, reset.themeMode)
         assertEquals(1.0f, reset.appFontScale, 0.01f)
-        assertFalse(reset.liquidGlassLab.enabled)
-        assertEquals(24f, reset.liquidGlassLab.cornerRadiusDp, 0.01f)
         assertEquals(CardCornerStyle.BALANCED, reset.cardCornerStyle)
         assertEquals(CardPreviewDensity.STANDARD, reset.cardPreviewDensity)
         assertTrue(reset.cardShowImagePreview)
@@ -307,7 +302,7 @@ class AppearanceCustomizationTest {
 
         composeRule.onNodeWithTag("glass_intensity_clear").assertDoesNotExist()
         composeRule.onNodeWithTag("liquid_glass_buttons_switch").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_liquid_glass_lab_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_liquid_glass_lab_button").assertDoesNotExist()
 
         composeRule.onNodeWithTag("card_corner_soft").performScrollTo().performClick()
         assertEquals(CardCornerStyle.SOFT, selectedCorner)

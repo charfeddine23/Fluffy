@@ -27,9 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.LIQUID_GLASS_OVERLAY_ALPHA
 import com.example.ui.glass.LocalColoredContainerBorders
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
-import com.example.ui.glass.liquidGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import java.util.Locale
@@ -355,16 +353,6 @@ fun Modifier.iosLiquidGlass(
             borderWidth = if (glowAccent) 1.4.dp else 1.1.dp,
             customFill = preset.surface.copy(alpha = LIQUID_GLASS_OVERLAY_ALPHA),
             isOverlaySurface = true
-        )
-    }
-    if (LocalLiquidGlassButtonsEnabled.current) {
-        return this.liquidGlassButtonSurface(
-            shape = shape,
-            isDark = preset.isDark,
-            isPressed = false,
-            accentTint = if (glowAccent) preset.primary else null,
-            elevation = if (glowAccent) 16.dp else 10.dp,
-            isOutlined = !glowAccent
         )
     }
     val coloredBorders = LocalColoredContainerBorders.current

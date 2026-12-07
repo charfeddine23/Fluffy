@@ -208,7 +208,7 @@ fun ThemesScreen(
                     Box(modifier = Modifier.weight(1f)) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = if (isArabic) "ابحث عن ثيم (مثل Dracula, Monokai, Glass...)" else "Search themes (Dracula, Monokai, Glass...)",
+                                text = if (isArabic) "ابحث عن ثيم (مثل Dracula, Monokai, Nord...)" else "Search themes (Dracula, Monokai, Nord...)",
                                 fontSize = 13.sp,
                                 color = metaColor
                             )
@@ -266,7 +266,7 @@ fun ThemesScreen(
                     onClick = { filterTab = ThemeFilterTab.CLASSIC }
                 )
                 ThemeTabPill(
-                    label = if (isArabic) "الزجاج السائل (20)" else "Liquid Glass (20)",
+                    label = if (isArabic) "حديث وشفاف (20)" else "Modern Frosted (20)",
                     selected = filterTab == ThemeFilterTab.LIQUID_GLASS,
                     accent = activePreset.tertiary,
                     isDark = isDark,
@@ -492,7 +492,7 @@ private fun ThemePreviewCard(
                         text = buildString {
                             append(
                                 if (preset.isGlassStyle) {
-                                    if (isArabic) "زجاج سائل" else "Liquid Glass"
+                                    if (isArabic) "حديث" else "Modern"
                                 } else {
                                     if (isArabic) "كلاسيكي" else "Classic"
                                 }

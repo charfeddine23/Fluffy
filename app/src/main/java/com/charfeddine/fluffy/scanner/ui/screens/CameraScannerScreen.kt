@@ -100,7 +100,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.glass.FluffyButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -527,7 +526,7 @@ fun CameraScannerScreen(
                             .fillMaxWidth()
                             .height(48.dp)
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else ScannerGlassPalette.OnAccent
+                        val fg = ScannerGlassPalette.OnAccent
                         Text(
                             text = if (isArabic) "تفعيل الكاميرا" else "Grant Camera Access",
                             color = fg,
@@ -962,7 +961,7 @@ fun CameraScannerScreen(
                         onClick = onBack,
                         modifier = Modifier
                             .size(48.dp)
-                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(12.dp, CircleShape))
+                            .shadow(12.dp, CircleShape)
                             .iosLiquidGlass(CircleShape, fillAlpha = 0.70f)
                     ) {
                         Icon(
@@ -975,7 +974,7 @@ fun CameraScannerScreen(
                     // Unified Frosted Liquid Glass Utility Capsule (Auto-Capture, Flash, Grid)
                     Row(
                         modifier = Modifier
-                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(12.dp, CircleShape))
+                            .shadow(12.dp, CircleShape)
                             .iosLiquidGlass(CircleShape, fillAlpha = 0.70f)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1049,7 +1048,7 @@ fun CameraScannerScreen(
                     activeMode == ScanMode.BOOK
                 Row(
                     modifier = Modifier
-                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(10.dp, CircleShape))
+                        .shadow(10.dp, CircleShape)
                         .iosLiquidGlass(
                             shape = CircleShape,
                             glowAccent = isHoldingSteady || showCapturedBanner,
@@ -1218,7 +1217,7 @@ fun CameraScannerScreen(
                 // Unified Segmented Frosted Liquid Glass Mode Pill Track
                 Box(
                     modifier = Modifier
-                        .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape))
+                        .shadow(14.dp, CircleShape)
                         .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                 ) {
@@ -1290,7 +1289,7 @@ fun CameraScannerScreen(
                             },
                             modifier = Modifier
                                 .size(52.dp)
-                                .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(12.dp, CircleShape))
+                                .shadow(12.dp, CircleShape)
                                 .testTag("camera_gallery_import_btn")
                                 .iosLiquidGlass(CircleShape, fillAlpha = 0.72f)
                         ) {
@@ -1393,7 +1392,7 @@ fun CameraScannerScreen(
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, RoundedCornerShape(18.dp)))
+                                    .shadow(14.dp, RoundedCornerShape(18.dp))
                                     .testTag("camera_batch_done_btn")
                                     .iosLiquidGlass(RoundedCornerShape(18.dp), glowAccent = true, fillAlpha = 0.78f)
                                     .clickable { scannerViewModel.proceedToCropReview(appendToDocId) }
@@ -1468,7 +1467,7 @@ fun CameraScannerScreen(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .height(48.dp)
-                            .then(if (LocalLiquidGlassButtonsEnabled.current) Modifier else Modifier.shadow(14.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black))
+                            .shadow(14.dp, CircleShape, ambientColor = ScannerGlassPalette.EdgeOverlayCyan, spotColor = Color.Black)
                             .testTag("id_recto_verso_btn")
                             .iosLiquidGlass(CircleShape, glowAccent = isVerso, fillAlpha = 0.80f)
                             .border(

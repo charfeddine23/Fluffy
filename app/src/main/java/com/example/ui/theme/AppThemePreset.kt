@@ -697,10 +697,10 @@ object AppThemeRegistry {
             onVariant = 0xFF787C99
         ),
 
-        // Liquid Glass Themes
+        // Modern Frosted Themes
         darkTheme(
             id = "obsidian_liquid_glass",
-            name = "Obsidian Liquid Glass",
+            name = "Obsidian Frost",
             group = AppThemeGroup.LIQUID_GLASS,
             bg = 0xFF070A12,
             surface = 0xFF0F172A,
@@ -724,7 +724,7 @@ object AppThemeRegistry {
         ),
         darkTheme(
             id = "cyber_neon_liquid",
-            name = "Cyber Neon Liquid",
+            name = "Cyber Neon",
             group = AppThemeGroup.LIQUID_GLASS,
             bg = 0xFF090514,
             surface = 0xFF150B2E,
@@ -768,7 +768,7 @@ object AppThemeRegistry {
         ),
         lightTheme(
             id = "crystal_prism_liquid",
-            name = "Crystal Prism Liquid",
+            name = "Crystal Prism",
             group = AppThemeGroup.LIQUID_GLASS,
             bg = 0xFFF5F7FF,
             surface = 0xFFFFFFFF,
@@ -812,7 +812,7 @@ object AppThemeRegistry {
         ),
         darkTheme(
             id = "holographic_liquid_glass",
-            name = "Holographic Liquid Glass",
+            name = "Holographic Mist",
             group = AppThemeGroup.LIQUID_GLASS,
             bg = 0xFF0F1020,
             surface = 0xFF1B1E38,
@@ -856,7 +856,7 @@ object AppThemeRegistry {
         ),
         darkTheme(
             id = "sapphire_liquid_glass",
-            name = "Sapphire Liquid Glass",
+            name = "Sapphire Mist",
             group = AppThemeGroup.LIQUID_GLASS,
             bg = 0xFF050E26,
             surface = 0xFF0D1E4A,
@@ -900,7 +900,7 @@ object AppThemeRegistry {
         ),
         darkTheme(
             id = "liquid_mercury_dark",
-            name = "Liquid Mercury Dark",
+            name = "Mercury Dark",
             group = AppThemeGroup.LIQUID_GLASS,
             bg = 0xFF0F1115,
             surface = 0xFF1D2129,

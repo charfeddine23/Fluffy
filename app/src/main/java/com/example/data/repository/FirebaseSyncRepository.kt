@@ -425,17 +425,6 @@ object FirebaseSyncRepository {
             "useDynamicColor" to settings.useDynamicColor,
             "customAccentArgb" to settings.customAccentArgb,
             "reduceMotionEnabled" to settings.reduceMotionEnabled,
-            "liquidGlassLabEnabled" to settings.liquidGlassLabEnabled,
-            "liquidGlassLabCornerRadiusDp" to settings.liquidGlassLabCornerRadiusDp.toDouble(),
-            "liquidGlassLabBlurIntensity" to settings.liquidGlassLabBlurIntensity.toDouble(),
-            "liquidGlassLabRefractionStrength" to settings.liquidGlassLabRefractionStrength.toDouble(),
-            "liquidGlassLabSpecularRim" to settings.liquidGlassLabSpecularRim.toDouble(),
-            "liquidGlassLabTintScrim" to settings.liquidGlassLabTintScrim.toDouble(),
-            "liquidGlassLabAccentGlow" to settings.liquidGlassLabAccentGlow.toDouble(),
-            "liquidGlassLabEdgeFalloff" to settings.liquidGlassLabEdgeFalloff.toDouble(),
-            "liquidGlassLabLensZoom" to settings.liquidGlassLabLensZoom.toDouble(),
-            "liquidGlassLabRefractionCurve" to settings.liquidGlassLabRefractionCurve.toDouble(),
-            "liquidGlassLabChromaticDispersion" to settings.liquidGlassLabChromaticDispersion.toDouble(),
             "updatedAt" to updatedAt,
             "serverUpdatedAt" to FieldValue.serverTimestamp()
         )
@@ -730,18 +719,7 @@ object FirebaseSyncRepository {
             cardShowDateFooter = getBoolean("cardShowDateFooter") ?: true,
             useDynamicColor = getBoolean("useDynamicColor") ?: false,
             customAccentArgb = getLong("customAccentArgb") ?: 0L,
-            reduceMotionEnabled = getBoolean("reduceMotionEnabled") ?: false,
-            liquidGlassLabEnabled = getBoolean("liquidGlassLabEnabled") ?: (getBoolean("liquidGlassButtonsEnabled") ?: false),
-            liquidGlassLabCornerRadiusDp = (getDouble("liquidGlassLabCornerRadiusDp") ?: 24.0).toFloat().coerceIn(8f, 42f),
-            liquidGlassLabBlurIntensity = (getDouble("liquidGlassLabBlurIntensity") ?: 20.0).toFloat().coerceIn(0f, 36f),
-            liquidGlassLabRefractionStrength = (getDouble("liquidGlassLabRefractionStrength") ?: 0.24).toFloat().coerceIn(0f, 0.60f),
-            liquidGlassLabSpecularRim = (getDouble("liquidGlassLabSpecularRim") ?: 0.45).toFloat().coerceIn(0f, 1.0f),
-            liquidGlassLabTintScrim = (getDouble("liquidGlassLabTintScrim") ?: 0.16).toFloat().coerceIn(0.02f, 0.55f),
-            liquidGlassLabAccentGlow = (getDouble("liquidGlassLabAccentGlow") ?: 0.22).toFloat().coerceIn(0f, 0.75f),
-            liquidGlassLabEdgeFalloff = (getDouble("liquidGlassLabEdgeFalloff") ?: 0.28).toFloat().coerceIn(0.10f, 0.60f),
-            liquidGlassLabLensZoom = (getDouble("liquidGlassLabLensZoom") ?: 1.04).toFloat().coerceIn(0.90f, 1.15f),
-            liquidGlassLabRefractionCurve = (getDouble("liquidGlassLabRefractionCurve") ?: 2.2).toFloat().coerceIn(1.0f, 4.0f),
-            liquidGlassLabChromaticDispersion = (getDouble("liquidGlassLabChromaticDispersion") ?: 0.08).toFloat().coerceIn(0f, 0.30f)
+            reduceMotionEnabled = getBoolean("reduceMotionEnabled") ?: false
         )
         return RemoteSettingsPayload(
             snapshot = snapshot,

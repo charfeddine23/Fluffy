@@ -51,7 +51,6 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -97,7 +96,6 @@ import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.CardCornerStyle
 import com.example.ui.theme.CardPreviewDensity
-import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.ThemeModeOption
 import com.example.ui.theme.tr
 import java.io.File
@@ -120,9 +118,7 @@ data class AppearanceCallbacks(
     val onToggleDynamicColor: (Boolean) -> Unit = {},
     val onSelectCustomAccent: (Long) -> Unit = {},
     val onToggleReduceMotion: (Boolean) -> Unit = {},
-    val onResetAppearance: () -> Unit = {},
-    val onUpdateLiquidGlassLab: ((LiquidGlassLabConfig) -> LiquidGlassLabConfig) -> Unit = {},
-    val onResetLiquidGlassLab: () -> Unit = {}
+    val onResetAppearance: () -> Unit = {}
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -150,8 +146,7 @@ fun AppearanceSettingsSection(
     onToggleColoredBorders: (Boolean) -> Unit,
     onToggleFloatingGlassDock: (Boolean) -> Unit,
     onOpenFabMenuDesign: () -> Unit,
-    onOpenFontSelection: () -> Unit,
-    onOpenLiquidGlassLab: () -> Unit = {}
+    onOpenFontSelection: () -> Unit
 ) {
     val wallpaperPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -732,36 +727,6 @@ fun AppearanceSettingsSection(
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Liquid Glass Lab (AGSL) — Sole Liquid Glass Settings & Live Optics Controller
-            val lab = appearanceConfig.liquidGlassLab
-            CalmNavigationRow(
-                icon = Icons.Rounded.Science,
-                iconTint = Color(0xFF38BDF8),
-                title = "Liquid Glass Lab",
-                subtitle = if (lab.enabled) {
-                    tr(
-                        "مفعّل • يطبّق على زر + والشريط السفلي فقط",
-                        "Actif • Bouton + et barre inférieure uniquement",
-                        "Active • Applied to + button & bottom bar only",
-                        "Yermed • + d ufeggag n wadda kan"
-                    )
-                } else {
-                    tr(
-                        "تعديل وتفعيل الزجاج السائل لزر + والشريط السفلي",
-                        "Configurer Liquid Glass (bouton + et barre)",
-                        "Tune optics for + button & bottom bar",
-                        "Sefled Liquid Glass i + d ufeggag n wadda"
-                    )
-                },
-                badgeCount = 0,
-                textColor = textColor,
-                subTextColor = subTextColor,
-                testTag = "settings_liquid_glass_lab_button",
-                onClick = onOpenLiquidGlassLab
-            )
-
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
             // Floating Bottom Dock Toggle (Navigation Bar Layout)
             AppearanceSwitchRow(
                 icon = Icons.Rounded.ViewCarousel,
@@ -1326,7 +1291,7 @@ private fun AppearanceLivePreviewCard(
                     }
 
                     Text(
-                        text = tr("ملاحظة زجاجية أنيقة", "Note Liquid Glass", "Refractive Note Card", "Tazmilt n zzujaj"),
+                        text = tr("معاينة الملاحظة", "Aperçu de note", "Note Card Preview", "Taskant n tazmilt"),
                         fontSize = (15f * appearanceConfig.appFontScale).sp,
                         lineHeight = (20f * appearanceConfig.appFontScale * appearanceConfig.lineHeightMultiplier).sp,
                         fontWeight = FontWeight.Bold,

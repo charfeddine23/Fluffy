@@ -4,12 +4,9 @@ import android.os.Build
 import android.util.TypedValue
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,10 +38,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -56,12 +50,10 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.GlassTint
 import com.example.ui.theme.BackdropOrbMode
-import com.example.ui.theme.LiquidGlassLabConfig
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import java.io.File
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 val LocalColoredContainerBorders = staticCompositionLocalOf { true }
@@ -408,147 +400,6 @@ fun FrostedBackdrop(
     }
 }
 
-/**
- * Fast, scroll-safe optical glass overlay drawn inside [DrawScope] whenever Liquid Glass Lab is enabled.
- * Reflects all optical sliders (Blur mist, Lens Magnification, Edge Falloff, Refraction & Curve,
- * Chromatic Dispersion, Specular Rim, Accent Glow) without heavy offscreen RenderEffects on list rows.
- */
-internal fun DrawScope.drawLabOpticalGlassOverlay(
-    lab: LiquidGlassLabConfig,
-    isDark: Boolean,
-    accentColor: Color,
-    outlineShape: Shape,
-    isPressed: Boolean = false
-) {
-    if (!lab.enabled) return
-    val w = size.width.coerceAtLeast(1f)
-    val h = size.height.coerceAtLeast(1f)
-    val minDim = minOf(w, h)
-    val maxDim = maxOf(w, h)
-
-    // 1. Frosted diffusion mist scaled by blurIntensity (0..36)
-    val blurNorm = (lab.blurIntensity / 36f).coerceIn(0f, 1f)
-    if (blurNorm > 0.02f) {
-        val hazeColor = if (isDark) Color(0xFFCBD5E1) else Color.White
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    hazeColor.copy(alpha = blurNorm * (if (isDark) 0.07f else 0.14f)),
-                    hazeColor.copy(alpha = blurNorm * (if (isDark) 0.03f else 0.07f)),
-                    hazeColor.copy(alpha = blurNorm * (if (isDark) 0.06f else 0.11f))
-                )
-            )
-        )
-    }
-
-    // 2. Lens magnification dome (convex > 1.0 brightening center, concave < 1.0 subtle depth)
-    val zoomDelta = (lab.lensZoom - 1.0f).coerceIn(-0.12f, 0.18f)
-    if (zoomDelta > 0.006f) {
-        val domeStrength = (zoomDelta / 0.15f).coerceIn(0f, 1f)
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = domeStrength * (if (isDark) 0.13f else 0.22f)),
-                    accentColor.copy(alpha = domeStrength * 0.04f),
-                    Color.Transparent
-                ),
-                center = Offset(w * 0.44f, h * 0.36f),
-                radius = maxDim * 0.62f
-            )
-        )
-    } else if (zoomDelta < -0.006f) {
-        val concaveStrength = (-zoomDelta / 0.10f).coerceIn(0f, 1f)
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color.Black.copy(alpha = concaveStrength * (if (isDark) 0.18f else 0.09f))
-                ),
-                center = Offset(w * 0.5f, h * 0.5f),
-                radius = maxDim * 0.72f
-            )
-        )
-    }
-
-    // 3. Curved edge refraction zone (uEdgeFalloff + uRefraction + uRefractionCurve)
-    val refrNorm = (lab.refractionStrength / 0.60f).coerceIn(0f, 1f)
-    val curveNorm = ((lab.refractionCurve - 1.0f) / 3.0f).coerceIn(0f, 1f)
-    val falloffFrac = lab.edgeFalloff.coerceIn(0.10f, 0.60f)
-    val bandWidthPx = (minDim * falloffFrac * 0.44f).coerceIn(2f, minDim * 0.34f)
-    if (refrNorm > 0.01f) {
-        // Higher refractionCurve concentrates energy tightly at the perimeter edge
-        val edgeSharpness = 1f - curveNorm * 0.68f
-        val effectiveBandPx = (bandWidthPx * edgeSharpness).coerceAtLeast(1.8f)
-        val pressBoost = if (isPressed) 1.18f else 1f
-        val causticAlpha = ((0.12f + 0.30f * refrNorm) * (0.45f + 0.65f * lab.specularRim.coerceIn(0f, 1f)) * pressBoost)
-            .coerceIn(0.04f, 0.56f)
-
-        val outerOutline = outlineShape.createOutline(size, layoutDirection, this)
-        drawOutline(
-            outline = outerOutline,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = causticAlpha),
-                    accentColor.copy(alpha = (causticAlpha * 0.58f).coerceAtMost(0.45f)),
-                    Color.White.copy(alpha = (causticAlpha * 0.72f).coerceAtMost(0.48f))
-                ),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            ),
-            style = Stroke(width = effectiveBandPx)
-        )
-
-        // Secondary sharp Fresnel inner caustic line when curve is steep
-        val innerInset = (effectiveBandPx * 0.52f).coerceIn(1.5f, minDim * 0.20f)
-        if (w > innerInset * 2.5f && h > innerInset * 2.5f) {
-            val innerSize = Size(w - innerInset * 2f, h - innerInset * 2f)
-            val innerOutline = outlineShape.createOutline(innerSize, layoutDirection, this)
-            val innerCausticAlpha = (refrNorm * (0.14f + 0.22f * curveNorm.pow(0.85f))).coerceIn(0.03f, 0.38f)
-            inset(horizontal = innerInset, vertical = innerInset) {
-                drawOutline(
-                    outline = innerOutline,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = innerCausticAlpha),
-                            Color.Transparent,
-                            Color.White.copy(alpha = innerCausticAlpha * 0.55f)
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(innerSize.width, innerSize.height)
-                    ),
-                    style = Stroke(width = (1.5f + effectiveBandPx * 0.24f).coerceAtMost(6f))
-                )
-            }
-        }
-    }
-
-    // 4. Chromatic dispersion RGB edge split caustics along opposing corners
-    val dispNorm = (lab.chromaticDispersion / 0.30f).coerceIn(0f, 1f)
-    if (dispNorm > 0.02f) {
-        val dispAlpha = (dispNorm * (0.20f + 0.22f * refrNorm)).coerceIn(0.04f, 0.44f)
-        val dispStroke = (1.5f + bandWidthPx * 0.26f).coerceIn(1.5f, 7f)
-        val cyanInset = 1.5f
-        if (w > cyanInset * 4f && h > cyanInset * 4f) {
-            val cyanSize = Size(w - cyanInset * 2f, h - cyanInset * 2f)
-            val cyanOutline = outlineShape.createOutline(cyanSize, layoutDirection, this)
-            inset(horizontal = cyanInset, vertical = cyanInset) {
-                drawOutline(
-                    outline = cyanOutline,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF38BDF8).copy(alpha = dispAlpha),
-                            Color.Transparent,
-                            Color(0xFFF472B6).copy(alpha = dispAlpha)
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(cyanSize.width, cyanSize.height)
-                    ),
-                    style = Stroke(width = dispStroke)
-                )
-            }
-        }
-    }
-}
 
 /**
  * Custom Modifier for Liquid Glass:
@@ -770,45 +621,19 @@ fun LiquidGlassPill(
     val activeTint = if (isSelected) tint else GlassTint.FROST
     val shape = CircleShape
     val activeBorderWidth = if (isSelected) 2.dp else 1.dp
-    val liquidGlassButtons = LocalLiquidGlassButtonsEnabled.current
-    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (liquidGlassButtons && pressed && !reduceMotion) 0.95f else 1f,
-        animationSpec = if (reduceMotion) tween(0) else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 460f),
-        label = "pill_press_scale"
-    )
 
     Box(
         modifier = modifier
             .testTag(testTag)
-            .then(
-                if (liquidGlassButtons) {
-                    Modifier
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .liquidGlassButtonSurface(
-                            shape = shape,
-                            isDark = LocalAppThemePreset.current.isDark,
-                            isPressed = pressed,
-                            accentTint = if (isSelected) tint.accentColor else null,
-                            elevation = if (isSelected) 14.dp else 9.dp,
-                            isOutlined = !isSelected
-                        )
-                } else {
-                    Modifier.liquidGlass(
-                        isDark = isDark,
-                        tint = activeTint,
-                        shape = shape,
-                        borderWidth = activeBorderWidth,
-                        customFill = if (isSelected) {
-                            if (isDark) tint.accentColor.copy(alpha = 0.35f) else tint.accentColor.copy(alpha = 0.22f)
-                        } else null
-                    )
-                }
+            .liquidGlass(
+                isDark = isDark,
+                tint = activeTint,
+                shape = shape,
+                borderWidth = activeBorderWidth,
+                customFill = if (isSelected) {
+                    if (isDark) tint.accentColor.copy(alpha = 0.35f) else tint.accentColor.copy(alpha = 0.22f)
+                } else null
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -821,11 +646,7 @@ fun LiquidGlassPill(
 }
 
 /**
- * Authentic Dark Liquid Glass (Glassmorphism الداكن) modifier for floating circular & pill buttons:
- * - Translucent smoked obsidian glass fill so underlying card colors refract softly through
- * - Convex top-left lens dome highlight + bottom-right internal caustic bounce
- * - Crisp curved diagonal white specular rim (top-left bright crescent + bottom-right rim glow)
- * - Soft floating drop shadow for elevated spatial depth
+ * Dark frosted glass modifier for floating circular & pill buttons.
  */
 @Composable
 fun Modifier.darkLiquidGlass(
@@ -836,15 +657,6 @@ fun Modifier.darkLiquidGlass(
     baseAlpha: Float = 0.50f,
     isPressed: Boolean = false
 ): Modifier {
-    if (LocalLiquidGlassButtonsEnabled.current) {
-        return this.liquidGlassButtonSurface(
-            shape = shape,
-            isDark = LocalAppThemePreset.current.isDark,
-            isPressed = isPressed,
-            accentTint = tintColor,
-            elevation = elevation
-        )
-    }
     val safeAlpha = baseAlpha.coerceIn(0.22f, 0.85f)
     return this
         .shadow(

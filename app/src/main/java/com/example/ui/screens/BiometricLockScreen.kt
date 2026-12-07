@@ -56,7 +56,6 @@ import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.tr
 import kotlinx.coroutines.delay
@@ -207,8 +206,7 @@ fun BiometricLockScreen(
                     Spacer(modifier = Modifier.height(28.dp))
 
                     // Primary Unlock Button
-                    val useGlassButtons = LocalLiquidGlassButtonsEnabled.current
-                    val btnFg = if (useGlassButtons && !isDark) Color(0xFF0F172A) else Color.White
+                    val btnFg = Color.White
                     FluffyButton(
                         onClick = onTriggerAuth,
                         modifier = Modifier

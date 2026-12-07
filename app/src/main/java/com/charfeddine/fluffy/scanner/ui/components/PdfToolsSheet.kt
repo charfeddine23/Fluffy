@@ -80,7 +80,6 @@ import com.charfeddine.fluffy.scanner.ui.theme.ScannerDarkLiquidBackdrop
 import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.example.ui.glass.FluffyButton
-import com.example.ui.glass.LocalLiquidGlassButtonsEnabled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -671,7 +670,7 @@ fun PdfToolsSheet(
                             .height(54.dp)
                             .testTag(actionState.testTag)
                     ) {
-                        val fg = if (LocalLiquidGlassButtonsEnabled.current) LocalContentColor.current else buttonTextColor
+                        val fg = buttonTextColor
                         Icon(
                             imageVector = activeDescriptor.icon,
                             contentDescription = null,
