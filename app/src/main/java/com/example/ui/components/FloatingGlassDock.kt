@@ -379,30 +379,55 @@ private fun DockMiniCreateButton(
 ) {
     val preset = LocalAppThemePreset.current
     val lab = LocalAppearanceConfig.current.liquidGlassLab
-    val shape = if (lab.enabled) {
-        labOpticalShape(lab, (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 24f))
-    } else {
-        CircleShape
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val buttonContent: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, label, tint = tint, modifier = Modifier.size(16.dp))
+            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = preset.onSurface)
+        }
     }
-    Row(
-        modifier = Modifier
-            .defaultMinSize(minHeight = 40.dp)
-            .clip(shape)
-            .background(tint.copy(alpha = 0.16f))
-            .then(
-                if (lab.enabled) {
-                    Modifier.border(1.dp, tint.copy(alpha = 0.42f), shape)
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        Icon(icon, label, tint = tint, modifier = Modifier.size(16.dp))
-        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = preset.onSurface)
+    if (lab.enabled) {
+        LabOpticalGlassBox(
+            config = lab,
+            tintColor = preset.surface,
+            accentColor = preset.primary,
+            isDark = preset.isDark,
+            cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 24f),
+            isPressed = pressed,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 40.dp)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(bounded = true, color = preset.primary),
+                    onClick = onClick
+                )
+                .testTag(testTag)
+        ) {
+            buttonContent()
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .defaultMinSize(minHeight = 40.dp)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.16f))
+                .clickable(
+                    interactionSource = interaction,
+                    indication = ripple(bounded = true, color = tint),
+                    onClick = onClick
+                )
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(icon, label, tint = tint, modifier = Modifier.size(16.dp))
+            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = preset.onSurface)
+        }
     }
 }

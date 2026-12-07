@@ -535,7 +535,7 @@ private fun ConstellationCornerMenu(
                                     config = lab,
                                     tintColor = activePreset.surface,
                                     accentColor = accentColor,
-                                    isDark = isDark,
+                                    isDark = activePreset.isDark,
                                     cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.90f).coerceIn(8f, 29f),
                                     isPressed = isClosePressed,
                                     modifier = closeBaseMod.clickable(
@@ -547,7 +547,7 @@ private fun ConstellationCornerMenu(
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = cancelLabel,
-                                        tint = if (isDark) Color.White else Color(0xFF0F172A),
+                                        tint = if (activePreset.isDark) Color.White else activePreset.onSurface,
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
@@ -677,8 +677,8 @@ private fun ConstellationDropletOrb(
             LabOpticalGlassBox(
                 config = lab,
                 tintColor = preset.surface,
-                accentColor = action.tintColor,
-                isDark = isDark,
+                accentColor = preset.primary,
+                isDark = preset.isDark,
                 cornerRadiusDpOverride = (lab.cornerRadiusDp * 0.85f).coerceIn(8f, 28f),
                 isPressed = isPressed || isDragHovered,
                 modifier = orbMod

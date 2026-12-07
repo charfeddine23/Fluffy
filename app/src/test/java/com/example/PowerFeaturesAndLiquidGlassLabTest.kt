@@ -655,7 +655,8 @@ class PowerFeaturesAndLiquidGlassLabTest {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(220.dp)
+                                .height(260.dp)
+                                .testTag("fab_style_box_${style.id}")
                         ) {
                             FluffyBottomBar(
                                 isDark = true,
@@ -674,6 +675,32 @@ class PowerFeaturesAndLiquidGlassLabTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floating_glass_dock").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("dock_add_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("dock_add_note").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_checklist").assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_voice").assertIsDisplayed()
+        composeRule.onNodeWithTag("dock_add_scan").assertIsDisplayed()
+
+        // Verify each FAB style expands and renders its popped-out buttons cleanly under Lab Glass
+        FabMenuStyle.entries.forEach { style ->
+            val container = composeRule.onNodeWithTag("fab_style_box_${style.id}")
+            container.performScrollTo()
+            composeRule.waitForIdle()
+            val plusButtons = composeRule.onAllNodes(
+                androidx.compose.ui.test.hasTestTag("floating_new_note_button") and
+                    androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("fab_style_box_${style.id}"))
+            )
+            plusButtons[0].performClick()
+            composeRule.waitForIdle()
+            composeRule.onAllNodes(
+                androidx.compose.ui.test.hasTestTag("action_new_note_btn") and
+                    androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("fab_style_box_${style.id}"))
+            )[0].assertIsDisplayed()
+            composeRule.onAllNodes(
+                androidx.compose.ui.test.hasTestTag("action_collapse_dock_btn") and
+                    androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("fab_style_box_${style.id}"))
+            )[0].assertIsDisplayed()
+        }
     }
 }

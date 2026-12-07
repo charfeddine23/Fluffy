@@ -281,15 +281,15 @@ fun LabOpticalGlassBox(
     content: @Composable BoxScope.() -> Unit
 ) {
     val resolvedShape = labOpticalShape(config, cornerRadiusDpOverride)
-    val stageBg = if (isDark) {
-        lerp(Color(0xFF060914), tintColor, 0.25f)
+    val stageBg = if (backdropContent != null) {
+        if (isDark) Color(0xFF060914) else Color(0xFFE8F0FE)
     } else {
-        lerp(Color(0xFFE8F0FE), tintColor, 0.45f)
+        tintColor
     }
     val resolvedBackdropAlpha = backdropAlpha ?: if (backdropContent != null) {
         1f
     } else {
-        (0.76f + config.tintScrim * 0.34f).coerceIn(0.74f, 0.96f)
+        (0.84f + config.tintScrim * 0.22f).coerceIn(0.82f, 0.96f)
     }
     val borderWidthDp = (1.1f + config.specularRim * 1.1f + if (isPressed) 0.35f else 0f).dp
     val borderBrush = labOpticalBorderBrush(config, isPressed = isPressed)
@@ -303,11 +303,7 @@ fun LabOpticalGlassBox(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = resolvedBackdropAlpha }
-                .background(if (backdropContent != null) {
-                    if (isDark) Color(0xFF060914) else Color(0xFFE8F0FE)
-                } else {
-                    stageBg
-                })
+                .background(stageBg)
                 .liquidGlassOpticalShader(
                     config = config,
                     tintColor = tintColor,
@@ -360,21 +356,22 @@ private fun LabDefaultOpticalPrismCanvas(
         val h = size.height.coerceAtLeast(1f)
         val maxDim = maxOf(w, h)
 
-        // Luminous under-glass optical caustics so AGSL lensZoom, refraction, and RGB dispersion
-        // visibly bend and split prism light identically to the Liquid Glass Lab specimen.
+        // Exact Settings container glass surface palette (tintColor = activePreset.surface)
+        // with delicate specular sheen and theme-harmonized optical depth so AGSL refraction
+        // matches the Settings glass containers seamlessly.
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = if (isDark) {
                     listOf(
-                        tintColor.copy(alpha = 0.85f),
-                        lerp(tintColor, accentColor, 0.28f),
-                        lerp(tintColor, Color(0xFF0F172A), 0.35f)
+                        lerp(tintColor, Color.White, 0.06f),
+                        tintColor,
+                        lerp(tintColor, Color.Black, 0.10f)
                     )
                 } else {
                     listOf(
-                        lerp(Color.White, tintColor, 0.35f),
-                        lerp(Color.White, accentColor, 0.16f),
-                        lerp(tintColor, Color(0xFFE0F2FE), 0.55f)
+                        lerp(Color.White, tintColor, 0.68f),
+                        tintColor,
+                        lerp(tintColor, accentColor, 0.05f)
                     )
                 }
             ),
@@ -382,32 +379,31 @@ private fun LabDefaultOpticalPrismCanvas(
             cornerRadius = CornerRadius(4f, 4f)
         )
 
+        val glowMix = (0.08f + config.accentGlow * 0.20f).coerceIn(0.05f, 0.26f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = if (isDark) 0.72f else 0.44f),
-                    Color(0xFF38BDF8).copy(alpha = if (isDark) 0.40f else 0.28f),
+                    accentColor.copy(alpha = if (isDark) glowMix else glowMix * 0.72f),
                     Color.Transparent
                 ),
-                center = Offset(w * 0.24f, h * 0.32f),
-                radius = maxDim * 0.65f
+                center = Offset(w * 0.72f, h * 0.68f),
+                radius = maxDim * 0.72f
             ),
-            center = Offset(w * 0.24f, h * 0.32f),
-            radius = maxDim * 0.65f
+            center = Offset(w * 0.72f, h * 0.68f),
+            radius = maxDim * 0.72f
         )
 
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFF472B6).copy(alpha = if (isDark) 0.56f else 0.34f),
-                    Color(0xFF8B5CF6).copy(alpha = if (isDark) 0.34f else 0.22f),
+                    Color.White.copy(alpha = if (isDark) 0.10f else 0.24f),
                     Color.Transparent
                 ),
-                center = Offset(w * 0.78f, h * 0.68f),
-                radius = maxDim * 0.62f
+                center = Offset(w * 0.24f, h * 0.24f),
+                radius = maxDim * 0.60f
             ),
-            center = Offset(w * 0.78f, h * 0.68f),
-            radius = maxDim * 0.62f
+            center = Offset(w * 0.24f, h * 0.24f),
+            radius = maxDim * 0.60f
         )
 
         // Pre-API 33 software fallback for optical dome / dispersion preview
