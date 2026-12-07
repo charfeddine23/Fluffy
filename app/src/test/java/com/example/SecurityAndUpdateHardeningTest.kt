@@ -2,11 +2,24 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FluffyDatabase
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.data.storage.NotesVaultCryptoHelper
+import com.example.ui.screens.BiometricLockScreen
+import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.AppThemeRegistry
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalAppThemePreset
 import com.example.update.AppUpdateManager
 import com.example.viewmodel.FluffyViewModel
 import kotlinx.coroutines.launch
@@ -19,6 +32,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -31,6 +45,9 @@ import java.security.MessageDigest
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SecurityAndUpdateHardeningTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private lateinit var app: Application
 
@@ -210,5 +227,40 @@ class SecurityAndUpdateHardeningTest {
             "Expected non-empty default_web_client_id ending with .apps.googleusercontent.com, got '$webClientId'",
             webClientId.endsWith(".apps.googleusercontent.com")
         )
+    }
+
+    @Test
+    fun biometricLockScreen_revealsPasskeyContainerOnlyAfterButtonClick() {
+        var submittedPasskey: String? = null
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalAppLanguage provides AppLanguage.ENGLISH,
+                LocalAppThemePreset provides AppThemeRegistry.defaultDark
+            ) {
+                BiometricLockScreen(
+                    isDark = true,
+                    isArabic = false,
+                    onTriggerAuth = {},
+                    hasPasskeyFallback = true,
+                    onVerifyPasskey = { entered ->
+                        submittedPasskey = entered
+                        entered == "9876"
+                    }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Or enter Passkey").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_lock_passkey_container").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_lock_passkey_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("app_lock_passkey_toggle_button").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("app_lock_passkey_container").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("app_lock_passkey_input").performScrollTo().assertIsDisplayed().performTextInput("9876")
+        composeRule.onNodeWithTag("app_lock_passkey_submit").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("9876", submittedPasskey)
     }
 }
