@@ -5,6 +5,14 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,8 +20,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -23,14 +30,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
-import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
@@ -39,13 +48,15 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -53,6 +64,7 @@ import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewCarousel
 import androidx.compose.material.icons.rounded.ViewHeadline
@@ -68,10 +80,14 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -101,6 +117,13 @@ import com.example.ui.theme.tr
 import java.io.File
 import kotlin.math.roundToInt
 
+enum class AppearanceTab(val id: String) {
+    COLORS("colors"),
+    CARDS("cards"),
+    TYPOGRAPHY("typography"),
+    BACKDROP_NAV("backdrop")
+}
+
 data class AppearanceCallbacks(
     val onSelectThemeMode: (ThemeModeOption) -> Unit = {},
     val onAppFontScaleChange: (Float) -> Unit = {},
@@ -121,7 +144,6 @@ data class AppearanceCallbacks(
     val onResetAppearance: () -> Unit = {}
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceSettingsSection(
     appearanceConfig: AppearanceConfig,
@@ -141,6 +163,10 @@ fun AppearanceSettingsSection(
     tertiaryAccent: Color,
     textColor: Color,
     subTextColor: Color,
+    selectedTab: AppearanceTab = AppearanceTab.COLORS,
+    onSelectTab: ((AppearanceTab) -> Unit)? = null,
+    isPreviewExpanded: Boolean = true,
+    onTogglePreviewExpanded: () -> Unit = {},
     onOpenThemes: () -> Unit,
     onSelectViewMode: (NotesViewMode) -> Unit,
     onToggleColoredBorders: (Boolean) -> Unit,
@@ -148,11 +174,13 @@ fun AppearanceSettingsSection(
     onOpenFabMenuDesign: () -> Unit,
     onOpenFontSelection: () -> Unit
 ) {
-    val wallpaperPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            callbacks.onPickWallpaperUri(uri)
+    var localTab by remember { mutableStateOf(selectedTab) }
+    val activeTab = if (onSelectTab != null) selectedTab else localTab
+    val handleTabSelect: (AppearanceTab) -> Unit = { tab ->
+        if (onSelectTab != null) {
+            onSelectTab(tab)
+        } else {
+            localTab = tab
         }
     }
 
@@ -163,26 +191,247 @@ fun AppearanceSettingsSection(
         uncheckedTrackColor = activePreset.surfaceVariant
     )
 
-    // 1. Live Interactive Mini Preview Card
-    AppearanceLivePreviewCard(
-        appearanceConfig = appearanceConfig,
-        activePreset = activePreset,
-        effectiveDark = effectiveDark,
-        isArabic = isArabic,
-        primaryAccent = primaryAccent,
-        secondaryAccent = secondaryAccent,
-        textColor = textColor,
-        subTextColor = subTextColor
+    Column(modifier = Modifier.fillMaxSize()) {
+        // 1. Pinned Collapsible Live Preview Card
+        AppearanceLivePreviewCard(
+            appearanceConfig = appearanceConfig,
+            activePreset = activePreset,
+            effectiveDark = effectiveDark,
+            isArabic = isArabic,
+            viewMode = viewMode,
+            isColoredBordersEnabled = isColoredBordersEnabled,
+            isExpanded = isPreviewExpanded,
+            onToggleExpanded = onTogglePreviewExpanded,
+            primaryAccent = primaryAccent,
+            secondaryAccent = secondaryAccent,
+            textColor = textColor,
+            subTextColor = subTextColor
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 2. Pinned 4-Tab Segmented Bar
+        AppearanceTabBar(
+            activeTab = activeTab,
+            onSelectTab = handleTabSelect,
+            effectiveDark = effectiveDark,
+            cardTileColor = cardTileColor,
+            dividerColor = dividerColor,
+            primaryAccent = primaryAccent,
+            textColor = textColor,
+            subTextColor = subTextColor
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 3. Scrollable Active Tab Content
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+        ) {
+            val animDuration = if (appearanceConfig.reduceMotionEnabled) 0 else 180
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    fadeIn(tween(animDuration)) togetherWith fadeOut(tween(animDuration))
+                },
+                label = "appearance_tab_content",
+                modifier = Modifier.fillMaxSize()
+            ) { tab ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 12.dp)
+                ) {
+                    when (tab) {
+                        AppearanceTab.COLORS -> {
+                            AppearanceColorsTabContent(
+                                appearanceConfig = appearanceConfig,
+                                callbacks = callbacks,
+                                activePreset = activePreset,
+                                effectiveDark = effectiveDark,
+                                isArabic = isArabic,
+                                cardTileColor = cardTileColor,
+                                dividerColor = dividerColor,
+                                primaryAccent = primaryAccent,
+                                secondaryAccent = secondaryAccent,
+                                tertiaryAccent = tertiaryAccent,
+                                textColor = textColor,
+                                subTextColor = subTextColor,
+                                switchColors = switchColors,
+                                onOpenThemes = onOpenThemes
+                            )
+                        }
+
+                        AppearanceTab.CARDS -> {
+                            AppearanceCardsTabContent(
+                                appearanceConfig = appearanceConfig,
+                                callbacks = callbacks,
+                                activePreset = activePreset,
+                                effectiveDark = effectiveDark,
+                                viewMode = viewMode,
+                                isColoredBordersEnabled = isColoredBordersEnabled,
+                                cardTileColor = cardTileColor,
+                                dividerColor = dividerColor,
+                                primaryAccent = primaryAccent,
+                                secondaryAccent = secondaryAccent,
+                                tertiaryAccent = tertiaryAccent,
+                                textColor = textColor,
+                                subTextColor = subTextColor,
+                                switchColors = switchColors,
+                                onSelectViewMode = onSelectViewMode,
+                                onToggleColoredBorders = onToggleColoredBorders
+                            )
+                        }
+
+                        AppearanceTab.TYPOGRAPHY -> {
+                            AppearanceTypographyTabContent(
+                                appearanceConfig = appearanceConfig,
+                                callbacks = callbacks,
+                                activePreset = activePreset,
+                                effectiveDark = effectiveDark,
+                                selectedFontId = selectedFontId,
+                                cardTileColor = cardTileColor,
+                                dividerColor = dividerColor,
+                                primaryAccent = primaryAccent,
+                                secondaryAccent = secondaryAccent,
+                                textColor = textColor,
+                                subTextColor = subTextColor,
+                                onOpenFontSelection = onOpenFontSelection
+                            )
+                        }
+
+                        AppearanceTab.BACKDROP_NAV -> {
+                            AppearanceBackdropNavTabContent(
+                                appearanceConfig = appearanceConfig,
+                                callbacks = callbacks,
+                                activePreset = activePreset,
+                                effectiveDark = effectiveDark,
+                                fabMenuStyle = fabMenuStyle,
+                                isFloatingGlassDockEnabled = isFloatingGlassDockEnabled,
+                                cardTileColor = cardTileColor,
+                                dividerColor = dividerColor,
+                                primaryAccent = primaryAccent,
+                                secondaryAccent = secondaryAccent,
+                                tertiaryAccent = tertiaryAccent,
+                                textColor = textColor,
+                                subTextColor = subTextColor,
+                                switchColors = switchColors,
+                                onToggleFloatingGlassDock = onToggleFloatingGlassDock,
+                                onOpenFabMenuDesign = onOpenFabMenuDesign
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceTabBar(
+    activeTab: AppearanceTab,
+    onSelectTab: (AppearanceTab) -> Unit,
+    effectiveDark: Boolean,
+    cardTileColor: Color,
+    dividerColor: Color,
+    primaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color
+) {
+    val tabs = listOf(
+        Triple(AppearanceTab.COLORS, Icons.Rounded.Palette, tr("الألوان", "Couleurs", "Colors", "Initen")),
+        Triple(AppearanceTab.CARDS, Icons.Rounded.ViewAgenda, tr("البطاقات", "Cartes", "Cards", "Tikerrayin")),
+        Triple(AppearanceTab.TYPOGRAPHY, Icons.Rounded.TextFields, tr("الخطوط", "Polices", "Fonts", "Tisefsa")),
+        Triple(AppearanceTab.BACKDROP_NAV, Icons.Rounded.Tune, tr("الخلفية", "Fond & Bar", "Backdrop", "Agilal"))
     )
 
-    Spacer(modifier = Modifier.height(12.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardTileColor.copy(alpha = if (effectiveDark) 0.92f else 0.96f))
+            .border(1.dp, dividerColor, RoundedCornerShape(16.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        tabs.forEach { (tab, icon, label) ->
+            val selected = tab == activeTab
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (selected) primaryAccent.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
+                        else Color.Transparent
+                    )
+                    .then(
+                        if (selected) {
+                            Modifier.border(
+                                width = 1.dp,
+                                color = primaryAccent.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true)
+                    ) { onSelectTab(tab) }
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .testTag("appearance_tab_${tab.id}"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) primaryAccent else subTextColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    fontSize = 10.5.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) textColor else subTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
 
-    // 2. Theme, Modes, Material You & Custom Accent Card
+@Composable
+private fun AppearanceColorsTabContent(
+    appearanceConfig: AppearanceConfig,
+    callbacks: AppearanceCallbacks,
+    activePreset: AppThemePreset,
+    effectiveDark: Boolean,
+    isArabic: Boolean,
+    cardTileColor: Color,
+    dividerColor: Color,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    tertiaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color,
+    switchColors: androidx.compose.material3.SwitchColors,
+    onOpenThemes: () -> Unit
+) {
     AppearanceSectionTitle(
         title = tr("الثيم والألوان", "Thème et couleurs", "Theme & Colors", "Asentel d yiniten"),
         accent = primaryAccent
     )
     Spacer(modifier = Modifier.height(6.dp))
+
     LiquidGlassCard(
         isDark = effectiveDark,
         tint = GlassTint.FROST,
@@ -192,61 +441,17 @@ fun AppearanceSettingsSection(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Themes Gallery Entry
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 56.dp)
-                    .testTag("settings_themes_button")
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = true)
-                    ) { onOpenThemes() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    AppearanceIconBadge(icon = Icons.Rounded.Palette, tint = secondaryAccent)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = tr("معرض الثيمات", "Galerie des thèmes", "Themes", "Imahalen n usentel"),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textColor
-                        )
-                        Text(
-                            text = activePreset.name,
-                            fontSize = 11.5.sp,
-                            color = subTextColor
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    listOf(activePreset.primary, activePreset.secondary, activePreset.tertiary).forEach { dot ->
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(dot.copy(alpha = 0.92f))
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = subTextColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            CalmNavigationRow(
+                icon = Icons.Rounded.Palette,
+                iconTint = secondaryAccent,
+                title = tr("معرض الثيمات", "Galerie des thèmes", "Themes", "Imahalen n usentel"),
+                subtitle = activePreset.name,
+                badgeCount = 0,
+                textColor = textColor,
+                subTextColor = subTextColor,
+                testTag = "settings_themes_button",
+                onClick = onOpenThemes
+            )
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -316,10 +521,26 @@ fun AppearanceSettingsSection(
                     }
                 }
             }
+        }
+    }
 
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+    Spacer(modifier = Modifier.height(12.dp))
 
-            // Material You (Dynamic Color)
+    AppearanceSectionTitle(
+        title = tr("التخصيص اللوني", "Personnalisation des couleurs", "Color Accents", "Initen n uṣeggem"),
+        accent = tertiaryAccent
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             val supportsDynamic = remember { AppearanceCatalog.supportsDynamicColor() }
             AppearanceSwitchRow(
                 icon = Icons.Rounded.ColorLens,
@@ -351,15 +572,17 @@ fun AppearanceSettingsSection(
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Custom Accent Color Override
+            // Horizontal Custom Accent Swatch Strip (Decluttered single-row carousel)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -384,41 +607,43 @@ fun AppearanceSettingsSection(
                     }
                 }
 
-                FlowRow(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Default (theme accent) pill
-                    val isDefaultSelected = appearanceConfig.customAccentArgb == 0L
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(activePreset.surfaceVariant)
-                            .border(
-                                width = if (isDefaultSelected) 2.2.dp else 1.dp,
-                                color = if (isDefaultSelected) textColor else dividerColor,
-                                shape = CircleShape
+                    item(key = "accent_default") {
+                        val isDefaultSelected = appearanceConfig.customAccentArgb == 0L
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(activePreset.surfaceVariant)
+                                .border(
+                                    width = if (isDefaultSelected) 2.2.dp else 1.dp,
+                                    color = if (isDefaultSelected) textColor else dividerColor,
+                                    shape = CircleShape
+                                )
+                                .clickable { callbacks.onSelectCustomAccent(0L) }
+                                .testTag("appearance_accent_default"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.RestartAlt,
+                                contentDescription = tr("افتراضي", "Défaut", "Default", "Amezwar"),
+                                tint = textColor,
+                                modifier = Modifier.size(17.dp)
                             )
-                            .clickable { callbacks.onSelectCustomAccent(0L) }
-                            .testTag("appearance_accent_default"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.RestartAlt,
-                            contentDescription = tr("افتراضي", "Défaut", "Default", "Amezwar"),
-                            tint = textColor,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        }
                     }
 
-                    AppearanceCatalog.accentSwatches.forEachIndexed { index, swatch ->
+                    itemsIndexed(AppearanceCatalog.accentSwatches) { index, swatch ->
                         val color = Color(swatch.argb.toInt())
                         val isSelected = appearanceConfig.customAccentArgb == swatch.argb
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .background(color)
                                 .border(
@@ -435,7 +660,127 @@ fun AppearanceSettingsSection(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = if (isArabic) swatch.labelAr else swatch.labelEn,
                                     tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceCardsTabContent(
+    appearanceConfig: AppearanceConfig,
+    callbacks: AppearanceCallbacks,
+    activePreset: AppThemePreset,
+    effectiveDark: Boolean,
+    viewMode: NotesViewMode,
+    isColoredBordersEnabled: Boolean,
+    cardTileColor: Color,
+    dividerColor: Color,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    tertiaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color,
+    switchColors: androidx.compose.material3.SwitchColors,
+    onSelectViewMode: (NotesViewMode) -> Unit,
+    onToggleColoredBorders: (Boolean) -> Unit
+) {
+    AppearanceSectionTitle(
+        title = tr("تخطيط عرض الملاحظات", "Disposition des notes", "Notes Layout", "Aseɣwen n tezmilin"),
+        accent = tertiaryAccent
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = tr("النمط الحالي", "Mode actif", "Active Style", "Askar amiran"),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tertiaryAccent.copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = localizedViewModeLabel(viewMode),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tertiaryAccent
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NotesViewMode.entries.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { mode ->
+                            val isSelected = mode == viewMode
+                            val chipIcon = viewModeIcon(mode)
+                            val chipLabel = localizedViewModeLabel(mode)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .adaptiveGlassButtonSurface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        isDark = effectiveDark,
+                                        isPressed = isSelected,
+                                        accentTint = if (isSelected) tertiaryAccent else null,
+                                        fallbackBackground = if (isSelected) tertiaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
+                                        else activePreset.surfaceVariant.copy(alpha = 0.55f),
+                                        fallbackBorderColor = if (isSelected) tertiaryAccent.copy(alpha = 0.72f) else dividerColor,
+                                        fallbackBorderWidth = if (isSelected) 1.3.dp else 0.8.dp,
+                                        isOutlined = !isSelected
+                                    )
+                                    .clickable { onSelectViewMode(mode) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    .testTag("notes_layout_${mode.id}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = chipIcon,
+                                    contentDescription = chipLabel,
+                                    tint = if (isSelected) tertiaryAccent else subTextColor,
                                     modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = chipLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) textColor else subTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -445,14 +790,14 @@ fun AppearanceSettingsSection(
         }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(12.dp))
 
-    // 3. Glass, Borders, Orbs & Custom Wallpaper Card
     AppearanceSectionTitle(
-        title = tr("الزجاج والخلفية", "Verre et arrière-plan", "Glass & Backdrop", "Zzujaj d ugilal"),
+        title = tr("تصميم البطاقات والمحتوى", "Style et densité des cartes", "Card Style & Density", "Aɣanib n tkerrayin"),
         accent = secondaryAccent
     )
     Spacer(modifier = Modifier.height(6.dp))
+
     LiquidGlassCard(
         isDark = effectiveDark,
         tint = GlassTint.FROST,
@@ -509,212 +854,15 @@ fun AppearanceSettingsSection(
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
 
-            // Ambient Backdrop Orbs Mode
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppearanceIconBadge(icon = Icons.Rounded.Waves, tint = tertiaryAccent)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = tr("الإضاءة المحيطة بالخلفية", "Orbes d'ambiance", "Ambient Backdrop Orbs", "Tafat n ugilal"),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = textColor
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    BackdropOrbMode.entries.forEach { orbMode ->
-                        val label = when (orbMode) {
-                            BackdropOrbMode.STATIC -> tr("ثابتة", "Statique", "Static", "Urkid")
-                            BackdropOrbMode.BREATHING -> tr("متنفسة", "Animée", "Breathing", "Imussu")
-                            BackdropOrbMode.HIDDEN -> tr("مخفية", "Masquée", "Hidden", "Iffer")
-                        }
-                        AppearanceSegmentedChip(
-                            label = label,
-                            selected = appearanceConfig.backdropOrbMode == orbMode,
-                            accent = tertiaryAccent,
-                            textColor = textColor,
-                            subTextColor = subTextColor,
-                            surfaceVariant = activePreset.surfaceVariant,
-                            dividerColor = dividerColor,
-                            effectiveDark = effectiveDark,
-                            testTag = "orb_mode_${orbMode.id}",
-                            modifier = Modifier.weight(1f),
-                            onClick = { callbacks.onSelectBackdropOrbMode(orbMode) }
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
-            // Custom Wallpaper Backdrop (Zero-permission Photo Picker)
-            val hasWallpaper = appearanceConfig.customWallpaperPath.isNotBlank() &&
-                File(appearanceConfig.customWallpaperPath).exists()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        AppearanceIconBadge(icon = Icons.Rounded.Wallpaper, tint = primaryAccent)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = tr("خلفية التطبيق المخصصة", "Fond d'écran personnalisé", "Custom App Wallpaper", "Tugna n ugilal"),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = textColor
-                            )
-                            Text(
-                                text = if (hasWallpaper) {
-                                    tr("خلفية مفعّلة تحت الزجاج", "Fond d'écran actif", "Active under glass cards", "Tugna tettwarmed")
-                                } else {
-                                    tr("اختر صورة من المعرض بدون أذونات", "Choisir sans permission", "Pick photo from gallery", "Fren tugna seg Gallery")
-                                },
-                                fontSize = 11.5.sp,
-                                color = subTextColor
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 36.dp)
-                                .adaptiveGlassButtonSurface(
-                                    shape = CircleShape,
-                                    isDark = effectiveDark,
-                                    accentTint = primaryAccent,
-                                    fallbackBackground = primaryAccent.copy(alpha = 0.16f),
-                                    fallbackBorderColor = primaryAccent.copy(alpha = 0.45f)
-                                )
-                                .clickable {
-                                    wallpaperPicker.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                                .testTag("appearance_wallpaper_pick_btn"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (hasWallpaper) tr("تغيير", "Changer", "Change", "Senfel") else tr("اختيار", "Choisir", "Choose", "Fren"),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryAccent
-                            )
-                        }
-                        if (hasWallpaper) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .adaptiveGlassButtonSurface(
-                                        shape = CircleShape,
-                                        isDark = effectiveDark,
-                                        accentTint = Color(0xFFEF4444),
-                                        fallbackBackground = Color(0xFFEF4444).copy(alpha = 0.16f),
-                                        fallbackBorderColor = Color(0xFFEF4444).copy(alpha = 0.40f)
-                                    )
-                                    .clickable { callbacks.onClearWallpaper() }
-                                    .testTag("appearance_wallpaper_clear_btn"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = tr("إزالة الخلفية", "Supprimer le fond", "Remove wallpaper", "Kkes tugna"),
-                                    tint = Color(0xFFF87171),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (hasWallpaper) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = tr("تعتيم الخلفية للوضوح", "Opacité du voile", "Wallpaper Dim Scrim", "Tallest n ugilal"),
-                                fontSize = 12.sp,
-                                color = subTextColor
-                            )
-                            Text(
-                                text = "${(appearanceConfig.wallpaperDimAlpha * 100f).roundToInt()}%",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryAccent
-                            )
-                        }
-                        Slider(
-                            value = appearanceConfig.wallpaperDimAlpha,
-                            onValueChange = callbacks.onWallpaperDimChange,
-                            valueRange = 0.10f..0.85f,
-                            modifier = Modifier.testTag("appearance_wallpaper_dim_slider"),
-                            colors = SliderDefaults.colors(
-                                thumbColor = primaryAccent,
-                                activeTrackColor = primaryAccent,
-                                inactiveTrackColor = activePreset.surfaceVariant
-                            )
-                        )
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { callbacks.onToggleWallpaperBlur(!appearanceConfig.wallpaperBlurEnabled) }
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = tr("تغبيش ناعم للخلفية (Blur)", "Flou d'arrière-plan", "Soft Wallpaper Blur", "Asluɣu n ugilal"),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = textColor
-                            )
-                            Switch(
-                                checked = appearanceConfig.wallpaperBlurEnabled,
-                                onCheckedChange = callbacks.onToggleWallpaperBlur,
-                                modifier = Modifier.testTag("appearance_wallpaper_blur_switch"),
-                                colors = switchColors
-                            )
-                        }
-                    }
-                }
-            }
-
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
-            // Frame Border Colors Toggle
+            // Frame Border Colors Toggle (Logically placed with Cards)
             AppearanceSwitchRow(
                 icon = Icons.Rounded.AutoAwesome,
-                iconTint = secondaryAccent,
+                iconTint = primaryAccent,
                 title = tr("ألوان حواف الإطارات", "Couleurs des bordures", "Frame Border Colors", "Initen n yirawen"),
                 subtitle = tr(
-                    "تشغيل أو إيقاف الألوان في حواف الإطارات والحاويات",
-                    "Activer/désactiver les couleurs des cadres et conteneurs",
-                    "Toggle colors on frame & container edges",
+                    "تشغيل أو إيقاف الألوان في حواف الإطارات والبطاقات",
+                    "Activer/désactiver les couleurs des cadres et cartes",
+                    "Toggle colors on frame & card edges",
                     "Rmed neɣ sens initen ɣef yirawen n tkerrayin"
                 ),
                 checked = isColoredBordersEnabled,
@@ -724,190 +872,6 @@ fun AppearanceSettingsSection(
                 switchColors = switchColors,
                 testTag = "colored_borders_switch"
             )
-
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
-            // Floating Bottom Dock Toggle (Navigation Bar Layout)
-            AppearanceSwitchRow(
-                icon = Icons.Rounded.ViewCarousel,
-                iconTint = secondaryAccent,
-                title = tr("شريط التنقل السفلي العائم", "Barre flottante", "Floating Bottom Dock", "Afeggag n unig"),
-                subtitle = tr("تنقل سريع مع Spotlight و الخزنة", "Navigation rapide + Spotlight", "Quick capsule dock + Spotlight", "Anig arurad + Spotlight"),
-                checked = isFloatingGlassDockEnabled,
-                onCheckedChange = onToggleFloatingGlassDock,
-                textColor = textColor,
-                subTextColor = subTextColor,
-                switchColors = switchColors,
-                testTag = "floating_glass_dock_switch"
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(14.dp))
-
-    // 4. Typography & Reading Controls Card
-    AppearanceSectionTitle(
-        title = tr("الخطوط والقراءة", "Typographie", "Typography & Reading", "Tisefsa d tɣuri"),
-        accent = primaryAccent
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    LiquidGlassCard(
-        isDark = effectiveDark,
-        tint = GlassTint.FROST,
-        shape = RoundedCornerShape(20.dp),
-        borderWidth = 1.dp,
-        customFill = cardTileColor,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            val currentFontOption = AppFontCatalog.resolve(selectedFontId)
-            CalmNavigationRow(
-                icon = Icons.Rounded.TextFields,
-                iconTint = secondaryAccent,
-                title = tr("الخطوط ونمط الكتابة", "Polices d'écriture", "Font Style & Typefaces", "Tisefsa n tira"),
-                subtitle = currentFontOption.displayName,
-                badgeCount = 0,
-                textColor = textColor,
-                subTextColor = subTextColor,
-                testTag = "settings_font_style_button",
-                onClick = onOpenFontSelection
-            )
-
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
-
-            AppearanceTypographySlidersContent(
-                appFontScale = appearanceConfig.appFontScale,
-                lineHeightMultiplier = appearanceConfig.lineHeightMultiplier,
-                onAppFontScaleChange = callbacks.onAppFontScaleChange,
-                onLineHeightChange = callbacks.onLineHeightChange,
-                primaryAccent = primaryAccent,
-                secondaryAccent = secondaryAccent,
-                surfaceVariant = activePreset.surfaceVariant,
-                textColor = textColor,
-                subTextColor = subTextColor
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(14.dp))
-
-    // 5. Notes Layout & Card Preview Density Card
-    AppearanceSectionTitle(
-        title = tr("عرض البطاقات والمحتوى", "Cartes et densité", "Layout & Card Density", "Timeẓri n tkerrayin"),
-        accent = tertiaryAccent
-    )
-    Spacer(modifier = Modifier.height(6.dp))
-    LiquidGlassCard(
-        isDark = effectiveDark,
-        tint = GlassTint.FROST,
-        shape = RoundedCornerShape(20.dp),
-        borderWidth = 1.dp,
-        customFill = cardTileColor,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            val currentLayoutIcon = when (viewMode) {
-                NotesViewMode.GRID -> Icons.Rounded.GridView
-                NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
-                NotesViewMode.GALLERY -> Icons.Rounded.AutoAwesomeMosaic
-                NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
-                NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
-                NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
-                NotesViewMode.KANBAN -> Icons.Rounded.ViewKanban
-                NotesViewMode.CALENDAR -> Icons.Rounded.CalendarMonth
-                NotesViewMode.FOCUS_DECK -> Icons.Rounded.ViewCarousel
-                NotesViewMode.STACKS -> Icons.Rounded.Layers
-            }
-            CalmNavigationRow(
-                icon = currentLayoutIcon,
-                iconTint = tertiaryAccent,
-                title = tr("تخطيط الملاحظات (10 أنماط)", "Disposition des notes", "Notes Layout", "Aseɣwen n tezmilin"),
-                subtitle = viewMode.name,
-                badgeCount = 0,
-                textColor = textColor,
-                subTextColor = subTextColor,
-                testTag = "settings_notes_layout_row",
-                onClick = { onSelectViewMode(viewMode.next()) }
-            )
-
-            // 10 View Mode Chips
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                NotesViewMode.entries.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        pair.forEach { mode ->
-                            val isSelected = mode == viewMode
-                            val chipIcon = when (mode) {
-                                NotesViewMode.GRID -> Icons.Rounded.GridView
-                                NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
-                                NotesViewMode.GALLERY -> Icons.Rounded.AutoAwesomeMosaic
-                                NotesViewMode.MAGAZINE -> Icons.Rounded.MenuBook
-                                NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
-                                NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
-                                NotesViewMode.KANBAN -> Icons.Rounded.ViewKanban
-                                NotesViewMode.CALENDAR -> Icons.Rounded.CalendarMonth
-                                NotesViewMode.FOCUS_DECK -> Icons.Rounded.ViewCarousel
-                                NotesViewMode.STACKS -> Icons.Rounded.Layers
-                            }
-                            val chipLabel = when (mode) {
-                                NotesViewMode.GRID -> tr("شبكة", "Grille", "Grid View", "Taferkit")
-                                NotesViewMode.LIST -> tr("قائمة", "Liste", "List View", "Tabdart")
-                                NotesViewMode.GALLERY -> "Gallery View"
-                                NotesViewMode.MAGAZINE -> "Magazine View"
-                                NotesViewMode.COMPACT -> "Compact View"
-                                NotesViewMode.TIMELINE -> "Timeline View"
-                                NotesViewMode.KANBAN -> "Kanban"
-                                NotesViewMode.CALENDAR -> "Calendar"
-                                NotesViewMode.FOCUS_DECK -> "Focus Deck"
-                                NotesViewMode.STACKS -> "Stacks"
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 42.dp)
-                                    .adaptiveGlassButtonSurface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        isDark = effectiveDark,
-                                        isPressed = isSelected,
-                                        accentTint = if (isSelected) tertiaryAccent else null,
-                                        fallbackBackground = if (isSelected) tertiaryAccent.copy(alpha = if (effectiveDark) 0.24f else 0.14f)
-                                        else activePreset.surfaceVariant.copy(alpha = 0.55f),
-                                        fallbackBorderColor = if (isSelected) tertiaryAccent.copy(alpha = 0.72f) else dividerColor,
-                                        fallbackBorderWidth = if (isSelected) 1.3.dp else 0.8.dp,
-                                        isOutlined = !isSelected
-                                    )
-                                    .clickable { onSelectViewMode(mode) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = chipIcon,
-                                    contentDescription = chipLabel,
-                                    tint = if (isSelected) tertiaryAccent else subTextColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = chipLabel,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) textColor else subTextColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
 
             HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
 
@@ -998,10 +962,316 @@ fun AppearanceSettingsSection(
             )
         }
     }
+}
 
-    Spacer(modifier = Modifier.height(14.dp))
+@Composable
+private fun AppearanceTypographyTabContent(
+    appearanceConfig: AppearanceConfig,
+    callbacks: AppearanceCallbacks,
+    activePreset: AppThemePreset,
+    effectiveDark: Boolean,
+    selectedFontId: String,
+    cardTileColor: Color,
+    dividerColor: Color,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color,
+    onOpenFontSelection: () -> Unit
+) {
+    AppearanceSectionTitle(
+        title = tr("الخطوط والقراءة", "Typographie et lecture", "Typography & Reading", "Tisefsa d tɣuri"),
+        accent = primaryAccent
+    )
+    Spacer(modifier = Modifier.height(6.dp))
 
-    // 6. FAB Menu, Reduce Motion & Reset Defaults Card
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            val currentFontOption = AppFontCatalog.resolve(selectedFontId)
+            CalmNavigationRow(
+                icon = Icons.Rounded.TextFields,
+                iconTint = secondaryAccent,
+                title = tr("الخطوط ونمط الكتابة", "Polices d'écriture", "Font Style & Typefaces", "Tisefsa n tira"),
+                subtitle = currentFontOption.displayName,
+                badgeCount = 0,
+                textColor = textColor,
+                subTextColor = subTextColor,
+                testTag = "settings_font_style_button",
+                onClick = onOpenFontSelection
+            )
+
+            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+
+            AppearanceTypographySlidersContent(
+                appFontScale = appearanceConfig.appFontScale,
+                lineHeightMultiplier = appearanceConfig.lineHeightMultiplier,
+                onAppFontScaleChange = callbacks.onAppFontScaleChange,
+                onLineHeightChange = callbacks.onLineHeightChange,
+                primaryAccent = primaryAccent,
+                secondaryAccent = secondaryAccent,
+                surfaceVariant = activePreset.surfaceVariant,
+                textColor = textColor,
+                subTextColor = subTextColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppearanceBackdropNavTabContent(
+    appearanceConfig: AppearanceConfig,
+    callbacks: AppearanceCallbacks,
+    activePreset: AppThemePreset,
+    effectiveDark: Boolean,
+    fabMenuStyle: FabMenuStyle,
+    isFloatingGlassDockEnabled: Boolean,
+    cardTileColor: Color,
+    dividerColor: Color,
+    primaryAccent: Color,
+    secondaryAccent: Color,
+    tertiaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color,
+    switchColors: androidx.compose.material3.SwitchColors,
+    onToggleFloatingGlassDock: (Boolean) -> Unit,
+    onOpenFabMenuDesign: () -> Unit
+) {
+    val wallpaperPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            callbacks.onPickWallpaperUri(uri)
+        }
+    }
+
+    AppearanceSectionTitle(
+        title = tr("الخلفية والإضاءة", "Fond d'écran et ambiance", "Backdrop & Lighting", "Agilal d tafat"),
+        accent = primaryAccent
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Custom Wallpaper Backdrop (Zero-permission Photo Picker)
+            val hasWallpaper = appearanceConfig.customWallpaperPath.isNotBlank() &&
+                File(appearanceConfig.customWallpaperPath).exists()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        AppearanceIconBadge(icon = Icons.Rounded.Wallpaper, tint = primaryAccent)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = tr("خلفية التطبيق المخصصة", "Fond d'écran personnalisé", "Custom App Wallpaper", "Tugna n ugilal"),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textColor
+                            )
+                            Text(
+                                text = if (hasWallpaper) {
+                                    tr("خلفية مفعّلة تحت البطاقات", "Fond d'écran actif", "Active under cards", "Tugna tettwarmed")
+                                } else {
+                                    tr("اختر صورة من المعرض بدون أذونات", "Choisir sans permission", "Pick photo from gallery", "Fren tugna seg Gallery")
+                                },
+                                fontSize = 11.5.sp,
+                                color = subTextColor
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 40.dp)
+                                .adaptiveGlassButtonSurface(
+                                    shape = CircleShape,
+                                    isDark = effectiveDark,
+                                    accentTint = primaryAccent,
+                                    fallbackBackground = primaryAccent.copy(alpha = 0.16f),
+                                    fallbackBorderColor = primaryAccent.copy(alpha = 0.45f)
+                                )
+                                .clickable {
+                                    wallpaperPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("appearance_wallpaper_pick_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (hasWallpaper) tr("تغيير", "Changer", "Change", "Senfel") else tr("اختيار", "Choisir", "Choose", "Fren"),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryAccent
+                            )
+                        }
+                        if (hasWallpaper) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .adaptiveGlassButtonSurface(
+                                        shape = CircleShape,
+                                        isDark = effectiveDark,
+                                        accentTint = Color(0xFFEF4444),
+                                        fallbackBackground = Color(0xFFEF4444).copy(alpha = 0.16f),
+                                        fallbackBorderColor = Color(0xFFEF4444).copy(alpha = 0.40f)
+                                    )
+                                    .clickable { callbacks.onClearWallpaper() }
+                                    .testTag("appearance_wallpaper_clear_btn"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = tr("إزالة الخلفية", "Supprimer le fond", "Remove wallpaper", "Kkes tugna"),
+                                    tint = Color(0xFFF87171),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (hasWallpaper) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = tr("تعتيم الخلفية للوضوح", "Opacité du voile", "Wallpaper Dim Scrim", "Tallest n ugilal"),
+                                fontSize = 12.sp,
+                                color = subTextColor
+                            )
+                            Text(
+                                text = "${(appearanceConfig.wallpaperDimAlpha * 100f).roundToInt()}%",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryAccent
+                            )
+                        }
+                        Slider(
+                            value = appearanceConfig.wallpaperDimAlpha,
+                            onValueChange = callbacks.onWallpaperDimChange,
+                            valueRange = 0.10f..0.85f,
+                            modifier = Modifier.testTag("appearance_wallpaper_dim_slider"),
+                            colors = SliderDefaults.colors(
+                                thumbColor = primaryAccent,
+                                activeTrackColor = primaryAccent,
+                                inactiveTrackColor = activePreset.surfaceVariant
+                            )
+                        )
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable { callbacks.onToggleWallpaperBlur(!appearanceConfig.wallpaperBlurEnabled) }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr("تغبيش ناعم للخلفية (Blur)", "Flou d'arrière-plan", "Soft Wallpaper Blur", "Asluɣu n ugilal"),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textColor
+                            )
+                            Switch(
+                                checked = appearanceConfig.wallpaperBlurEnabled,
+                                onCheckedChange = callbacks.onToggleWallpaperBlur,
+                                modifier = Modifier.testTag("appearance_wallpaper_blur_switch"),
+                                colors = switchColors
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+
+            // Ambient Backdrop Orbs Mode
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppearanceIconBadge(icon = Icons.Rounded.Waves, tint = tertiaryAccent)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = tr("الإضاءة المحيطة بالخلفية", "Orbes d'ambiance", "Ambient Backdrop Orbs", "Tafat n ugilal"),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BackdropOrbMode.entries.forEach { orbMode ->
+                        val label = when (orbMode) {
+                            BackdropOrbMode.STATIC -> tr("ثابتة", "Statique", "Static", "Urkid")
+                            BackdropOrbMode.BREATHING -> tr("متنفسة", "Animée", "Breathing", "Imussu")
+                            BackdropOrbMode.HIDDEN -> tr("مخفية", "Masquée", "Hidden", "Iffer")
+                        }
+                        AppearanceSegmentedChip(
+                            label = label,
+                            selected = appearanceConfig.backdropOrbMode == orbMode,
+                            accent = tertiaryAccent,
+                            textColor = textColor,
+                            subTextColor = subTextColor,
+                            surfaceVariant = activePreset.surfaceVariant,
+                            dividerColor = dividerColor,
+                            effectiveDark = effectiveDark,
+                            testTag = "orb_mode_${orbMode.id}",
+                            modifier = Modifier.weight(1f),
+                            onClick = { callbacks.onSelectBackdropOrbMode(orbMode) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(12.dp))
+
+    AppearanceSectionTitle(
+        title = tr("التنقل والأزرار", "Navigation et boutons", "Navigation & Buttons", "Anig d tqeffalin"),
+        accent = secondaryAccent
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+
     val activeFabStyleLabel = when (fabMenuStyle) {
         FabMenuStyle.ORIGINAL -> tr("الأصلي (معطّل)", "Original (Désactivé)", "Original (Disabled)", "Aneṣli (Yensa)")
         FabMenuStyle.VERTICAL_STACK -> tr("العمود العائم (افتراضي)", "Pile flottante (Défaut)", "Floating Stack (Default)", "Tigejdit (Amezwar)")
@@ -1019,6 +1289,21 @@ fun AppearanceSettingsSection(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            AppearanceSwitchRow(
+                icon = Icons.Rounded.ViewCarousel,
+                iconTint = secondaryAccent,
+                title = tr("شريط التنقل السفلي العائم", "Barre flottante", "Floating Bottom Dock", "Afeggag n unig"),
+                subtitle = tr("تنقل سريع مع Spotlight و الخزنة", "Navigation rapide + Spotlight", "Quick capsule dock + Spotlight", "Anig arurad + Spotlight"),
+                checked = isFloatingGlassDockEnabled,
+                onCheckedChange = onToggleFloatingGlassDock,
+                textColor = textColor,
+                subTextColor = subTextColor,
+                switchColors = switchColors,
+                testTag = "floating_glass_dock_switch"
+            )
+
+            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+
             CalmNavigationRow(
                 icon = Icons.Rounded.AddCircleOutline,
                 iconTint = primaryAccent,
@@ -1030,9 +1315,26 @@ fun AppearanceSettingsSection(
                 testTag = "settings_fab_menu_design_button",
                 onClick = onOpenFabMenuDesign
             )
+        }
+    }
 
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+    Spacer(modifier = Modifier.height(12.dp))
 
+    AppearanceSectionTitle(
+        title = tr("الحركة وإعادة الضبط", "Mouvement et réinitialisation", "Motion & Reset", "Amussu d tririt"),
+        accent = Color(0xFFF59E0B)
+    )
+    Spacer(modifier = Modifier.height(6.dp))
+
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             AppearanceSwitchRow(
                 icon = Icons.Rounded.MotionPhotosOff,
                 iconTint = Color(0xFFF59E0B),
@@ -1090,7 +1392,6 @@ fun AppearanceTypographySlidersContent(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Font Scale
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1125,7 +1426,6 @@ fun AppearanceTypographySlidersContent(
             )
         )
 
-        // Line Height Multiplier
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1168,6 +1468,10 @@ private fun AppearanceLivePreviewCard(
     activePreset: AppThemePreset,
     effectiveDark: Boolean,
     isArabic: Boolean,
+    viewMode: NotesViewMode,
+    isColoredBordersEnabled: Boolean,
+    isExpanded: Boolean,
+    onToggleExpanded: () -> Unit,
     primaryAccent: Color,
     secondaryAccent: Color,
     textColor: Color,
@@ -1228,104 +1532,190 @@ private fun AppearanceLivePreviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true),
+                        onClick = onToggleExpanded
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .testTag("appearance_preview_toggle"),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = tr("معاينة فورية للمظهر", "Aperçu en direct", "Live Theme Preview", "Taskant srid"),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = primaryAccent
-                )
-                Text(
-                    text = activePreset.name,
-                    fontSize = 10.5.sp,
-                    color = subTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            LiquidGlassCard(
-                isDark = effectiveDark,
-                tint = GlassTint.FROST,
-                shape = previewCardShape,
-                borderWidth = 1.4.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(primaryAccent.copy(alpha = 0.22f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = tr("أفكار", "Idées", "Ideas", "Tiktiwin"),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = primaryAccent
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(secondaryAccent)
-                        )
-                    }
-
                     Text(
-                        text = tr("معاينة الملاحظة", "Aperçu de note", "Note Card Preview", "Taskant n tazmilt"),
-                        fontSize = (15f * appearanceConfig.appFontScale).sp,
-                        lineHeight = (20f * appearanceConfig.appFontScale * appearanceConfig.lineHeightMultiplier).sp,
+                        text = tr("معاينة فورية للمظهر", "Aperçu en direct", "Live Theme Preview", "Taskant srid"),
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = textColor,
+                        color = primaryAccent
+                    )
+                    Text(
+                        text = "• ${activePreset.name}",
+                        fontSize = 10.5.sp,
+                        color = subTextColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
 
-                    if (appearanceConfig.cardPreviewDensity.maxBodyLines > 0) {
-                        Text(
-                            text = if (isArabic) {
-                                "هكذا يظهر حجم الخط وتباعد السطور وحواف البطاقات وكثافة العرض."
-                            } else {
-                                "Preview of your font scale, line spacing, corner radius, and card density."
-                            },
-                            fontSize = (12.5f * appearanceConfig.appFontScale).sp,
-                            lineHeight = (17f * appearanceConfig.appFontScale * appearanceConfig.lineHeightMultiplier).sp,
-                            color = subTextColor,
-                            maxLines = minOf(3, appearanceConfig.cardPreviewDensity.maxBodyLines),
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(primaryAccent.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        contentDescription = if (isExpanded) {
+                            tr("إخفاء المعاينة", "Réduire l'aperçu", "Collapse preview", "Ffer")
+                        } else {
+                            tr("إظهار المعاينة", "Afficher l'aperçu", "Expand preview", "Sken")
+                        },
+                        tint = primaryAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
 
-                    if (appearanceConfig.cardShowDateFooter) {
-                        Text(
-                            text = tr("الآن • محدث", "Maintenant", "Just now", "Tura"),
-                            fontSize = 10.sp,
-                            color = subTextColor.copy(alpha = 0.8f)
-                        )
+            val previewAnimDuration = if (appearanceConfig.reduceMotionEnabled) 0 else 220
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = expandVertically(tween(previewAnimDuration)) + fadeIn(tween(previewAnimDuration)),
+                exit = shrinkVertically(tween(previewAnimDuration)) + fadeOut(tween(previewAnimDuration))
+            ) {
+                Column(modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)) {
+                    LiquidGlassCard(
+                        isDark = effectiveDark,
+                        tint = GlassTint.FROST,
+                        shape = previewCardShape,
+                        borderWidth = 1.4.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (isColoredBordersEnabled) {
+                                    Modifier.border(
+                                        width = 1.4.dp,
+                                        color = primaryAccent.copy(alpha = 0.58f),
+                                        shape = previewCardShape
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(primaryAccent.copy(alpha = 0.22f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = localizedViewModeLabel(viewMode),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = primaryAccent
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (appearanceConfig.cardShowDateFooter) {
+                                        Text(
+                                            text = tr("الآن • محدث", "Maintenant", "Just now", "Tura"),
+                                            fontSize = 9.5.sp,
+                                            color = subTextColor.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(secondaryAccent)
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = tr("معاينة الملاحظة", "Aperçu de note", "Note Card Preview", "Taskant n tazmilt"),
+                                fontSize = (14f * appearanceConfig.appFontScale).sp,
+                                lineHeight = (18f * appearanceConfig.appFontScale * appearanceConfig.lineHeightMultiplier).sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (appearanceConfig.cardPreviewDensity.maxBodyLines > 0) {
+                                Text(
+                                    text = if (isArabic) {
+                                        "هكذا يظهر الخط وتباعد السطور وحواف البطاقات."
+                                    } else {
+                                        "Live preview of font scale, spacing, and card corners."
+                                    },
+                                    fontSize = (11.5f * appearanceConfig.appFontScale).sp,
+                                    lineHeight = (15f * appearanceConfig.appFontScale * appearanceConfig.lineHeightMultiplier).sp,
+                                    color = subTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private fun viewModeIcon(mode: NotesViewMode): ImageVector = when (mode) {
+    NotesViewMode.GRID -> Icons.Rounded.GridView
+    NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
+    NotesViewMode.GALLERY -> Icons.Rounded.AutoAwesomeMosaic
+    NotesViewMode.MAGAZINE -> Icons.AutoMirrored.Rounded.MenuBook
+    NotesViewMode.COMPACT -> Icons.Rounded.ViewHeadline
+    NotesViewMode.TIMELINE -> Icons.Rounded.Timeline
+    NotesViewMode.KANBAN -> Icons.Rounded.ViewKanban
+    NotesViewMode.CALENDAR -> Icons.Rounded.CalendarMonth
+    NotesViewMode.FOCUS_DECK -> Icons.Rounded.ViewCarousel
+    NotesViewMode.STACKS -> Icons.Rounded.Layers
+}
+
+@Composable
+private fun localizedViewModeLabel(mode: NotesViewMode): String = when (mode) {
+    NotesViewMode.GRID -> tr("شبكة", "Grille", "Grid", "Taferkit")
+    NotesViewMode.LIST -> tr("قائمة", "Liste", "List", "Tabdart")
+    NotesViewMode.GALLERY -> tr("معرض", "Galerie", "Gallery", "Askan")
+    NotesViewMode.MAGAZINE -> tr("مجلة", "Magazine", "Magazine", "Tasɣunt")
+    NotesViewMode.COMPACT -> tr("مضغوط", "Compact", "Compact", "Ussid")
+    NotesViewMode.TIMELINE -> tr("خط زمني", "Chronologie", "Timeline", "Azrir n wakud")
+    NotesViewMode.KANBAN -> tr("كانبان", "Kanban", "Kanban", "Kanban")
+    NotesViewMode.CALENDAR -> tr("تقويم", "Calendrier", "Calendar", "Awitay")
+    NotesViewMode.FOCUS_DECK -> tr("تركيز", "Focus", "Focus Deck", "Asugen")
+    NotesViewMode.STACKS -> tr("مكدس", "Piles", "Stacks", "Tiqumbay")
 }
 
 @Composable
@@ -1373,7 +1763,7 @@ private fun AppearanceSegmentedChip(
 ) {
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 38.dp)
+            .defaultMinSize(minHeight = 40.dp)
             .adaptiveGlassButtonSurface(
                 shape = RoundedCornerShape(12.dp),
                 isDark = effectiveDark,

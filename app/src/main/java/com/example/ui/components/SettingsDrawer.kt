@@ -260,6 +260,8 @@ fun SettingsDrawer(
             }
         )
     }
+    var selectedAppearanceTab by remember { mutableStateOf(AppearanceTab.COLORS) }
+    var isAppearancePreviewExpanded by remember { mutableStateOf(true) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showPasskeySetupDialog by remember { mutableStateOf(false) }
     var showAvatarPicker by remember { mutableStateOf(false) }
@@ -278,6 +280,8 @@ fun SettingsDrawer(
             onConsumeInitialSubPage()
         } else if (!isOpen) {
             currentPage = SettingsPage.ROOT
+            selectedAppearanceTab = AppearanceTab.COLORS
+            isAppearancePreviewExpanded = true
             showLanguageDialog = false
             showPasskeySetupDialog = false
             showAvatarPicker = false
@@ -650,11 +654,14 @@ fun SettingsDrawer(
                         label = "settings_page_transition",
                         modifier = Modifier.weight(1f)
                     ) { page ->
-                        Column(
-                            modifier = Modifier
+                        val pageContainerModifier = if (page == SettingsPage.APPEARANCE) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
-                        ) {
+                        }
+                        Column(modifier = pageContainerModifier) {
                             when (page) {
                                 SettingsPage.ROOT -> {
                                     // 1. Topmost Button: Account & Cloud
@@ -1765,6 +1772,12 @@ fun SettingsDrawer(
                                         tertiaryAccent = tertiaryAccent,
                                         textColor = textColor,
                                         subTextColor = subTextColor,
+                                        selectedTab = selectedAppearanceTab,
+                                        onSelectTab = { selectedAppearanceTab = it },
+                                        isPreviewExpanded = isAppearancePreviewExpanded,
+                                        onTogglePreviewExpanded = {
+                                            isAppearancePreviewExpanded = !isAppearancePreviewExpanded
+                                        },
                                         onOpenThemes = {
                                             onClose()
                                             onOpenThemes()

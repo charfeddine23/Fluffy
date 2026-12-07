@@ -296,6 +296,10 @@ class AppearanceCustomizationTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_tab_colors").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_tab_cards").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_tab_typography").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_tab_backdrop").assertIsDisplayed()
 
         composeRule.onNodeWithTag("theme_mode_amoled").performScrollTo().performClick()
         assertEquals(ThemeModeOption.AMOLED, selectedThemeMode)
@@ -304,9 +308,22 @@ class AppearanceCustomizationTest {
         composeRule.onNodeWithTag("liquid_glass_buttons_switch").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_liquid_glass_lab_button").assertDoesNotExist()
 
+        // Switch to Cards & Layout tab
+        composeRule.onNodeWithTag("appearance_tab_cards").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notes_layout_kanban").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("card_corner_soft").performScrollTo().performClick()
         assertEquals(CardCornerStyle.SOFT, selectedCorner)
 
+        // Switch to Typography tab
+        composeRule.onNodeWithTag("appearance_tab_typography").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_font_style_button").performScrollTo().assertIsDisplayed()
+
+        // Switch to Backdrop & Navigation tab
+        composeRule.onNodeWithTag("appearance_tab_backdrop").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floating_glass_dock_switch").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("orb_mode_breathing").performScrollTo().performClick()
         assertEquals(BackdropOrbMode.BREATHING, selectedOrb)
 
@@ -315,5 +332,9 @@ class AppearanceCustomizationTest {
 
         composeRule.onNodeWithTag("appearance_reset_defaults_btn").performScrollTo().performClick()
         assertTrue(resetClicked)
+
+        // Live preview remains pinned and can be collapsed
+        composeRule.onNodeWithTag("appearance_preview_toggle").performClick()
+        composeRule.waitForIdle()
     }
 }
