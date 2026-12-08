@@ -69,6 +69,7 @@ import com.example.reminders.NoteReminderScheduler
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.tr
+import com.example.utils.AppLockSuppression
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -161,6 +162,7 @@ fun NoteReminderDialog(
             !NoteReminderScheduler.hasNotificationPermission(context)
         ) {
             pendingSaveMillis = target
+            AppLockSuppression.markExternalSystemFlow()
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             onConfirmReminder(target)

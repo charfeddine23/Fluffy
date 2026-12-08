@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.utils.AppLockSuppression
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -982,6 +983,7 @@ fun NoteEditorScreen(
     }
 
     fun launchAddImagePicker() {
+        AppLockSuppression.markExternalSystemFlow()
         addImagePickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
@@ -2604,6 +2606,7 @@ fun NoteEditorScreen(
                                         context = context,
                                         launcher = mlKitScanLauncher,
                                         onFallbackToCameraX = {
+                                            AppLockSuppression.markExternalSystemFlow()
                                             photoPickerLauncher.launch(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                             )
@@ -2644,6 +2647,7 @@ fun NoteEditorScreen(
                                 .border(0.9.dp, metaColor.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
                                 .clickable {
                                     showImageScanDialog = false
+                                    AppLockSuppression.markExternalSystemFlow()
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
@@ -3268,7 +3272,14 @@ private fun shareNoteText(
         putExtra(Intent.EXTRA_SUBJECT, title)
         putExtra(Intent.EXTRA_TEXT, body)
     }
-    context.startActivity(Intent.createChooser(intent, "Share note via"))
+    AppLockSuppression.markExternalSystemFlow()
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "Share note via").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+    }.onFailure {
+        AppLockSuppression.clearOnResume()
+    }
 }
 
 private fun decodeScaledBitmapFromUri(context: Context, uri: Uri, maxDim: Int = 2048): Bitmap? {

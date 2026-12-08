@@ -60,6 +60,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.translateText
 import com.example.reminders.NoteReminderScheduler
 import com.example.update.AppUpdateManager
+import com.example.utils.AppLockSuppression
 import com.example.viewmodel.FluffyViewModel
 import com.example.widget.FluffyWidgetIntentContract
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
@@ -284,10 +285,11 @@ class MainActivity : FragmentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_RESUME -> {
+                            AppLockSuppression.clearOnResume()
                             viewModel.retryInstallAfterPermissionIfReady()
                         }
                         Lifecycle.Event.ON_STOP -> {
-                            if (!isChangingConfigurations) {
+                            if (!isChangingConfigurations && !AppLockSuppression.shouldSuppressLockOnStop()) {
                                 viewModel.lockApp()
                             }
                         }
@@ -543,6 +545,7 @@ class MainActivity : FragmentActivity() {
                                                     if (availability == BiometricAvailability.NO_HARDWARE) {
                                                         onError(if (isArabic) "لا توجد بصمة على الجهاز، استخدم رمز PIN" else "Biometric hardware unavailable, use PIN")
                                                     } else {
+                                                        AppLockSuppression.markExternalSystemFlow()
                                                         biometricAuthManager.promptBiometricAuth(
                                                             title = title,
                                                             subtitle = subtitle,

@@ -113,6 +113,7 @@ import com.example.ui.theme.BackdropOrbMode
 import com.example.ui.theme.CardCornerStyle
 import com.example.ui.theme.CardPreviewDensity
 import com.example.ui.theme.ThemeModeOption
+import com.example.utils.AppLockSuppression
 import com.example.ui.theme.tr
 import java.io.File
 import kotlin.math.roundToInt
@@ -1117,6 +1118,7 @@ private fun AppearanceBackdropNavTabContent(
                                     fallbackBorderColor = primaryAccent.copy(alpha = 0.45f)
                                 )
                                 .clickable {
+                                    AppLockSuppression.markExternalSystemFlow()
                                     wallpaperPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )

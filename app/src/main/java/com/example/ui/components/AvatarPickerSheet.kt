@@ -72,6 +72,7 @@ import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
+import com.example.utils.AppLockSuppression
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -238,6 +239,7 @@ fun AvatarPickerSheet(
                     isSelected = currentAvatarChoice.startsWith("custom:"),
                     testTag = "pick_gallery_avatar_button",
                     onClick = {
+                        AppLockSuppression.markExternalSystemFlow()
                         photoPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )

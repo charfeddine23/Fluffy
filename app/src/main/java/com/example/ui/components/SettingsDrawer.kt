@@ -163,6 +163,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
+import com.example.utils.AppLockSuppression
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -176,7 +177,8 @@ private enum class SettingsPage {
     APPEARANCE,
     FAB_MENU_DESIGN,
     FONT_SELECTION,
-    SECURITY
+    SECURITY,
+    LANGUAGE
 }
 
 @Composable
@@ -256,13 +258,13 @@ fun SettingsDrawer(
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
+                "LANGUAGE" -> SettingsPage.LANGUAGE
                 else -> SettingsPage.ROOT
             }
         )
     }
     var selectedAppearanceTab by remember { mutableStateOf(AppearanceTab.COLORS) }
     var isAppearancePreviewExpanded by remember { mutableStateOf(true) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
     var showPasskeySetupDialog by remember { mutableStateOf(false) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     val currentLanguage = LocalAppLanguage.current
@@ -275,6 +277,7 @@ fun SettingsDrawer(
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
+                "LANGUAGE" -> SettingsPage.LANGUAGE
                 else -> SettingsPage.ROOT
             }
             onConsumeInitialSubPage()
@@ -282,7 +285,6 @@ fun SettingsDrawer(
             currentPage = SettingsPage.ROOT
             selectedAppearanceTab = AppearanceTab.COLORS
             isAppearancePreviewExpanded = true
-            showLanguageDialog = false
             showPasskeySetupDialog = false
             showAvatarPicker = false
         }
@@ -584,6 +586,7 @@ fun SettingsDrawer(
                                             "Tisefsa n usnas"
                                         )
                                         SettingsPage.SECURITY -> tr("الأمان", "Sécurité", "Security", "Taɣellist")
+                                        SettingsPage.LANGUAGE -> tr("اللغة", "Langue", "Language", "Tutlayt")
                                     },
                                     style = MaterialTheme.typography.titleLarge.copy(
                                         fontWeight = FontWeight.Bold,
@@ -882,7 +885,7 @@ fun SettingsDrawer(
                                             textColor = textColor,
                                             subTextColor = subTextColor,
                                             testTag = "settings_language_button",
-                                            onClick = { showLanguageDialog = true }
+                                            onClick = { currentPage = SettingsPage.LANGUAGE }
                                         )
                                     }
 
@@ -1688,6 +1691,7 @@ fun SettingsDrawer(
                                                             fallbackBorderColor = Color(0xFF10B981).copy(alpha = 0.34f)
                                                         )
                                                         .clickable {
+                                                            AppLockSuppression.markExternalSystemFlow()
                                                             exportBackupLauncher.launch(
                                                                 "Fluffy_Backup_${System.currentTimeMillis()}.json"
                                                             )
@@ -1726,6 +1730,7 @@ fun SettingsDrawer(
                                                             fallbackBorderColor = Color(0xFFF59E0B).copy(alpha = 0.34f)
                                                         )
                                                         .clickable {
+                                                            AppLockSuppression.markExternalSystemFlow()
                                                             importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                                                         }
                                                         .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -2552,30 +2557,26 @@ fun SettingsDrawer(
                                         }
                                     }
                                 }
+
+                                SettingsPage.LANGUAGE -> {
+                                    SettingsLanguageSubPage(
+                                        currentLanguage = currentLanguage,
+                                        effectiveDark = effectiveDark,
+                                        cardTileColor = cardTileColor,
+                                        surfaceVariantColor = activePreset.surfaceVariant,
+                                        textColor = textColor,
+                                        subTextColor = subTextColor,
+                                        primaryAccent = primaryAccent,
+                                        dividerColor = dividerColor,
+                                        onSelectLanguage = onSelectLanguage
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
-
-    // 4-Language Selector Dialog (Arabic, French, English, Algerian Amazigh)
-    if (showLanguageDialog) {
-        LanguagePickerDialog(
-            currentLanguage = currentLanguage,
-            effectiveDark = effectiveDark,
-            surfaceColor = activePreset.surface,
-            textColor = textColor,
-            subTextColor = subTextColor,
-            primaryAccent = primaryAccent,
-            dividerColor = dividerColor,
-            onSelect = { selected ->
-                onSelectLanguage(selected)
-                showLanguageDialog = false
-            },
-            onDismiss = { showLanguageDialog = false }
-        )
     }
 
     // Vault Passkey Setup / Update Dialog
@@ -2623,141 +2624,172 @@ fun SettingsDrawer(
 }
 
 @Composable
-private fun LanguagePickerDialog(
+private fun SettingsLanguageSubPage(
     currentLanguage: AppLanguage,
     effectiveDark: Boolean,
-    surfaceColor: Color,
+    cardTileColor: Color,
+    surfaceVariantColor: Color,
     textColor: Color,
     subTextColor: Color,
     primaryAccent: Color,
     dividerColor: Color,
-    onSelect: (AppLanguage) -> Unit,
-    onDismiss: () -> Unit
+    onSelectLanguage: (AppLanguage) -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_language_page"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         LiquidGlassCard(
             isDark = effectiveDark,
             tint = GlassTint.FROST,
-            shape = RoundedCornerShape(26.dp),
-            borderWidth = 1.4.dp,
-            customFill = surfaceColor.copy(alpha = 0.95f),
-            isOverlaySurface = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("language_picker_dialog")
+            shape = RoundedCornerShape(20.dp),
+            borderWidth = 1.dp,
+            customFill = cardTileColor,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(primaryAccent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = primaryAccent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("اختر اللغة", "Choisir la langue", "Choose Language", "Fren tutlayt"),
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor
+                    )
+                    Text(
+                        text = tr(
+                            "4 لغات متوفرة • ${currentLanguage.nativeName}",
+                            "4 langues disponibles • ${currentLanguage.nativeName}",
+                            "4 languages available • ${currentLanguage.nativeName}",
+                            "4 n tutlayin yellan • ${currentLanguage.nativeName}"
+                        ),
+                        fontSize = 11.5.sp,
+                        color = subTextColor
+                    )
+                }
+            }
+        }
+
+        CalmSectionLabel(
+            title = tr("اللغات المتوفرة", "Langues disponibles", "Available Languages", "Tutlayin yellan"),
+            color = subTextColor
+        )
+
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = GlassTint.FROST,
+            shape = RoundedCornerShape(20.dp),
+            borderWidth = 1.dp,
+            customFill = cardTileColor,
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
+                AppLanguage.entries.forEach { lang ->
+                    val selected = lang == currentLanguage
+                    Row(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(primaryAccent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Language,
-                            contentDescription = null,
-                            tint = primaryAccent,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = tr("اختر اللغة", "Choisir la langue", "Choose Language", "Fren tutlayt"),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor
-                        )
-                        Text(
-                            text = tr(
-                                "4 لغات متوفرة",
-                                "4 langues disponibles",
-                                "4 languages available",
-                                "4 n tutlayin yellan"
-                            ),
-                            fontSize = 11.5.sp,
-                            color = subTextColor
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AppLanguage.entries.forEach { lang ->
-                        val selected = lang == currentLanguage
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .testTag("language_option_${lang.code}")
-                                .adaptiveGlassButtonSurface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    isDark = effectiveDark,
-                                    isPressed = selected,
-                                    accentTint = if (selected) primaryAccent else null,
-                                    fallbackBackground = if (selected) primaryAccent.copy(alpha = 0.16f) else subTextColor.copy(alpha = 0.08f),
-                                    fallbackBorderColor = if (selected) primaryAccent else dividerColor,
-                                    fallbackBorderWidth = if (selected) 1.5.dp else 0.75.dp,
-                                    isOutlined = !selected
-                                )
-                                .clickable { onSelect(lang) }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 56.dp)
+                            .testTag("language_option_${lang.code}")
+                            .adaptiveGlassButtonSurface(
+                                shape = RoundedCornerShape(16.dp),
+                                isDark = effectiveDark,
+                                isPressed = selected,
+                                accentTint = if (selected) primaryAccent else null,
+                                fallbackBackground = if (selected) {
+                                    primaryAccent.copy(alpha = 0.16f)
+                                } else {
+                                    surfaceVariantColor.copy(alpha = 0.36f)
+                                },
+                                fallbackBorderColor = if (selected) primaryAccent else dividerColor,
+                                fallbackBorderWidth = if (selected) 1.5.dp else 0.85.dp,
+                                isOutlined = !selected
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = true)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (selected) primaryAccent else subTextColor.copy(alpha = 0.16f)
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = lang.shortBadge,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selected) Color.White else textColor
-                                    )
-                                }
-                                Column {
-                                    Text(
-                                        text = lang.nativeName,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = textColor
-                                    )
-                                    Text(
-                                        text = lang.localizedSubtitle(currentLanguage),
-                                        fontSize = 11.5.sp,
-                                        color = subTextColor
-                                    )
-                                }
+                                onSelectLanguage(lang)
                             }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) primaryAccent else subTextColor.copy(alpha = 0.16f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = lang.shortBadge,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) Color.White else textColor
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = lang.nativeName,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = textColor
+                                )
+                                Text(
+                                    text = lang.localizedSubtitle(currentLanguage),
+                                    fontSize = 11.5.sp,
+                                    color = subTextColor
+                                )
+                            }
+                        }
 
-                            if (selected) {
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(primaryAccent.copy(alpha = 0.18f)),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "Selected",
                                     tint = primaryAccent,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -2765,6 +2797,8 @@ private fun LanguagePickerDialog(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 

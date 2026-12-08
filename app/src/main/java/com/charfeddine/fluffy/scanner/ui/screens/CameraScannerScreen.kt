@@ -20,6 +20,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import com.example.utils.AppLockSuppression
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
@@ -199,6 +200,7 @@ fun CameraScannerScreen(
 
     LaunchedEffect(Unit) {
         if (!hasCameraPermission) {
+            AppLockSuppression.markExternalSystemFlow()
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
@@ -519,7 +521,10 @@ fun CameraScannerScreen(
                         color = ScannerGlassPalette.TextSecondary
                     )
                     FluffyButton(
-                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        onClick = {
+                            AppLockSuppression.markExternalSystemFlow()
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
                         accentTint = ScannerGlassPalette.CyanGlow,
                         modifier = Modifier
@@ -543,6 +548,7 @@ fun CameraScannerScreen(
                                 .height(48.dp)
                                 .scannerGlassSurface(RoundedCornerShape(14.dp))
                                 .clickable {
+                                    AppLockSuppression.markExternalSystemFlow()
                                     galleryPickerLauncher.launch(arrayOf("image/*", "application/pdf"))
                                 },
                             contentAlignment = Alignment.Center
@@ -1285,6 +1291,7 @@ fun CameraScannerScreen(
                     Box(modifier = Modifier.width(96.dp), contentAlignment = Alignment.CenterStart) {
                         IconButton(
                             onClick = {
+                                AppLockSuppression.markExternalSystemFlow()
                                 galleryPickerLauncher.launch(arrayOf("image/*", "application/pdf"))
                             },
                             modifier = Modifier

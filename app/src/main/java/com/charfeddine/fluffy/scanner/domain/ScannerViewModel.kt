@@ -39,6 +39,7 @@ import com.charfeddine.fluffy.scanner.utils.MlKitScanPayload
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
 import com.charfeddine.fluffy.scanner.utils.PdfEngine
 import com.charfeddine.fluffy.scanner.utils.PdfRenderedPageInput
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -496,8 +497,14 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         }
         val prevJob = pendingMutationJobs[docId]
         val job = viewModelScope.launch {
-            prevJob?.join()
-            block()
+            try {
+                prevJob?.join()
+                block()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Keep background mutations safe without crashing process
+            }
         }
         pendingMutationJobs[docId] = job
         job.invokeOnCompletion {
@@ -614,32 +621,50 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         val clean = name.trim()
         if (clean.isBlank()) return
         viewModelScope.launch {
-            repository.upsertFolder(
-                ScannerFolderEntity(
-                    parentFolderId = currentFolderId.value,
-                    name = clean,
-                    colorHex = colorHex
+            try {
+                repository.upsertFolder(
+                    ScannerFolderEntity(
+                        parentFolderId = currentFolderId.value,
+                        name = clean,
+                        colorHex = colorHex
+                    )
                 )
-            )
-            statusMessage.value = if (isArabic) "تم إنشاء المجلد \"$clean\"" else "Folder \"$clean\" created"
+                statusMessage.value = if (isArabic) "تم إنشاء المجلد \"$clean\"" else "Folder \"$clean\" created"
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر إنشاء المجلد" else "Unable to create folder"
+            }
         }
     }
 
     fun toggleFolderLock(folder: ScannerFolderEntity, locked: Boolean, isArabic: Boolean) {
         viewModelScope.launch {
-            repository.upsertFolder(folder.copy(isLocked = locked))
-            statusMessage.value = if (locked) {
-                if (isArabic) "تم قفل المجلد بالبصمة" else "Folder locked with biometrics"
-            } else {
-                if (isArabic) "تم فتح قفل المجلد" else "Folder unlocked"
+            try {
+                repository.upsertFolder(folder.copy(isLocked = locked))
+                statusMessage.value = if (locked) {
+                    if (isArabic) "تم قفل المجلد بالبصمة" else "Folder locked with biometrics"
+                } else {
+                    if (isArabic) "تم فتح قفل المجلد" else "Folder unlocked"
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر تحديث قفل المجلد" else "Unable to update folder lock"
             }
         }
     }
 
     fun deleteFolder(folderId: String) {
         viewModelScope.launch {
-            repository.deleteFolderAndUnassignDocs(folderId)
-            if (currentFolderId.value == folderId) setCurrentFolderId(null)
+            try {
+                repository.deleteFolderAndUnassignDocs(folderId)
+                if (currentFolderId.value == folderId) setCurrentFolderId(null)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Ignore transient DB deletion errors
+            }
         }
     }
 
@@ -986,6 +1011,10 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 } else {
                     statusMessage.value = if (isArabic) "تعذر استيراد الملف المحدد" else "Unable to import selected file"
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر استيراد الملف المحدد" else "Unable to import selected file"
             } finally {
                 isBusy.value = false
             }
@@ -1011,112 +1040,118 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
                     val createdPages = mutableListOf<ScannedPageEntity>()
                     val pdfInputs = mutableListOf<PdfRenderedPageInput>()
+                    try {
+                        payload.pageImageUris.forEach { pageUri ->
+                            val orientedBmp = DocumentImageProcessor.decodeOrientedBitmapFromUri(
+                                contentResolver = resolver,
+                                uri = pageUri,
+                                maxSide = 2560
+                            ) ?: return@forEach
 
-                    payload.pageImageUris.forEach { pageUri ->
-                        val orientedBmp = DocumentImageProcessor.decodeOrientedBitmapFromUri(
-                            contentResolver = resolver,
-                            uri = pageUri,
-                            maxSide = 2560
-                        ) ?: return@forEach
+                            val rawFile = File(repository.docsRootDir, "mlk_raw_${UUID.randomUUID()}.jpg")
+                            val procFile = File(repository.docsRootDir, "mlk_page_${UUID.randomUUID()}.jpg")
+                            DocumentImageProcessor.saveBitmapAsJpeg(orientedBmp, rawFile, 95)
+                            DocumentImageProcessor.saveBitmapAsJpeg(orientedBmp, procFile, 95)
 
-                        val rawFile = File(repository.docsRootDir, "mlk_raw_${UUID.randomUUID()}.jpg")
-                        val procFile = File(repository.docsRootDir, "mlk_page_${UUID.randomUUID()}.jpg")
-                        DocumentImageProcessor.saveBitmapAsJpeg(orientedBmp, rawFile, 95)
-                        DocumentImageProcessor.saveBitmapAsJpeg(orientedBmp, procFile, 95)
+                            val ocrRes = withContext(Dispatchers.Default) {
+                                runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(orientedBmp) }.getOrNull()
+                            }
 
-                        val ocrRes = withContext(Dispatchers.Default) {
-                            OfflineOcrAndBarcodeEngine.extractTextOffline(orientedBmp)
+                            if (existingDoc == null) {
+                                val pdfScale = 1400f / kotlin.math.max(orientedBmp.width, orientedBmp.height).coerceAtLeast(1)
+                                val pdfBmp = if (pdfScale < 0.98f) {
+                                    Bitmap.createScaledBitmap(
+                                        orientedBmp,
+                                        (orientedBmp.width * pdfScale).toInt().coerceAtLeast(64),
+                                        (orientedBmp.height * pdfScale).toInt().coerceAtLeast(64),
+                                        true
+                                    )
+                                } else {
+                                    orientedBmp.copy(Bitmap.Config.ARGB_8888, false)
+                                }
+                                pdfInputs.add(PdfRenderedPageInput(pdfBmp, ocrRes?.lines.orEmpty()))
+                            }
+
+                            if (!orientedBmp.isRecycled) orientedBmp.recycle()
+
+                            if (existingDoc?.isLocked == true) {
+                                repository.encryptFileIfLocked(rawFile, true)
+                                repository.encryptFileIfLocked(procFile, true)
+                            }
+
+                            createdPages.add(
+                                ScannedPageEntity(
+                                    documentId = docId,
+                                    pageOrder = nextOrder++,
+                                    originalImagePath = rawFile.absolutePath,
+                                    processedImagePath = procFile.absolutePath,
+                                    cornersJson = DocumentQuad.FULL_FRAME.toJson(),
+                                    filterId = ScannerFilterType.ORIGINAL.id,
+                                    brightness = 0f,
+                                    contrast = 1f,
+                                    sharpness = 0f,
+                                    rotationDeg = 0,
+                                    ocrText = ocrRes?.fullText.orEmpty()
+                                )
+                            )
+                        }
+
+                        if (createdPages.isEmpty() && payload.pdfUri == null) {
+                            return@withContext null
                         }
 
                         if (existingDoc == null) {
-                            val pdfScale = 1650f / kotlin.math.max(orientedBmp.width, orientedBmp.height).coerceAtLeast(1)
-                            val pdfBmp = if (pdfScale < 0.98f) {
-                                Bitmap.createScaledBitmap(
-                                    orientedBmp,
-                                    (orientedBmp.width * pdfScale).toInt().coerceAtLeast(64),
-                                    (orientedBmp.height * pdfScale).toInt().coerceAtLeast(64),
-                                    true
+                            val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(now))
+                            val defaultTitle = if (isArabic) "مستند $stamp" else "Scan $stamp"
+                            val pdfFile = File(repository.docsRootDir, "doc_$docId.pdf")
+
+                            if (pdfInputs.isNotEmpty()) {
+                                PdfEngine.buildPdfFromBitmaps(
+                                    destFile = pdfFile,
+                                    pages = pdfInputs,
+                                    pageSizePreset = PdfPageSizePreset.A4,
+                                    searchableOcr = true
                                 )
-                            } else {
-                                orientedBmp.copy(Bitmap.Config.ARGB_8888, false)
-                            }
-                            pdfInputs.add(PdfRenderedPageInput(pdfBmp, ocrRes.lines))
-                        }
-
-                        if (!orientedBmp.isRecycled) orientedBmp.recycle()
-
-                        createdPages.add(
-                            ScannedPageEntity(
-                                documentId = docId,
-                                pageOrder = nextOrder++,
-                                originalImagePath = rawFile.absolutePath,
-                                processedImagePath = procFile.absolutePath,
-                                cornersJson = DocumentQuad.FULL_FRAME.toJson(),
-                                filterId = ScannerFilterType.ORIGINAL.id,
-                                brightness = 0f,
-                                contrast = 1f,
-                                sharpness = 0f,
-                                rotationDeg = 0,
-                                ocrText = ocrRes.fullText
-                            )
-                        )
-                    }
-
-                    if (createdPages.isEmpty() && payload.pdfUri == null) {
-                        return@withContext null
-                    }
-
-                    if (existingDoc == null) {
-                        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(now))
-                        val defaultTitle = if (isArabic) "مستند $stamp" else "Scan $stamp"
-                        val pdfFile = File(repository.docsRootDir, "doc_$docId.pdf")
-
-                        if (pdfInputs.isNotEmpty()) {
-                            PdfEngine.buildPdfFromBitmaps(
-                                destFile = pdfFile,
-                                pages = pdfInputs,
-                                pageSizePreset = PdfPageSizePreset.A4,
-                                searchableOcr = true
-                            )
-                            pdfInputs.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-                        } else if (payload.pdfUri != null) {
-                            runCatching {
-                                resolver.openInputStream(payload.pdfUri)?.use { input ->
-                                    pdfFile.outputStream().use { output -> input.copyTo(output) }
+                            } else if (payload.pdfUri != null) {
+                                runCatching {
+                                    resolver.openInputStream(payload.pdfUri)?.use { input ->
+                                        pdfFile.outputStream().use { output -> input.copyTo(output) }
+                                    }
                                 }
                             }
-                        }
 
-                        val totalSize = createdPages.sumOf { File(it.processedImagePath).length() } +
-                            (pdfFile.takeIf { it.exists() }?.length() ?: 0L)
-                        val topOrder = repository.nextTopSortOrder()
-                        val docEntity = ScannedDocumentEntity(
-                            id = docId,
-                            folderId = currentFolderId.value,
-                            title = defaultTitle,
-                            createdAt = now,
-                            updatedAt = now,
-                            pageCount = createdPages.size,
-                            totalSizeBytes = totalSize,
-                            coverThumbnailPath = createdPages.firstOrNull()?.processedImagePath.orEmpty(),
-                            pdfPath = pdfFile.absolutePath,
-                            ocrFullText = createdPages.mapNotNull { it.ocrText.takeIf(String::isNotBlank) }.joinToString("\n\n"),
-                            isSearchablePdf = true,
-                            sortOrder = topOrder
-                        )
-                        repository.upsertDocument(docEntity)
-                        if (createdPages.isNotEmpty()) {
-                            repository.upsertPages(createdPages)
+                            val totalSize = createdPages.sumOf { File(it.processedImagePath).length() } +
+                                (pdfFile.takeIf { it.exists() }?.length() ?: 0L)
+                            val topOrder = repository.nextTopSortOrder()
+                            val docEntity = ScannedDocumentEntity(
+                                id = docId,
+                                folderId = currentFolderId.value,
+                                title = defaultTitle,
+                                createdAt = now,
+                                updatedAt = now,
+                                pageCount = createdPages.size,
+                                totalSizeBytes = totalSize,
+                                coverThumbnailPath = createdPages.firstOrNull()?.processedImagePath.orEmpty(),
+                                pdfPath = pdfFile.absolutePath,
+                                ocrFullText = createdPages.mapNotNull { it.ocrText.takeIf(String::isNotBlank) }.joinToString("\n\n"),
+                                isSearchablePdf = true,
+                                sortOrder = topOrder
+                            )
+                            repository.upsertDocument(docEntity)
+                            if (createdPages.isNotEmpty()) {
+                                repository.upsertPages(createdPages)
+                            }
+                        } else {
+                            if (createdPages.isNotEmpty()) {
+                                repository.upsertPages(createdPages)
+                                repository.syncDocumentStats(docId)
+                                markDocumentModified(docId)
+                            }
                         }
-                    } else {
+                        docId
+                    } finally {
                         pdfInputs.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-                        if (createdPages.isNotEmpty()) {
-                            repository.upsertPages(createdPages)
-                            repository.syncDocumentStats(docId)
-                            markDocumentModified(docId)
-                        }
                     }
-                    docId
                 }
 
                 if (targetDocId != null) {
@@ -1251,135 +1286,208 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     val createdPages = mutableListOf<ScannedPageEntity>()
                     val pdfInputs = mutableListOf<PdfRenderedPageInput>()
                     val processedIndices = mutableSetOf<Int>()
+                    try {
+                        frames.forEachIndexed { idx, frame ->
+                            if (idx in processedIndices) return@forEachIndexed
 
-                    frames.forEachIndexed { idx, frame ->
-                        if (idx in processedIndices) return@forEachIndexed
-
-                        val partnerIdx = frame.idCardGroupId?.let { gid ->
-                            frames.indices.firstOrNull { i -> i != idx && frames[i].idCardGroupId == gid }
-                        }
-
-                        if (partnerIdx != null) {
-                            processedIndices.add(idx)
-                            processedIndices.add(partnerIdx)
-                            val partner = frames[partnerIdx]
-                            val frontFrame = if (frame.idCardSide == IdCardSide.FRONT || partner.idCardSide == IdCardSide.BACK) frame else partner
-                            val backFrame = if (frontFrame.id == frame.id) partner else frame
-                            val effectivePrintMode = if (
-                                frontFrame.idCardPrintMode == IdCardPrintMode.RECTO_VERSO ||
-                                backFrame.idCardPrintMode == IdCardPrintMode.RECTO_VERSO
-                            ) {
-                                IdCardPrintMode.RECTO_VERSO
-                            } else {
-                                IdCardPrintMode.RECTO
+                            val partnerIdx = frame.idCardGroupId?.let { gid ->
+                                frames.indices.firstOrNull { i -> i != idx && frames[i].idCardGroupId == gid }
                             }
 
-                            val frontRaw = DocumentImageProcessor.decodeSampledBitmap(File(frontFrame.rawImagePath), 2000)
-                            val backRaw = DocumentImageProcessor.decodeSampledBitmap(File(backFrame.rawImagePath), 2000)
-                            if (frontRaw == null || backRaw == null) {
-                                frontRaw?.recycle()
-                                backRaw?.recycle()
-                                return@forEachIndexed
-                            }
+                            if (partnerIdx != null) {
+                                processedIndices.add(idx)
+                                processedIndices.add(partnerIdx)
+                                val partner = frames[partnerIdx]
+                                val frontFrame = if (frame.idCardSide == IdCardSide.FRONT || partner.idCardSide == IdCardSide.BACK) frame else partner
+                                val backFrame = if (frontFrame.id == frame.id) partner else frame
+                                val effectivePrintMode = if (
+                                    frontFrame.idCardPrintMode == IdCardPrintMode.RECTO_VERSO ||
+                                    backFrame.idCardPrintMode == IdCardPrintMode.RECTO_VERSO
+                                ) {
+                                    IdCardPrintMode.RECTO_VERSO
+                                } else {
+                                    IdCardPrintMode.RECTO
+                                }
 
-                            val composedSheets = withContext(Dispatchers.Default) {
-                                val frontWarped = DocumentImageProcessor.warpPerspective(frontRaw, frontFrame.detectedQuad, 1600)
-                                if (frontRaw !== frontWarped) frontRaw.recycle()
-                                val frontAuto = DocumentImageProcessor.autoEnhanceCapturedDocument(frontWarped, isIdCardMode = true)
-                                if (frontWarped !== frontAuto && !frontWarped.isRecycled) frontWarped.recycle()
-                                val frontFinal = DocumentImageProcessor.applyEnhancements(
-                                    source = frontAuto,
-                                    filter = frame.filter,
-                                    brightness = frame.brightness,
-                                    contrast = frame.contrast,
-                                    sharpness = frame.sharpness,
-                                    rotationDeg = 0,
-                                    enableSuperRes = false,
-                                    shadows = frame.shadows,
-                                    highlights = frame.highlights,
-                                    saturation = frame.saturation,
-                                    temperature = frame.temperature
-                                )
-                                if (frontAuto !== frontFinal && !frontAuto.isRecycled) frontAuto.recycle()
+                                val frontRaw = DocumentImageProcessor.decodeSampledBitmap(File(frontFrame.rawImagePath), 2000)
+                                val backRaw = DocumentImageProcessor.decodeSampledBitmap(File(backFrame.rawImagePath), 2000)
+                                if (frontRaw == null || backRaw == null) {
+                                    frontRaw?.recycle()
+                                    backRaw?.recycle()
+                                    return@forEachIndexed
+                                }
 
-                                val backWarped = DocumentImageProcessor.warpPerspective(backRaw, backFrame.detectedQuad, 1600)
-                                if (backRaw !== backWarped) backRaw.recycle()
-                                val backAuto = DocumentImageProcessor.autoEnhanceCapturedDocument(backWarped, isIdCardMode = true)
-                                if (backWarped !== backAuto && !backWarped.isRecycled) backWarped.recycle()
-                                val backFinal = DocumentImageProcessor.applyEnhancements(
-                                    source = backAuto,
-                                    filter = frame.filter,
-                                    brightness = frame.brightness,
-                                    contrast = frame.contrast,
-                                    sharpness = frame.sharpness,
-                                    rotationDeg = 0,
-                                    enableSuperRes = false,
-                                    shadows = frame.shadows,
-                                    highlights = frame.highlights,
-                                    saturation = frame.saturation,
-                                    temperature = frame.temperature
-                                )
-                                if (backAuto !== backFinal && !backAuto.isRecycled) backAuto.recycle()
+                                val composedSheets = withContext(Dispatchers.Default) {
+                                    val frontWarped = DocumentImageProcessor.warpPerspective(frontRaw, frontFrame.detectedQuad, 1600)
+                                    if (frontRaw !== frontWarped) frontRaw.recycle()
+                                    val frontAuto = DocumentImageProcessor.autoEnhanceCapturedDocument(frontWarped, isIdCardMode = true)
+                                    if (frontWarped !== frontAuto && !frontWarped.isRecycled) frontWarped.recycle()
+                                    val frontFinal = DocumentImageProcessor.applyEnhancements(
+                                        source = frontAuto,
+                                        filter = frame.filter,
+                                        brightness = frame.brightness,
+                                        contrast = frame.contrast,
+                                        sharpness = frame.sharpness,
+                                        rotationDeg = 0,
+                                        enableSuperRes = false,
+                                        shadows = frame.shadows,
+                                        highlights = frame.highlights,
+                                        saturation = frame.saturation,
+                                        temperature = frame.temperature
+                                    )
+                                    if (frontAuto !== frontFinal && !frontAuto.isRecycled) frontAuto.recycle()
 
-                                fun maybeRotateSheet(sheet: Bitmap): Bitmap {
-                                    return if (frame.rotationDeg % 360 != 0) {
-                                        val rotated = DocumentImageProcessor.rotateBitmap(sheet, frame.rotationDeg.toFloat())
-                                        if (rotated !== sheet && !sheet.isRecycled) sheet.recycle()
-                                        rotated
+                                    val backWarped = DocumentImageProcessor.warpPerspective(backRaw, backFrame.detectedQuad, 1600)
+                                    if (backRaw !== backWarped) backRaw.recycle()
+                                    val backAuto = DocumentImageProcessor.autoEnhanceCapturedDocument(backWarped, isIdCardMode = true)
+                                    if (backWarped !== backAuto && !backWarped.isRecycled) backWarped.recycle()
+                                    val backFinal = DocumentImageProcessor.applyEnhancements(
+                                        source = backAuto,
+                                        filter = frame.filter,
+                                        brightness = frame.brightness,
+                                        contrast = frame.contrast,
+                                        sharpness = frame.sharpness,
+                                        rotationDeg = 0,
+                                        enableSuperRes = false,
+                                        shadows = frame.shadows,
+                                        highlights = frame.highlights,
+                                        saturation = frame.saturation,
+                                        temperature = frame.temperature
+                                    )
+                                    if (backAuto !== backFinal && !backAuto.isRecycled) backAuto.recycle()
+
+                                    fun maybeRotateSheet(sheet: Bitmap): Bitmap {
+                                        return if (frame.rotationDeg % 360 != 0) {
+                                            val rotated = DocumentImageProcessor.rotateBitmap(sheet, frame.rotationDeg.toFloat())
+                                            if (rotated !== sheet && !sheet.isRecycled) sheet.recycle()
+                                            rotated
+                                        } else {
+                                            sheet
+                                        }
+                                    }
+
+                                    if (effectivePrintMode == IdCardPrintMode.RECTO_VERSO) {
+                                        val frontSheet = maybeRotateSheet(
+                                            DocumentImageProcessor.createIdCardSingleFaceSheet(frontFinal)
+                                        )
+                                        val backSheet = maybeRotateSheet(
+                                            DocumentImageProcessor.createIdCardSingleFaceSheet(backFinal)
+                                        )
+                                        if (!frontFinal.isRecycled) frontFinal.recycle()
+                                        if (!backFinal.isRecycled) backFinal.recycle()
+                                        listOf(frontFrame to frontSheet, backFrame to backSheet)
                                     } else {
-                                        sheet
+                                        val merged = maybeRotateSheet(
+                                            DocumentImageProcessor.mergeIdCardFrontAndBack(frontFinal, backFinal)
+                                        )
+                                        if (!frontFinal.isRecycled) frontFinal.recycle()
+                                        if (!backFinal.isRecycled) backFinal.recycle()
+                                        listOf(backFrame to merged)
                                     }
                                 }
 
-                                if (effectivePrintMode == IdCardPrintMode.RECTO_VERSO) {
-                                    val frontSheet = maybeRotateSheet(
-                                        DocumentImageProcessor.createIdCardSingleFaceSheet(frontFinal)
-                                    )
-                                    val backSheet = maybeRotateSheet(
-                                        DocumentImageProcessor.createIdCardSingleFaceSheet(backFinal)
-                                    )
-                                    if (!frontFinal.isRecycled) frontFinal.recycle()
-                                    if (!backFinal.isRecycled) backFinal.recycle()
-                                    listOf(frontFrame to frontSheet, backFrame to backSheet)
-                                } else {
-                                    val merged = maybeRotateSheet(
-                                        DocumentImageProcessor.mergeIdCardFrontAndBack(frontFinal, backFinal)
-                                    )
-                                    if (!frontFinal.isRecycled) frontFinal.recycle()
-                                    if (!backFinal.isRecycled) backFinal.recycle()
-                                    listOf(backFrame to merged)
-                                }
-                            }
+                                composedSheets.forEach { (sourceFrame, sheetBmp) ->
+                                    val outFile = File(repository.docsRootDir, "page_${UUID.randomUUID()}.jpg")
+                                    DocumentImageProcessor.saveBitmapAsJpeg(sheetBmp, outFile, 94)
+                                    val ocrRes = runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(sheetBmp) }.getOrNull()
+                                    repository.encryptFileIfLocked(outFile, existingDoc?.isLocked == true)
+                                    if (existingDoc == null) {
+                                        val pdfScale = 1400f / kotlin.math.max(sheetBmp.width, sheetBmp.height).coerceAtLeast(1)
+                                        val pdfBmp = if (pdfScale < 0.98f) {
+                                            Bitmap.createScaledBitmap(
+                                                sheetBmp,
+                                                (sheetBmp.width * pdfScale).toInt().coerceAtLeast(64),
+                                                (sheetBmp.height * pdfScale).toInt().coerceAtLeast(64),
+                                                true
+                                            )
+                                        } else {
+                                            sheetBmp
+                                        }
+                                        if (pdfBmp !== sheetBmp && !sheetBmp.isRecycled) sheetBmp.recycle()
+                                        pdfInputs.add(PdfRenderedPageInput(pdfBmp, ocrRes?.lines.orEmpty(), exactA4Sheet = true))
+                                    } else if (!sheetBmp.isRecycled) {
+                                        sheetBmp.recycle()
+                                    }
 
-                            composedSheets.forEach { (sourceFrame, sheetBmp) ->
+                                    createdPages.add(
+                                        ScannedPageEntity(
+                                            documentId = docId,
+                                            pageOrder = nextOrder++,
+                                            originalImagePath = sourceFrame.rawImagePath,
+                                            processedImagePath = outFile.absolutePath,
+                                            cornersJson = sourceFrame.detectedQuad.toJson(),
+                                            filterId = frame.filter.id,
+                                            brightness = frame.brightness,
+                                            contrast = frame.contrast,
+                                            sharpness = frame.sharpness,
+                                            shadows = frame.shadows,
+                                            highlights = frame.highlights,
+                                            saturation = frame.saturation,
+                                            temperature = frame.temperature,
+                                            rotationDeg = frame.rotationDeg,
+                                            ocrText = ocrRes?.fullText.orEmpty()
+                                        )
+                                    )
+                                }
+                            } else {
+                                processedIndices.add(idx)
+                                val rawBmp = DocumentImageProcessor.decodeSampledBitmap(File(frame.rawImagePath), 2400)
+                                    ?: return@forEachIndexed
+                                val isIdCard = frame.idCardSide != IdCardSide.NONE
+                                val enhanced = withContext(Dispatchers.Default) {
+                                    val warped = DocumentImageProcessor.warpPerspective(rawBmp, frame.detectedQuad, 2400)
+                                    if (rawBmp !== warped) rawBmp.recycle()
+                                    val prepared = if (isIdCard) {
+                                        val auto = DocumentImageProcessor.autoEnhanceCapturedDocument(warped, isIdCardMode = true)
+                                        if (warped !== auto && !warped.isRecycled) warped.recycle()
+                                        auto
+                                    } else {
+                                        warped
+                                    }
+                                    val out = DocumentImageProcessor.applyEnhancements(
+                                        source = prepared,
+                                        filter = frame.filter,
+                                        brightness = frame.brightness,
+                                        contrast = frame.contrast,
+                                        sharpness = frame.sharpness,
+                                        rotationDeg = frame.rotationDeg,
+                                        shadows = frame.shadows,
+                                        highlights = frame.highlights,
+                                        saturation = frame.saturation,
+                                        temperature = frame.temperature
+                                    )
+                                    if (prepared !== out && !prepared.isRecycled) prepared.recycle()
+                                    out
+                                }
                                 val outFile = File(repository.docsRootDir, "page_${UUID.randomUUID()}.jpg")
-                                DocumentImageProcessor.saveBitmapAsJpeg(sheetBmp, outFile, 94)
-                                val ocrRes = OfflineOcrAndBarcodeEngine.extractTextOffline(sheetBmp)
+                                DocumentImageProcessor.saveBitmapAsJpeg(enhanced, outFile, 94)
+                                val ocrRes = runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(enhanced) }.getOrNull()
+                                repository.encryptFileIfLocked(outFile, existingDoc?.isLocked == true)
                                 if (existingDoc == null) {
-                                    val pdfScale = 1800f / kotlin.math.max(sheetBmp.width, sheetBmp.height).coerceAtLeast(1)
+                                    val pdfScale = 1400f / kotlin.math.max(enhanced.width, enhanced.height).coerceAtLeast(1)
                                     val pdfBmp = if (pdfScale < 0.98f) {
                                         Bitmap.createScaledBitmap(
-                                            sheetBmp,
-                                            (sheetBmp.width * pdfScale).toInt().coerceAtLeast(64),
-                                            (sheetBmp.height * pdfScale).toInt().coerceAtLeast(64),
+                                            enhanced,
+                                            (enhanced.width * pdfScale).toInt().coerceAtLeast(64),
+                                            (enhanced.height * pdfScale).toInt().coerceAtLeast(64),
                                             true
                                         )
                                     } else {
-                                        sheetBmp
+                                        enhanced
                                     }
-                                    if (pdfBmp !== sheetBmp && !sheetBmp.isRecycled) sheetBmp.recycle()
-                                    pdfInputs.add(PdfRenderedPageInput(pdfBmp, ocrRes.lines, exactA4Sheet = true))
-                                } else if (!sheetBmp.isRecycled) {
-                                    sheetBmp.recycle()
+                                    if (pdfBmp !== enhanced && !enhanced.isRecycled) enhanced.recycle()
+                                    pdfInputs.add(PdfRenderedPageInput(pdfBmp, ocrRes?.lines.orEmpty()))
+                                } else if (!enhanced.isRecycled) {
+                                    enhanced.recycle()
                                 }
 
                                 createdPages.add(
                                     ScannedPageEntity(
                                         documentId = docId,
                                         pageOrder = nextOrder++,
-                                        originalImagePath = sourceFrame.rawImagePath,
+                                        originalImagePath = frame.rawImagePath,
                                         processedImagePath = outFile.absolutePath,
-                                        cornersJson = sourceFrame.detectedQuad.toJson(),
+                                        cornersJson = frame.detectedQuad.toJson(),
                                         filterId = frame.filter.id,
                                         brightness = frame.brightness,
                                         contrast = frame.contrast,
@@ -1389,130 +1497,70 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                                         saturation = frame.saturation,
                                         temperature = frame.temperature,
                                         rotationDeg = frame.rotationDeg,
-                                        ocrText = ocrRes.fullText
+                                        ocrText = ocrRes?.fullText.orEmpty()
                                     )
                                 )
                             }
-                        } else {
-                            processedIndices.add(idx)
-                            val rawBmp = DocumentImageProcessor.decodeSampledBitmap(File(frame.rawImagePath), 2400)
-                                ?: return@forEachIndexed
-                            val isIdCard = frame.idCardSide != IdCardSide.NONE
-                            val enhanced = withContext(Dispatchers.Default) {
-                                val warped = DocumentImageProcessor.warpPerspective(rawBmp, frame.detectedQuad, 2400)
-                                if (rawBmp !== warped) rawBmp.recycle()
-                                val prepared = if (isIdCard) {
-                                    val auto = DocumentImageProcessor.autoEnhanceCapturedDocument(warped, isIdCardMode = true)
-                                    if (warped !== auto && !warped.isRecycled) warped.recycle()
-                                    auto
-                                } else {
-                                    warped
-                                }
-                                val out = DocumentImageProcessor.applyEnhancements(
-                                    source = prepared,
-                                    filter = frame.filter,
-                                    brightness = frame.brightness,
-                                    contrast = frame.contrast,
-                                    sharpness = frame.sharpness,
-                                    rotationDeg = frame.rotationDeg,
-                                    shadows = frame.shadows,
-                                    highlights = frame.highlights,
-                                    saturation = frame.saturation,
-                                    temperature = frame.temperature
-                                )
-                                if (prepared !== out && !prepared.isRecycled) prepared.recycle()
-                                out
-                            }
-                            val outFile = File(repository.docsRootDir, "page_${UUID.randomUUID()}.jpg")
-                            DocumentImageProcessor.saveBitmapAsJpeg(enhanced, outFile, 94)
-                            val ocrRes = OfflineOcrAndBarcodeEngine.extractTextOffline(enhanced)
-                            if (existingDoc == null) {
-                                val pdfScale = 1650f / kotlin.math.max(enhanced.width, enhanced.height).coerceAtLeast(1)
-                                val pdfBmp = if (pdfScale < 0.98f) {
-                                    Bitmap.createScaledBitmap(
-                                        enhanced,
-                                        (enhanced.width * pdfScale).toInt().coerceAtLeast(64),
-                                        (enhanced.height * pdfScale).toInt().coerceAtLeast(64),
-                                        true
-                                    )
-                                } else {
-                                    enhanced
-                                }
-                                if (pdfBmp !== enhanced && !enhanced.isRecycled) enhanced.recycle()
-                                pdfInputs.add(PdfRenderedPageInput(pdfBmp, ocrRes.lines))
-                            } else if (!enhanced.isRecycled) {
-                                enhanced.recycle()
-                            }
-
-                            createdPages.add(
-                                ScannedPageEntity(
-                                    documentId = docId,
-                                    pageOrder = nextOrder++,
-                                    originalImagePath = frame.rawImagePath,
-                                    processedImagePath = outFile.absolutePath,
-                                    cornersJson = frame.detectedQuad.toJson(),
-                                    filterId = frame.filter.id,
-                                    brightness = frame.brightness,
-                                    contrast = frame.contrast,
-                                    sharpness = frame.sharpness,
-                                    shadows = frame.shadows,
-                                    highlights = frame.highlights,
-                                    saturation = frame.saturation,
-                                    temperature = frame.temperature,
-                                    rotationDeg = frame.rotationDeg,
-                                    ocrText = ocrRes.fullText
-                                )
-                            )
                         }
-                    }
 
-                    val defaultTitle = docTitleInput.trim().ifBlank {
-                        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(now))
-                        if (isArabic) "مستند $stamp" else "Scan $stamp"
-                    }
+                        if (createdPages.isEmpty()) {
+                            return@withContext null
+                        }
 
-                    if (existingDoc == null) {
-                        val pdfFile = File(repository.docsRootDir, "doc_$docId.pdf")
-                        PdfEngine.buildPdfFromBitmaps(
-                            destFile = pdfFile,
-                            pages = pdfInputs,
-                            pageSizePreset = PdfPageSizePreset.A4,
-                            searchableOcr = true
-                        )
+                        val defaultTitle = docTitleInput.trim().ifBlank {
+                            val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(now))
+                            if (isArabic) "مستند $stamp" else "Scan $stamp"
+                        }
+
+                        if (existingDoc == null) {
+                            val pdfFile = File(repository.docsRootDir, "doc_$docId.pdf")
+                            if (pdfInputs.isNotEmpty()) {
+                                PdfEngine.buildPdfFromBitmaps(
+                                    destFile = pdfFile,
+                                    pages = pdfInputs,
+                                    pageSizePreset = PdfPageSizePreset.A4,
+                                    searchableOcr = true
+                                )
+                            }
+
+                            val totalSize = createdPages.sumOf { File(it.processedImagePath).length() } +
+                                (pdfFile.takeIf { it.exists() }?.length() ?: 0L)
+                            val topOrder = repository.nextTopSortOrder()
+                            val docEntity = ScannedDocumentEntity(
+                                id = docId,
+                                folderId = currentFolderId.value,
+                                title = defaultTitle,
+                                createdAt = now,
+                                updatedAt = now,
+                                pageCount = createdPages.size,
+                                totalSizeBytes = totalSize,
+                                coverThumbnailPath = createdPages.firstOrNull()?.processedImagePath.orEmpty(),
+                                pdfPath = pdfFile.absolutePath,
+                                ocrFullText = createdPages.mapNotNull { it.ocrText.takeIf(String::isNotBlank) }.joinToString("\n\n"),
+                                isSearchablePdf = true,
+                                sortOrder = topOrder
+                            )
+                            repository.upsertDocument(docEntity)
+                            repository.upsertPages(createdPages)
+                        } else {
+                            repository.upsertPages(createdPages)
+                            repository.syncDocumentStats(docId)
+                            markDocumentModified(docId)
+                        }
+                        docId
+                    } finally {
                         pdfInputs.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-
-                        val totalSize = createdPages.sumOf { File(it.processedImagePath).length() } +
-                            (pdfFile.takeIf { it.exists() }?.length() ?: 0L)
-                        val topOrder = repository.nextTopSortOrder()
-                        val docEntity = ScannedDocumentEntity(
-                            id = docId,
-                            folderId = currentFolderId.value,
-                            title = defaultTitle,
-                            createdAt = now,
-                            updatedAt = now,
-                            pageCount = createdPages.size,
-                            totalSizeBytes = totalSize,
-                            coverThumbnailPath = createdPages.firstOrNull()?.processedImagePath.orEmpty(),
-                            pdfPath = pdfFile.absolutePath,
-                            ocrFullText = createdPages.mapNotNull { it.ocrText.takeIf(String::isNotBlank) }.joinToString("\n\n"),
-                            isSearchablePdf = true,
-                            sortOrder = topOrder
-                        )
-                        repository.upsertDocument(docEntity)
-                        repository.upsertPages(createdPages)
-                    } else {
-                        pdfInputs.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-                        repository.upsertPages(createdPages)
-                        repository.syncDocumentStats(docId)
-                        markDocumentModified(docId)
                     }
-                    docId
                 }
 
-                currentRoute.value = ScannerSubRoute.DocumentDetail(targetDocId)
-                batchFrames.value = emptyList()
-                statusMessage.value = if (isArabic) "تم حفظ المستند في الهاتف بنجاح ✨" else "Document saved locally ✨"
-            } catch (ce: kotlinx.coroutines.CancellationException) {
+                if (targetDocId != null) {
+                    currentRoute.value = ScannerSubRoute.DocumentDetail(targetDocId)
+                    batchFrames.value = emptyList()
+                    statusMessage.value = if (isArabic) "تم حفظ المستند في الهاتف بنجاح ✨" else "Document saved locally ✨"
+                } else {
+                    statusMessage.value = if (isArabic) "تعذر حفظ الصفحات، حاول مجدداً" else "Unable to save scanned pages, please retry"
+                }
+            } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Throwable) {
                 statusMessage.value = if (isArabic) "تعذر حفظ بعض الصفحات، حاول مجدداً" else "Failed to save document, please try again"
@@ -1636,7 +1684,10 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     for (frame in framesToSave) {
                         val targetPage = existingPages[frame.id] ?: continue
                         val rawPath = targetPage.originalImagePath.takeIf { it.isNotBlank() && File(it).exists() }
-                            ?: frame.rawImagePath
+                            ?: frame.rawImagePath.takeIf { it.isNotBlank() && File(it).exists() }
+                            ?: targetPage.processedImagePath.takeIf { it.isNotBlank() && File(it).exists() }
+                            ?: frame.processedImagePath.takeIf { it.isNotBlank() && File(it).exists() }
+                            ?: continue
                         val rawBmp = repository.decodeSampledPageBitmap(rawPath, 2400)
                             ?: continue
 
@@ -1661,7 +1712,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
                         val outFile = File(repository.docsRootDir, "page_${UUID.randomUUID()}.jpg")
                         DocumentImageProcessor.saveBitmapAsJpeg(enhanced, outFile, 94)
-                        val ocrRes = OfflineOcrAndBarcodeEngine.extractTextOffline(enhanced)
+                        val ocrRes = runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(enhanced) }.getOrNull()
                         if (!enhanced.isRecycled) enhanced.recycle()
 
                         repository.encryptFileIfLocked(outFile, existingDoc.isLocked)
@@ -1687,7 +1738,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                             saturation = frame.saturation,
                             temperature = frame.temperature,
                             rotationDeg = frame.rotationDeg,
-                            ocrText = ocrRes.fullText.ifBlank { targetPage.ocrText }
+                            ocrText = ocrRes?.fullText.orEmpty().ifBlank { targetPage.ocrText }
                         )
                         repository.upsertPage(updatedPage)
                         evictPageBitmapCache(targetPage.id)
@@ -1764,17 +1815,25 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     fun togglePinned(doc: ScannedDocumentEntity, isArabic: Boolean) {
         val nextPinned = !doc.isPinned
         viewModelScope.launch {
-            repository.updateDocument(doc.copy(isPinned = nextPinned, updatedAt = System.currentTimeMillis()))
-            statusMessage.value = if (nextPinned) {
-                if (isArabic) "تم تثبيت المستند في الأعلى 📌" else "Pinned to top 📌"
-            } else {
-                if (isArabic) "تم إلغاء تثبيت المستند" else "Unpinned"
+            try {
+                repository.updateDocument(doc.copy(isPinned = nextPinned, updatedAt = System.currentTimeMillis()))
+                statusMessage.value = if (nextPinned) {
+                    if (isArabic) "تم تثبيت المستند في الأعلى 📌" else "Pinned to top 📌"
+                } else {
+                    if (isArabic) "تم إلغاء تثبيت المستند" else "Unpinned"
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر تحديث المستند" else "Unable to update document"
             }
         }
     }
 
     fun moveDocumentToFolder(docId: String, folderId: String?) {
-        viewModelScope.launch { repository.moveDocumentToFolder(docId, folderId) }
+        viewModelScope.launch {
+            runCatching { repository.moveDocumentToFolder(docId, folderId) }
+        }
     }
 
     fun reorderDocuments(reorderedVisibleDocs: List<ScannedDocumentEntity>) {
@@ -1782,49 +1841,55 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         val previousSort = sortOption.value
         setSortOption(SortOption.CUSTOM)
         viewModelScope.launch(Dispatchers.IO) {
-            val rawDocs = repository.getActiveDocumentsOnce()
-            if (rawDocs.isEmpty()) return@launch
+            try {
+                val rawDocs = repository.getActiveDocumentsOnce()
+                if (rawDocs.isEmpty()) return@launch
 
-            val baseSortedAll = when (previousSort) {
-                SortOption.DATE_DESC -> rawDocs.sortedByDescending { it.updatedAt }
-                SortOption.CUSTOM -> rawDocs.sortedWith(
-                    compareBy<ScannedDocumentEntity> { it.sortOrder }
-                        .thenByDescending { it.updatedAt }
-                )
-                SortOption.NAME_ASC -> rawDocs.sortedBy { it.title.lowercase(Locale.getDefault()) }
-                SortOption.SIZE_DESC -> rawDocs.sortedByDescending { it.totalSizeBytes }
-                SortOption.PAGE_COUNT_DESC -> rawDocs.sortedByDescending { it.pageCount }
-            }.sortedByDescending { it.isPinned }
+                val baseSortedAll = when (previousSort) {
+                    SortOption.DATE_DESC -> rawDocs.sortedByDescending { it.updatedAt }
+                    SortOption.CUSTOM -> rawDocs.sortedWith(
+                        compareBy<ScannedDocumentEntity> { it.sortOrder }
+                            .thenByDescending { it.updatedAt }
+                    )
+                    SortOption.NAME_ASC -> rawDocs.sortedBy { it.title.lowercase(Locale.getDefault()) }
+                    SortOption.SIZE_DESC -> rawDocs.sortedByDescending { it.totalSizeBytes }
+                    SortOption.PAGE_COUNT_DESC -> rawDocs.sortedByDescending { it.pageCount }
+                }.sortedByDescending { it.isPinned }
 
-            val visibleIds = reorderedVisibleDocs.map { it.id }.toHashSet()
-            val queue = ArrayDeque(reorderedVisibleDocs)
-            val mergedGlobal = mutableListOf<ScannedDocumentEntity>()
+                val visibleIds = reorderedVisibleDocs.map { it.id }.toHashSet()
+                val queue = ArrayDeque(reorderedVisibleDocs)
+                val mergedGlobal = mutableListOf<ScannedDocumentEntity>()
 
-            for (doc in baseSortedAll) {
-                if (doc.id in visibleIds && queue.isNotEmpty()) {
+                for (doc in baseSortedAll) {
+                    if (doc.id in visibleIds && queue.isNotEmpty()) {
+                        mergedGlobal.add(queue.removeFirst())
+                    } else {
+                        mergedGlobal.add(doc)
+                    }
+                }
+                while (queue.isNotEmpty()) {
                     mergedGlobal.add(queue.removeFirst())
-                } else {
-                    mergedGlobal.add(doc)
                 }
-            }
-            while (queue.isNotEmpty()) {
-                mergedGlobal.add(queue.removeFirst())
-            }
 
-            val partitionedGlobal = mergedGlobal.filter { it.isPinned } +
-                mergedGlobal.filter { !it.isPinned }
+                val partitionedGlobal = mergedGlobal.filter { it.isPinned } +
+                    mergedGlobal.filter { !it.isPinned }
 
-            val hasDuplicateSortOrders = rawDocs.map { it.sortOrder }.distinct().size != rawDocs.size
-            val changedDocs = mutableListOf<ScannedDocumentEntity>()
-            partitionedGlobal.forEachIndexed { index, doc ->
-                val targetSortOrder = index * 1000L
-                if (hasDuplicateSortOrders || doc.sortOrder != targetSortOrder) {
-                    changedDocs.add(doc.copy(sortOrder = targetSortOrder))
+                val hasDuplicateSortOrders = rawDocs.map { it.sortOrder }.distinct().size != rawDocs.size
+                val changedDocs = mutableListOf<ScannedDocumentEntity>()
+                partitionedGlobal.forEachIndexed { index, doc ->
+                    val targetSortOrder = index * 1000L
+                    if (hasDuplicateSortOrders || doc.sortOrder != targetSortOrder) {
+                        changedDocs.add(doc.copy(sortOrder = targetSortOrder))
+                    }
                 }
-            }
 
-            if (changedDocs.isNotEmpty()) {
-                repository.updateDocuments(changedDocs)
+                if (changedDocs.isNotEmpty()) {
+                    repository.updateDocuments(changedDocs)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Ignore transient sort persistence errors
             }
         }
     }
@@ -1832,13 +1897,20 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     fun toggleDocumentLock(docId: String, lock: Boolean, isArabic: Boolean) {
         viewModelScope.launch {
             isBusy.value = true
-            repository.toggleDocumentLock(docId, lock)
-            if (!lock) markProtectedUnlocked(docId)
-            isBusy.value = false
-            statusMessage.value = if (lock) {
-                if (isArabic) "تم تشفير المستند AES-256 وقفله 🔒" else "Document encrypted (AES-256) & locked 🔒"
-            } else {
-                if (isArabic) "تم فك قفل المستند" else "Document unlocked"
+            try {
+                repository.toggleDocumentLock(docId, lock)
+                if (!lock) markProtectedUnlocked(docId)
+                statusMessage.value = if (lock) {
+                    if (isArabic) "تم تشفير المستند AES-256 وقفله 🔒" else "Document encrypted (AES-256) & locked 🔒"
+                } else {
+                    if (isArabic) "تم فك قفل المستند" else "Document unlocked"
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر تغيير حالة قفل المستند" else "Unable to change document lock"
+            } finally {
+                isBusy.value = false
             }
         }
     }
@@ -1846,11 +1918,17 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     fun moveToTrash(docId: String, isArabic: Boolean) {
         modifiedDocIdsForAutoSave.value = modifiedDocIdsForAutoSave.value - docId
         viewModelScope.launch {
-            repository.moveToTrash(docId)
-            if (currentRoute.value is ScannerSubRoute.DocumentDetail) {
-                currentRoute.value = ScannerSubRoute.Hub
+            try {
+                repository.moveToTrash(docId)
+                if (currentRoute.value is ScannerSubRoute.DocumentDetail) {
+                    currentRoute.value = ScannerSubRoute.Hub
+                }
+                statusMessage.value = if (isArabic) "تم النقل إلى سلة المهملات (تحذف تلقائياً بعد 30 يوماً)" else "Moved to Trash (30-day retention)"
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر النقل إلى سلة المهملات" else "Unable to move to Trash"
             }
-            statusMessage.value = if (isArabic) "تم النقل إلى سلة المهملات (تحذف تلقائياً بعد 30 يوماً)" else "Moved to Trash (30-day retention)"
         }
     }
 
@@ -1863,28 +1941,34 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         }
         modifiedDocIdsForAutoSave.value = modifiedDocIdsForAutoSave.value - uniqueIds.toSet()
         viewModelScope.launch {
-            uniqueIds.forEach { docId ->
-                repository.moveToTrash(docId)
-            }
-            val activeRoute = currentRoute.value
-            if (activeRoute is ScannerSubRoute.DocumentDetail && activeRoute.documentId in uniqueIds) {
-                currentRoute.value = ScannerSubRoute.Hub
-            }
-            statusMessage.value = if (isArabic) {
-                "تم نقل ${uniqueIds.size} مستندات إلى سلة المهملات (تحذف تلقائياً بعد 30 يوماً)"
-            } else {
-                "Moved ${uniqueIds.size} documents to Trash (30-day retention)"
+            try {
+                uniqueIds.forEach { docId ->
+                    repository.moveToTrash(docId)
+                }
+                val activeRoute = currentRoute.value
+                if (activeRoute is ScannerSubRoute.DocumentDetail && activeRoute.documentId in uniqueIds) {
+                    currentRoute.value = ScannerSubRoute.Hub
+                }
+                statusMessage.value = if (isArabic) {
+                    "تم نقل ${uniqueIds.size} مستندات إلى سلة المهملات (تحذف تلقائياً بعد 30 يوماً)"
+                } else {
+                    "Moved ${uniqueIds.size} documents to Trash (30-day retention)"
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر النقل إلى سلة المهملات" else "Unable to move selected documents to Trash"
             }
         }
     }
 
     fun restoreFromTrash(docId: String) {
-        viewModelScope.launch { repository.restoreFromTrash(docId) }
+        viewModelScope.launch { runCatching { repository.restoreFromTrash(docId) } }
     }
 
     fun deletePermanently(docId: String) {
         modifiedDocIdsForAutoSave.value = modifiedDocIdsForAutoSave.value - docId
-        viewModelScope.launch { repository.deleteDocumentPermanently(docId) }
+        viewModelScope.launch { runCatching { repository.deleteDocumentPermanently(docId) } }
     }
 
     suspend fun deleteDocumentPermanentlyNow(docId: String) {
@@ -1904,6 +1988,10 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     if (removedCount > 0) "Cleared Recycle Bin ($removedCount deleted) 🗑️"
                     else "Recycle Bin is already empty"
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر تفريغ سلة المهملات" else "Unable to empty Recycle Bin"
             } finally {
                 isBusy.value = false
             }
@@ -1973,18 +2061,19 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             isBusy.value = true
             try {
-                withContext(Dispatchers.IO) {
+                val ok = withContext(Dispatchers.IO) {
                     val newDocId = UUID.randomUUID().toString()
                     val destImg = File(repository.docsRootDir, "ext_${UUID.randomUUID()}.jpg")
-                    val bmp = repository.decodePageBitmap(page.processedImagePath)
-                    if (bmp != null) {
+                    val bmp = repository.decodeSampledPageBitmap(page.processedImagePath, 2000)
+                        ?: return@withContext false
+                    try {
                         DocumentImageProcessor.saveBitmapAsJpeg(bmp, destImg, 92)
                         val destRawPath = if (page.originalImagePath.isNotBlank() &&
                             page.originalImagePath != page.processedImagePath &&
                             File(page.originalImagePath).exists()
                         ) {
                             val rawExtFile = File(repository.docsRootDir, "ext_raw_${UUID.randomUUID()}.jpg")
-                            val rawOrigBmp = repository.decodeSampledPageBitmap(page.originalImagePath, 2560)
+                            val rawOrigBmp = repository.decodeSampledPageBitmap(page.originalImagePath, 2400)
                             if (rawOrigBmp != null) {
                                 DocumentImageProcessor.saveBitmapAsJpeg(rawOrigBmp, rawExtFile, 95)
                                 rawOrigBmp.recycle()
@@ -1997,14 +2086,14 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val pdfFile = File(repository.docsRootDir, "doc_$newDocId.pdf")
                         PdfEngine.buildPdfFromBitmaps(pdfFile, listOf(PdfRenderedPageInput(bmp)))
-                        bmp.recycle()
+                        val totalSize = destImg.length() + pdfFile.length()
                         val topOrder = repository.nextTopSortOrder()
                         val newDoc = ScannedDocumentEntity(
                             id = newDocId,
                             folderId = sourceDoc.folderId,
                             title = "${sourceDoc.title} (P${page.pageOrder + 1})",
                             pageCount = 1,
-                            totalSizeBytes = destImg.length() + pdfFile.length(),
+                            totalSizeBytes = totalSize,
                             coverThumbnailPath = destImg.absolutePath,
                             pdfPath = pdfFile.absolutePath,
                             ocrFullText = page.ocrText,
@@ -2020,9 +2109,20 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                         )
                         repository.upsertDocument(newDoc)
                         repository.upsertPage(newPage)
+                        true
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
                     }
                 }
-                statusMessage.value = if (isArabic) "تم استخراج الصفحة كمستند مستقل ✓" else "Page extracted as separate document ✓"
+                statusMessage.value = if (ok) {
+                    if (isArabic) "تم استخراج الصفحة كمستند مستقل ✓" else "Page extracted as separate document ✓"
+                } else {
+                    if (isArabic) "تعذر استخراج الصفحة" else "Unable to extract page"
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر استخراج الصفحة، حاول مجدداً" else "Unable to extract page, please retry"
             } finally {
                 isBusy.value = false
             }
@@ -2049,13 +2149,19 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveNewSignature(name: String, bitmap: Bitmap, colorArgb: Long, isArabic: Boolean) {
         viewModelScope.launch {
-            repository.saveEncryptedSignature(name.ifBlank { "Signature" }, bitmap, colorArgb)
-            statusMessage.value = if (isArabic) "تم حفظ التوقيع مشفراً محلياً ✍️" else "Signature saved encrypted locally ✍️"
+            try {
+                repository.saveEncryptedSignature(name.ifBlank { "Signature" }, bitmap, colorArgb)
+                statusMessage.value = if (isArabic) "تم حفظ التوقيع مشفراً محلياً ✍️" else "Signature saved encrypted locally ✍️"
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر حفظ التوقيع" else "Unable to save signature"
+            }
         }
     }
 
     fun deleteSignature(signature: SavedSignatureEntity) {
-        viewModelScope.launch { repository.deleteSignature(signature) }
+        viewModelScope.launch { runCatching { repository.deleteSignature(signature) } }
     }
 
     fun runOfflineOcrOnPage(page: ScannedPageEntity, isArabic: Boolean, onResult: (String) -> Unit) {
@@ -2063,20 +2169,28 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             isBusy.value = true
             try {
                 val extracted = withContext(Dispatchers.IO) {
-                    val bmp = repository.decodePageBitmap(page.processedImagePath) ?: return@withContext ""
-                    val res = OfflineOcrAndBarcodeEngine.extractTextOffline(bmp)
-                    bmp.recycle()
-                    if (res.fullText.isNotBlank()) {
-                        repository.upsertPage(page.copy(ocrText = res.fullText))
+                    val bmp = repository.decodeSampledPageBitmap(page.processedImagePath, 2000) ?: return@withContext ""
+                    val res = try {
+                        runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(bmp) }.getOrNull()
+                    } finally {
+                        if (!bmp.isRecycled) bmp.recycle()
+                    }
+                    val fullText = res?.fullText.orEmpty()
+                    if (fullText.isNotBlank()) {
+                        repository.upsertPage(page.copy(ocrText = fullText))
                         repository.syncDocumentStats(page.documentId)
                         markDocumentModified(page.documentId)
                     }
-                    res.fullText
+                    fullText
                 }
                 onResult(extracted)
                 if (extracted.isBlank()) {
                     statusMessage.value = if (isArabic) "لم يتم العثور على نص واضح في الصفحة" else "No readable text detected on this page"
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر استخراج النص من الصفحة" else "Unable to extract text from page"
             } finally {
                 isBusy.value = false
             }
@@ -2101,91 +2215,122 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
                 val resultMsg = withContext(Dispatchers.IO) {
                     val renderedBitmaps = mutableListOf<PdfRenderedPageInput>()
-                    pages.forEach { p ->
-                        val base = repository.decodePageBitmap(p.processedImagePath) ?: return@forEach
-                        val ann = PageAnnotations.fromJson(p.annotationsJson)
-                        val placements = SignaturePlacement.listFromJson(p.signaturesJson).mapNotNull { pl ->
-                            val sigEnt = sigs[pl.signatureId] ?: return@mapNotNull null
-                            val sigBmp = repository.loadEncryptedSignatureBitmap(sigEnt) ?: return@mapNotNull null
-                            pl to sigBmp
-                        }
-                        val wm = WatermarkConfig.fromJson(p.watermarkJson)
-                        val composited = DocumentImageProcessor.compositePageWithMarkups(base, ann, placements, wm)
-                        base.recycle()
-                        placements.forEach { it.second.recycle() }
+                    try {
+                        pages.forEach { p ->
+                            val base = repository.decodeSampledPageBitmap(p.processedImagePath, 1800) ?: return@forEach
+                            val ann = PageAnnotations.fromJson(p.annotationsJson)
+                            val placements = SignaturePlacement.listFromJson(p.signaturesJson).mapNotNull { pl ->
+                                val sigEnt = sigs[pl.signatureId] ?: return@mapNotNull null
+                                val sigBmp = repository.loadEncryptedSignatureBitmap(sigEnt) ?: return@mapNotNull null
+                                pl to sigBmp
+                            }
+                            val wm = WatermarkConfig.fromJson(p.watermarkJson)
+                            val composited = DocumentImageProcessor.compositePageWithMarkups(base, ann, placements, wm)
+                            if (composited !== base && !base.isRecycled) base.recycle()
+                            placements.forEach { if (!it.second.isRecycled) it.second.recycle() }
 
-                        val ocrLines = if (searchableOcr && !asImages) {
-                            OfflineOcrAndBarcodeEngine.extractTextOffline(composited).lines
+                            val ocrLines = if (searchableOcr && !asImages) {
+                                runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(composited).lines }
+                                    .getOrDefault(emptyList())
+                            } else {
+                                emptyList()
+                            }
+                            renderedBitmaps.add(PdfRenderedPageInput(composited, ocrLines))
+                        }
+
+                        if (renderedBitmaps.isEmpty()) {
+                            return@withContext if (isArabic) "لا توجد صفحات قابلة للتصدير" else "No pages available to export"
+                        }
+
+                        val safeTitle = doc.title.replace(Regex("[^A-Za-z0-9\\u0600-\\u06FF_-]"), "_").ifBlank { "FluffyScan" }
+                        if (asImages) {
+                            var savedPath: String? = null
+                            var savedCount = 0
+                            val files = renderedBitmaps.mapIndexed { idx, input ->
+                                val fileName = "${safeTitle}_p${idx + 1}.jpg"
+                                val tempFile = File(repository.shareCacheDir, fileName)
+                                DocumentImageProcessor.saveBitmapAsJpeg(input.bitmap, tempFile, 94)
+                                if (!input.bitmap.isRecycled) input.bitmap.recycle()
+                                if (!shareInsteadOfDownload) {
+                                    val dest = PdfEngine.saveToDownloadsFluffyScans(
+                                        getApplication(),
+                                        tempFile,
+                                        fileName,
+                                        "image/jpeg"
+                                    )
+                                    if (dest != null) {
+                                        savedPath = dest
+                                        savedCount++
+                                    }
+                                }
+                                tempFile
+                            }
+                            if (shareInsteadOfDownload && files.isNotEmpty()) {
+                                val launched = withContext(Dispatchers.Main) {
+                                    PdfEngine.shareFileViaSheet(getApplication(), files.first(), "image/jpeg", doc.title)
+                                }
+                                if (launched) {
+                                    if (isArabic) "تم فتح قائمة المشاركة" else "Opened Share Sheet"
+                                } else {
+                                    if (isArabic) "تعذر فتح قائمة المشاركة" else "Unable to open Share Sheet"
+                                }
+                            } else if (savedCount > 0) {
+                                if (isArabic) "تم تصدير الصور إلى ${savedPath ?: "Downloads/FluffyScans"} ✓"
+                                else "Images saved to ${savedPath ?: "Downloads/FluffyScans"} ✓"
+                            } else {
+                                if (isArabic) "تعذر حفظ الصور" else "Unable to save exported images"
+                            }
                         } else {
-                            emptyList()
-                        }
-                        renderedBitmaps.add(PdfRenderedPageInput(composited, ocrLines))
-                    }
-
-                    if (renderedBitmaps.isEmpty()) return@withContext null
-
-                    val safeTitle = doc.title.replace(Regex("[^A-Za-z0-9\\u0600-\\u06FF_-]"), "_").ifBlank { "FluffyScan" }
-                    if (asImages) {
-                        var savedPath: String? = null
-                        val files = renderedBitmaps.mapIndexed { idx, input ->
-                            val fileName = "${safeTitle}_p${idx + 1}.jpg"
-                            val tempFile = File(repository.shareCacheDir, fileName)
-                            DocumentImageProcessor.saveBitmapAsJpeg(input.bitmap, tempFile, 94)
-                            input.bitmap.recycle()
-                            if (!shareInsteadOfDownload) {
-                                savedPath = PdfEngine.saveToDownloadsFluffyScans(
-                                    getApplication(),
-                                    tempFile,
-                                    fileName,
-                                    "image/jpeg"
+                            val fileName = "$safeTitle.pdf"
+                            val outFile = File(repository.shareCacheDir, fileName)
+                            if (!password.isNullOrBlank()) {
+                                PdfEngine.writeEncryptedPdfFromBitmaps(
+                                    bitmaps = renderedBitmaps.map { it.bitmap },
+                                    userPassword = password,
+                                    destFile = outFile
+                                )
+                            } else {
+                                PdfEngine.buildPdfFromBitmaps(
+                                    destFile = outFile,
+                                    pages = renderedBitmaps,
+                                    pageSizePreset = pageSize,
+                                    searchableOcr = searchableOcr
                                 )
                             }
-                            tempFile
-                        }
-                        if (shareInsteadOfDownload && files.isNotEmpty()) {
-                            withContext(Dispatchers.Main) {
-                                PdfEngine.shareFileViaSheet(getApplication(), files.first(), "image/jpeg", doc.title)
-                            }
-                            if (isArabic) "تم فتح قائمة المشاركة" else "Opened Share Sheet"
-                        } else {
-                            if (isArabic) "تم تصدير الصور إلى Downloads/FluffyScans ✓" else "Images saved to ${savedPath ?: "Downloads/FluffyScans"} ✓"
-                        }
-                    } else {
-                        val fileName = "$safeTitle.pdf"
-                        val outFile = File(repository.shareCacheDir, fileName)
-                        if (!password.isNullOrBlank()) {
-                            PdfEngine.writeEncryptedPdfFromBitmaps(
-                                bitmaps = renderedBitmaps.map { it.bitmap },
-                                userPassword = password,
-                                destFile = outFile
-                            )
-                        } else {
-                            PdfEngine.buildPdfFromBitmaps(
-                                destFile = outFile,
-                                pages = renderedBitmaps,
-                                pageSizePreset = pageSize,
-                                searchableOcr = searchableOcr
-                            )
-                        }
-                        renderedBitmaps.forEach { it.bitmap.recycle() }
+                            renderedBitmaps.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
 
-                        if (shareInsteadOfDownload) {
-                            withContext(Dispatchers.Main) {
-                                PdfEngine.shareFileViaSheet(getApplication(), outFile, "application/pdf", doc.title)
+                            if (shareInsteadOfDownload) {
+                                val launched = withContext(Dispatchers.Main) {
+                                    PdfEngine.shareFileViaSheet(getApplication(), outFile, "application/pdf", doc.title)
+                                }
+                                if (launched) {
+                                    if (isArabic) "تم تجهيز ملف PDF للمشاركة ✓" else "PDF ready to share ✓"
+                                } else {
+                                    if (isArabic) "تعذر فتح قائمة المشاركة" else "Unable to open Share Sheet"
+                                }
+                            } else {
+                                val saved = PdfEngine.saveToDownloadsFluffyScans(
+                                    getApplication(),
+                                    outFile,
+                                    fileName,
+                                    "application/pdf"
+                                )
+                                if (saved != null) {
+                                    if (isArabic) "تم حفظ PDF في $saved ✓" else "PDF saved to $saved ✓"
+                                } else {
+                                    if (isArabic) "تعذر حفظ ملف PDF" else "Unable to save PDF file"
+                                }
                             }
-                            if (isArabic) "تم تجهيز ملف PDF للمشاركة ✓" else "PDF ready to share ✓"
-                        } else {
-                            val saved = PdfEngine.saveToDownloadsFluffyScans(
-                                getApplication(),
-                                outFile,
-                                fileName,
-                                "application/pdf"
-                            )
-                            if (isArabic) "تم حفظ PDF في ${saved ?: "Downloads/FluffyScans"} ✓" else "PDF saved to ${saved ?: "Downloads/FluffyScans"} ✓"
                         }
+                    } finally {
+                        renderedBitmaps.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
                     }
                 }
-                if (resultMsg != null) statusMessage.value = resultMsg
+                statusMessage.value = resultMsg
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر تصدير المستند، حاول مجدداً" else "Unable to export document, please retry"
             } finally {
                 isBusy.value = false
             }
@@ -2204,8 +2349,15 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     PdfEngine.mergePdfUris(getApplication(), uris, temp)
                     PdfEngine.saveToDownloadsFluffyScans(getApplication(), temp, safeName, "application/pdf")
                 }
-                statusMessage.value = if (isArabic) "تم دمج ملفات PDF في ${saved ?: "Downloads/FluffyScans"} ✓"
-                else "Merged PDF saved to ${saved ?: "Downloads/FluffyScans"} ✓"
+                statusMessage.value = if (saved != null) {
+                    if (isArabic) "تم دمج ملفات PDF في $saved ✓" else "Merged PDF saved to $saved ✓"
+                } else {
+                    if (isArabic) "تعذر حفظ الملف المدمج" else "Unable to save merged PDF"
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر دمج ملفات PDF" else "Unable to merge selected PDFs"
             } finally {
                 isBusy.value = false
             }
@@ -2219,13 +2371,24 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 val count = withContext(Dispatchers.IO) {
                     val safe = baseName.trim().ifBlank { "Split_${System.currentTimeMillis()}" }
                     val files = PdfEngine.splitPdfUri(getApplication(), uri, repository.exportsDir, safe)
+                    var savedCount = 0
                     files.forEach { file ->
-                        PdfEngine.saveToDownloadsFluffyScans(getApplication(), file, file.name, "application/pdf")
+                        if (PdfEngine.saveToDownloadsFluffyScans(getApplication(), file, file.name, "application/pdf") != null) {
+                            savedCount++
+                        }
                     }
-                    files.size
+                    savedCount
                 }
-                statusMessage.value = if (isArabic) "تم تقسيم PDF إلى $count ملفات في Downloads/FluffyScans ✓"
-                else "Split into $count PDFs in Downloads/FluffyScans ✓"
+                statusMessage.value = if (count > 0) {
+                    if (isArabic) "تم تقسيم PDF إلى $count ملفات في Downloads/FluffyScans ✓"
+                    else "Split into $count PDFs in Downloads/FluffyScans ✓"
+                } else {
+                    if (isArabic) "تعذر تقسيم ملف PDF" else "Unable to split PDF file"
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر تقسيم ملف PDF" else "Unable to split PDF file"
             } finally {
                 isBusy.value = false
             }
@@ -2244,11 +2407,19 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     val kb = (temp.length() / 1024L).coerceAtLeast(1L)
                     saved to kb
                 }
-                statusMessage.value = if (isArabic) {
-                    "تم ضغط PDF (${info.second} ك.ب) في Downloads/FluffyScans ✓"
+                statusMessage.value = if (info.first != null) {
+                    if (isArabic) {
+                        "تم ضغط PDF (${info.second} ك.ب) في ${info.first} ✓"
+                    } else {
+                        "Compressed PDF (${info.second} KB) saved to ${info.first} ✓"
+                    }
                 } else {
-                    "Compressed PDF (${info.second} KB) saved to Downloads/FluffyScans ✓"
+                    if (isArabic) "تعذر حفظ ملف PDF المضغوط" else "Unable to save compressed PDF"
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر ضغط ملف PDF" else "Unable to compress PDF file"
             } finally {
                 isBusy.value = false
             }
@@ -2266,11 +2437,19 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     PdfEngine.createPasswordProtectedPdfFromUri(getApplication(), uri, password, temp)
                     PdfEngine.saveToDownloadsFluffyScans(getApplication(), temp, safeName, "application/pdf")
                 }
-                statusMessage.value = if (isArabic) {
-                    "تم تشفير PDF بكلمة مرور وحفظه في Downloads/FluffyScans 🔒"
+                statusMessage.value = if (saved != null) {
+                    if (isArabic) {
+                        "تم تشفير PDF بكلمة مرور وحفظه في $saved 🔒"
+                    } else {
+                        "Password-protected PDF saved to $saved 🔒"
+                    }
                 } else {
-                    "Password-protected PDF saved to ${saved ?: "Downloads/FluffyScans"} 🔒"
+                    if (isArabic) "تعذر حفظ الملف المحمي" else "Unable to save password-protected PDF"
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                statusMessage.value = if (isArabic) "تعذر تشفير ملف PDF" else "Unable to password-protect PDF"
             } finally {
                 isBusy.value = false
             }

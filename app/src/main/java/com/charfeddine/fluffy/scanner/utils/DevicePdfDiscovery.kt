@@ -23,6 +23,7 @@ import com.charfeddine.fluffy.scanner.data.local.PdfReadingProgressStore
 import com.charfeddine.fluffy.scanner.data.model.DevicePdfEntry
 import com.charfeddine.fluffy.scanner.data.model.PdfSourceKind
 import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -628,15 +629,17 @@ object DevicePdfDiscovery {
         titleBase: String,
         asPng: Boolean = false
     ): String? = withContext(Dispatchers.IO) {
-        val (bmp, _) = renderPdfPageBitmap(context, uri, pageIndex, targetMaxWidth = 2000)
-        if (bmp == null) return@withContext null
-        val safeTitle = titleBase.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF ]"), "_").trim().ifBlank { "PDF" }
-        val ext = if (asPng) "png" else "jpg"
-        val mime = if (asPng) "image/png" else "image/jpeg"
-        val tmpFile = File(context.cacheDir, "pdf_page_save_${System.currentTimeMillis()}.$ext")
+        var bmp: Bitmap? = null
+        val tmpFile = File(context.cacheDir, "pdf_page_save_${System.currentTimeMillis()}.${if (asPng) "png" else "jpg"}")
         try {
+            val (rendered, _) = renderPdfPageBitmap(context, uri, pageIndex, targetMaxWidth = 2000)
+            bmp = rendered
+            if (rendered == null) return@withContext null
+            val safeTitle = titleBase.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF ]"), "_").trim().ifBlank { "PDF" }
+            val ext = if (asPng) "png" else "jpg"
+            val mime = if (asPng) "image/png" else "image/jpeg"
             FileOutputStream(tmpFile).use { fos ->
-                bmp.compress(
+                rendered.compress(
                     if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
                     95,
                     fos
@@ -648,9 +651,13 @@ object DevicePdfDiscovery {
                 displayName = "${safeTitle}_p${pageIndex + 1}.$ext",
                 mimeType = mime
             )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
         } finally {
-            if (!bmp.isRecycled) bmp.recycle()
-            tmpFile.delete()
+            if (bmp != null && !bmp.isRecycled) bmp.recycle()
+            runCatching { tmpFile.delete() }
         }
     }
 
@@ -675,15 +682,18 @@ object DevicePdfDiscovery {
                         val w = srcPage.width.coerceIn(400, 1800)
                         val h = srcPage.height.coerceIn(400, 2400)
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        Canvas(bmp).drawColor(Color.WHITE)
-                        srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        srcPage.close()
+                        try {
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            srcPage.close()
 
-                        val info = PdfDocument.PageInfo.Builder(595, (595f * h / w).toInt().coerceAtLeast(300), outPageNum++).create()
-                        val page = pdfDoc.startPage(info)
-                        page.canvas.drawBitmap(bmp, null, RectF(0f, 0f, info.pageWidth.toFloat(), info.pageHeight.toFloat()), paint)
-                        pdfDoc.finishPage(page)
-                        bmp.recycle()
+                            val info = PdfDocument.PageInfo.Builder(595, (595f * h / w).toInt().coerceAtLeast(300), outPageNum++).create()
+                            val page = pdfDoc.startPage(info)
+                            page.canvas.drawBitmap(bmp, null, RectF(0f, 0f, info.pageWidth.toFloat(), info.pageHeight.toFloat()), paint)
+                            pdfDoc.finishPage(page)
+                        } finally {
+                            if (!bmp.isRecycled) bmp.recycle()
+                        }
                     }
                 }
             }
@@ -696,9 +706,13 @@ object DevicePdfDiscovery {
                 displayName = "${safeTitle}_$suffix.pdf",
                 mimeType = "application/pdf"
             )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
         } finally {
-            pdfDoc.close()
-            outTmp.delete()
+            runCatching { pdfDoc.close() }
+            runCatching { outTmp.delete() }
         }
     }
 
@@ -709,21 +723,26 @@ object DevicePdfDiscovery {
         titleBase: String,
         chooserTitle: String
     ): Boolean = withContext(Dispatchers.IO) {
-        val (bmp, _) = renderPdfPageBitmap(context, uri, pageIndex, targetMaxWidth = 1800)
-        if (bmp == null) return@withContext false
-        val safeTitle = titleBase.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF ]"), "_").trim().ifBlank { "PDF" }
-        val shareDir = File(context.cacheDir, "shared_pdf_pages").apply { mkdirs() }
-        val shareFile = File(shareDir, "${safeTitle}_page_${pageIndex + 1}.jpg")
+        var bmp: Bitmap? = null
         try {
+            val (rendered, _) = renderPdfPageBitmap(context, uri, pageIndex, targetMaxWidth = 1800)
+            bmp = rendered
+            if (rendered == null) return@withContext false
+            val safeTitle = titleBase.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF ]"), "_").trim().ifBlank { "PDF" }
+            val shareDir = File(context.cacheDir, "shared_pdf_pages").apply { mkdirs() }
+            val shareFile = File(shareDir, "${safeTitle}_page_${pageIndex + 1}.jpg")
             FileOutputStream(shareFile).use { fos ->
-                bmp.compress(Bitmap.CompressFormat.JPEG, 94, fos)
+                rendered.compress(Bitmap.CompressFormat.JPEG, 94, fos)
             }
             withContext(Dispatchers.Main) {
                 PdfEngine.shareFileViaSheet(context, shareFile, "image/jpeg", chooserTitle)
             }
-            true
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            false
         } finally {
-            if (!bmp.isRecycled) bmp.recycle()
+            if (bmp != null && !bmp.isRecycled) bmp.recycle()
         }
     }
 

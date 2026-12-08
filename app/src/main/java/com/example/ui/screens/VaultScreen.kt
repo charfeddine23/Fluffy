@@ -78,6 +78,7 @@ import com.example.audio.rememberAudioPlaybackController
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
+import com.example.utils.AppLockSuppression
 import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
@@ -766,6 +767,7 @@ fun VaultScreen(
                                         target.title.ifBlank { "vault_note" } + ".txt"
                                     }
                                     pendingExportItem = target
+                                    AppLockSuppression.markExternalSystemFlow()
                                     exportFileLauncher.launch(exportName)
                                 },
                                 onDeleteSelected = { target ->
@@ -1796,6 +1798,7 @@ fun VaultScreen(
                     previewBinaryItem = null
                     pendingExportItem = item
                     val exportName = item.fileName.ifBlank { item.title.ifBlank { "vault_item" } + ".bin" }
+                    AppLockSuppression.markExternalSystemFlow()
                     exportFileLauncher.launch(exportName)
                 },
                 onDelete = {

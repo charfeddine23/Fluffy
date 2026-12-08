@@ -76,6 +76,7 @@ import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.utils.AppLockSuppression
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -227,6 +228,7 @@ fun VoiceRecorderDialog(
             startRealRecording()
         } else if (!permissionRequestedOnce) {
             permissionRequestedOnce = true
+            AppLockSuppression.markExternalSystemFlow()
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -489,6 +491,7 @@ fun VoiceRecorderDialog(
                                     if (grantedNow) {
                                         startRealRecording()
                                     } else {
+                                        AppLockSuppression.markExternalSystemFlow()
                                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
                                 },
@@ -508,7 +511,10 @@ fun VoiceRecorderDialog(
 
                 // Import audio file from phone (zero-permission SAF)
                 FluffyOutlinedButton(
-                    onClick = { importAudioLauncher.launch(arrayOf("audio/*")) },
+                    onClick = {
+                        AppLockSuppression.markExternalSystemFlow()
+                        importAudioLauncher.launch(arrayOf("audio/*"))
+                    },
                     enabled = !isImporting && !isFinalizing,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier

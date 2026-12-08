@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.util.LruCache
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -1827,6 +1828,12 @@ fun PdfReaderScreen(
                                                 if (isArabic) "تعذر حفظ الملف" else "Unable to save PDF"
                                             }
                                         )
+                                    } catch (ce: CancellationException) {
+                                        throw ce
+                                    } catch (_: Throwable) {
+                                        scannerViewModel.postMessage(
+                                            if (isArabic) "تعذر حفظ الملف" else "Unable to save PDF"
+                                        )
                                     } finally {
                                         isWorkingAction = false
                                     }
@@ -1899,6 +1906,12 @@ fun PdfReaderScreen(
                                         if (isArabic) "تعذر حفظ الصورة" else "Unable to save image"
                                     }
                                 )
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                scannerViewModel.postMessage(
+                                    if (isArabic) "تعذر حفظ الصورة" else "Unable to save image"
+                                )
                             } finally {
                                 isWorkingAction = false
                             }
@@ -1926,6 +1939,12 @@ fun PdfReaderScreen(
                                         if (isArabic) "تعذر حفظ الصورة" else "Unable to save image"
                                     }
                                 )
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                scannerViewModel.postMessage(
+                                    if (isArabic) "تعذر حفظ الصورة" else "Unable to save image"
+                                )
                             } finally {
                                 isWorkingAction = false
                             }
@@ -1952,6 +1971,12 @@ fun PdfReaderScreen(
                                     } else {
                                         if (isArabic) "تعذر حفظ الصفحة" else "Unable to save PDF"
                                     }
+                                )
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                scannerViewModel.postMessage(
+                                    if (isArabic) "تعذر حفظ الصفحة" else "Unable to save PDF"
                                 )
                             } finally {
                                 isWorkingAction = false
@@ -1985,6 +2010,12 @@ fun PdfReaderScreen(
                                             if (isArabic) "تعذر التصدير" else "Unable to export PDF"
                                         }
                                     )
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Throwable) {
+                                    scannerViewModel.postMessage(
+                                        if (isArabic) "تعذر التصدير" else "Unable to export PDF"
+                                    )
                                 } finally {
                                     isWorkingAction = false
                                 }
@@ -2006,7 +2037,8 @@ fun PdfReaderScreen(
                                 val bmp = getOrRenderPage(currentPage, 1600)
                                 val ocr = if (bmp != null) {
                                     withContext(Dispatchers.Default) {
-                                        OfflineOcrAndBarcodeEngine.extractTextOffline(bmp).fullText
+                                        runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(bmp).fullText }
+                                            .getOrDefault("")
                                     }
                                 } else ""
                                 if (ocr.isBlank()) {
@@ -2017,6 +2049,12 @@ fun PdfReaderScreen(
                                     extractedOcrText = ocr
                                     showOcrSheet = true
                                 }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                scannerViewModel.postMessage(
+                                    if (isArabic) "تعذر استخراج النص" else "Unable to extract text"
+                                )
                             } finally {
                                 isWorkingAction = false
                             }
@@ -2034,12 +2072,23 @@ fun PdfReaderScreen(
                         isWorkingAction = true
                         scope.launch {
                             try {
-                                DevicePdfDiscovery.shareSinglePdfPageImage(
+                                val ok = DevicePdfDiscovery.shareSinglePdfPageImage(
                                     context = context,
                                     uri = pdfUri,
                                     pageIndex = currentPage,
                                     titleBase = pdfEntry.title,
                                     chooserTitle = if (isArabic) "مشاركة الصفحة" else "Share Page"
+                                )
+                                if (!ok) {
+                                    scannerViewModel.postMessage(
+                                        if (isArabic) "تعذر مشاركة الصفحة" else "Unable to share page"
+                                    )
+                                }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Throwable) {
+                                scannerViewModel.postMessage(
+                                    if (isArabic) "تعذر مشاركة الصفحة" else "Unable to share page"
                                 )
                             } finally {
                                 isWorkingAction = false

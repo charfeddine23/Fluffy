@@ -7,6 +7,9 @@
         name="scanner_share"
         path="scanner_share/" />
     <cache-path
+        name="shared_pdf_pages"
+        path="shared_pdf_pages/" />
+    <cache-path
         name="note_exports"
         path="note_exports/" />
     <files-path

@@ -21,6 +21,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.data.repository.FirebaseSyncRepository
+import com.example.utils.AppLockSuppression
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
@@ -98,6 +99,7 @@ class GoogleSignInController(
 
         scope.launch {
             try {
+                AppLockSuppression.markExternalSystemFlow()
                 val result = credentialManager.getCredential(activity, request)
                 val credential = result.credential
                 if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -109,6 +111,7 @@ class GoogleSignInController(
                     launchLegacyFallback(activity, webClientId)
                 }
             } catch (e: GetCredentialCancellationException) {
+                AppLockSuppression.clearOnResume()
                 Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
                 isLoading = false
             } catch (e: NoCredentialException) {
@@ -196,6 +199,7 @@ fun rememberGoogleSignInController(
                     .build()
                 val client = GoogleSignIn.getClient(activity, gso)
                 client.signOut().addOnCompleteListener {
+                    AppLockSuppression.markExternalSystemFlow()
                     legacyLauncher.launch(client.signInIntent)
                 }
             },

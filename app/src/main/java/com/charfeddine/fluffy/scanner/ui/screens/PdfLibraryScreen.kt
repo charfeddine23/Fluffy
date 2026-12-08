@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.utils.AppLockSuppression
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -311,6 +312,7 @@ fun PdfLibraryScreen(
 
                 if (result.pendingIntentSender != null && result.pendingMediaEntries.isNotEmpty()) {
                     pendingMediaDeleteEntries = result.pendingMediaEntries
+                    AppLockSuppression.markExternalSystemFlow()
                     mediaDeleteLauncher.launch(
                         IntentSenderRequest.Builder(result.pendingIntentSender).build()
                     )
@@ -442,7 +444,10 @@ fun PdfLibraryScreen(
                         }
 
                         IconButton(
-                            onClick = { pickPdfLauncher.launch(arrayOf("application/pdf")) },
+                            onClick = {
+                                AppLockSuppression.markExternalSystemFlow()
+                                pickPdfLauncher.launch(arrayOf("application/pdf"))
+                            },
                             modifier = Modifier
                                 .size(48.dp)
                                 .iosLiquidGlass(CircleShape, glowAccent = true, fillAlpha = 0.80f)
@@ -600,7 +605,10 @@ fun PdfLibraryScreen(
                         .height(38.dp)
                         .minimumInteractiveComponentSize()
                         .iosLiquidGlass(CircleShape, glowAccent = !hasSafTreeGrant, fillAlpha = 0.72f)
-                        .clickable { folderTreeLauncher.launch(null) }
+                        .clickable {
+                            AppLockSuppression.markExternalSystemFlow()
+                            folderTreeLauncher.launch(null)
+                        }
                         .testTag("pdf_library_scan_folders_btn")
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -675,7 +683,10 @@ fun PdfLibraryScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .iosLiquidGlass(RoundedCornerShape(18.dp), glowAccent = true, fillAlpha = 0.64f)
-                                    .clickable { folderTreeLauncher.launch(null) }
+                                    .clickable {
+                                        AppLockSuppression.markExternalSystemFlow()
+                                        folderTreeLauncher.launch(null)
+                                    }
                                     .padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -746,7 +757,10 @@ fun PdfLibraryScreen(
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     FluffyButton(
-                                        onClick = { folderTreeLauncher.launch(null) },
+                                        onClick = {
+                                            AppLockSuppression.markExternalSystemFlow()
+                                            folderTreeLauncher.launch(null)
+                                        },
                                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.EmeraldGlow),
                                         accentTint = ScannerGlassPalette.EmeraldGlow
                                     ) {
@@ -757,7 +771,10 @@ fun PdfLibraryScreen(
                                         )
                                     }
                                     FluffyButton(
-                                        onClick = { pickPdfLauncher.launch(arrayOf("application/pdf")) },
+                                        onClick = {
+                                            AppLockSuppression.markExternalSystemFlow()
+                                            pickPdfLauncher.launch(arrayOf("application/pdf"))
+                                        },
                                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.VioletGlow),
                                         accentTint = ScannerGlassPalette.VioletGlow
                                     ) {

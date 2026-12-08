@@ -5,18 +5,23 @@ import android.content.Context
 import androidx.camera.core.ImageCapture
 import androidx.test.core.app.ApplicationProvider
 import com.charfeddine.fluffy.scanner.data.local.ScannerDatabase
+import com.charfeddine.fluffy.scanner.data.model.BatchCapturedFrame
 import com.charfeddine.fluffy.scanner.data.model.IdCardPrintMode
 import com.charfeddine.fluffy.scanner.data.model.PdfPageSizePreset
 import com.charfeddine.fluffy.scanner.data.model.ScanMode
 import com.charfeddine.fluffy.scanner.data.model.ScannerFolderEntity
 import com.charfeddine.fluffy.scanner.data.model.SortOption
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
+import com.charfeddine.fluffy.scanner.utils.PdfEngine
+import com.example.utils.AppLockSuppression
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,5 +116,57 @@ class ScannerPersistenceTest {
             Thread.sleep(25L)
         }
         assertNull(vm2.currentFolderId.value)
+    }
+
+    @Test
+    fun appLockSuppression_marksAndClearsAroundExternalSystemFlows() {
+        AppLockSuppression.clearOnResume()
+        assertFalse(AppLockSuppression.shouldSuppressLockOnStop())
+
+        val now = 1_000_000L
+        AppLockSuppression.markExternalSystemFlow(timeoutMs = 10_000L, nowMs = now)
+        assertTrue(AppLockSuppression.shouldSuppressLockOnStop(nowMs = now + 5_000L))
+        assertFalse(AppLockSuppression.shouldSuppressLockOnStop(nowMs = now + 15_000L))
+
+        AppLockSuppression.markExternalSystemFlow(timeoutMs = 60_000L, nowMs = now)
+        assertTrue(AppLockSuppression.shouldSuppressLockOnStop(nowMs = now + 5_000L))
+        AppLockSuppression.clearOnResume()
+        assertFalse(AppLockSuppression.shouldSuppressLockOnStop(nowMs = now + 5_000L))
+    }
+
+    @Test
+    fun pdfEngineAndCommitBatch_rejectEmptyAndMissingFramesWithoutCrashing() {
+        val outFile = File(app.cacheDir, "empty_test_${System.currentTimeMillis()}.pdf")
+        try {
+            var threwIllegalArg = false
+            runBlocking {
+                try {
+                    PdfEngine.buildPdfFromBitmaps(outFile, emptyList())
+                } catch (_: IllegalArgumentException) {
+                    threwIllegalArg = true
+                }
+            }
+            assertTrue(threwIllegalArg)
+
+            val vm = ScannerViewModel(app)
+            vm.batchFrames.value = listOf(
+                BatchCapturedFrame(rawImagePath = File(app.cacheDir, "does_not_exist_frame.jpg").absolutePath)
+            )
+            vm.commitBatchToDocument(
+                docTitleInput = "Missing Frame Test",
+                appendToDocId = null,
+                isArabic = false
+            )
+
+            val deadline = System.currentTimeMillis() + 5_000L
+            while ((vm.isBusy.value || vm.statusMessage.value == null) && System.currentTimeMillis() < deadline) {
+                ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+                Thread.sleep(25L)
+            }
+            assertFalse(vm.isBusy.value)
+            assertNotNull(vm.statusMessage.value)
+        } finally {
+            outFile.delete()
+        }
     }
 }

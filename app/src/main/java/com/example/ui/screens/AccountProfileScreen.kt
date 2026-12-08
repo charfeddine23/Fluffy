@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.utils.AppLockSuppression
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -842,6 +843,7 @@ fun AccountProfileScreen(
                                             .background(Color(0xFF10B981).copy(alpha = 0.16f))
                                             .border(1.dp, Color(0xFF10B981).copy(alpha = 0.35f), CircleShape)
                                             .clickable {
+                                                AppLockSuppression.markExternalSystemFlow()
                                                 exportBackupLauncher.launch("Fluffy_Backup_${System.currentTimeMillis()}.json")
                                             }
                                             .padding(horizontal = 10.dp, vertical = 12.dp),
@@ -871,6 +873,7 @@ fun AccountProfileScreen(
                                             .background(Color(0xFFF59E0B).copy(alpha = 0.16f))
                                             .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.35f), CircleShape)
                                             .clickable {
+                                                AppLockSuppression.markExternalSystemFlow()
                                                 importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                                             }
                                             .padding(horizontal = 10.dp, vertical = 12.dp),

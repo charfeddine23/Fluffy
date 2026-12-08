@@ -285,6 +285,51 @@ class PowerFeaturesAndLiquidGlassLabTest {
     }
 
     @Test
+    fun settingsDrawer_languageRow_navigatesToInDrawerLanguagePage() {
+        var selectedLanguage = AppLanguage.ENGLISH
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalAppLanguage provides selectedLanguage,
+                LocalAppThemePreset provides AppThemeRegistry.defaultDark,
+                LocalAppearanceConfig provides AppearanceConfig()
+            ) {
+                SettingsDrawer(
+                    isOpen = true,
+                    onClose = {},
+                    isDark = true,
+                    isArabic = false,
+                    isGridView = true,
+                    isBiometricEnabled = false,
+                    onToggleBiometric = {},
+                    onLockAppNow = {},
+                    onToggleTheme = {},
+                    onToggleViewMode = {},
+                    onSelectLanguage = { selectedLanguage = it },
+                    appearanceConfig = AppearanceConfig(),
+                    appearanceCallbacks = AppearanceCallbacks()
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_language_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_language_page").assertIsDisplayed()
+        composeRule.onNodeWithTag("language_picker_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("language_option_ar").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("language_option_en").performScrollTo().assertIsDisplayed()
+
+        composeRule.onNodeWithTag("language_option_ar").performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppLanguage.ARABIC, selectedLanguage)
+
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_language_button").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun powerFeatureDialogs_pomodoroSketchTemplatesExport_renderCleanly() {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -540,10 +585,14 @@ class PowerFeaturesAndLiquidGlassLabTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("sketch_canvas_dialog").assertIsDisplayed()
+        val dialogBounds = composeRule.onNodeWithTag("sketch_canvas_dialog").assertIsDisplayed().getBoundsInRoot()
         composeRule.onNodeWithTag("sketch_paper_btn").assertIsDisplayed()
         composeRule.onNodeWithTag("sketch_tool_eraser").assertIsDisplayed()
-        composeRule.onNodeWithTag("sketch_tool_pen").assertIsDisplayed()
+        val toolPenBounds = composeRule.onNodeWithTag("sketch_tool_pen").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected bottom dock pen button (${toolPenBounds.bottom}) to fit inside dialog bounds (${dialogBounds.bottom})",
+            toolPenBounds.bottom <= dialogBounds.bottom && toolPenBounds.top >= dialogBounds.top
+        )
         composeRule.onNodeWithTag("sketch_tool_marker").assertIsDisplayed()
         composeRule.onNodeWithTag("sketch_tool_highlighter").assertIsDisplayed()
         composeRule.onNodeWithTag("sketch_color_size_btn").assertIsDisplayed()

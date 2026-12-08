@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.utils.AppLockSuppression
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -500,7 +501,10 @@ fun PdfToolsSheet(
                                     metadataCache = metadataCache,
                                     outputTitle = mergeTitle,
                                     textFieldColors = textFieldColors,
-                                    onPickFiles = { multiPdfPicker.launch(arrayOf("application/pdf")) },
+                                    onPickFiles = {
+                                        AppLockSuppression.markExternalSystemFlow()
+                                        multiPdfPicker.launch(arrayOf("application/pdf"))
+                                    },
                                     onMoveUp = { idx ->
                                         if (idx > 0) {
                                             val copy = mergeUris.toMutableList()
@@ -529,7 +533,10 @@ fun PdfToolsSheet(
                                     meta = splitUri?.let { metadataCache[it.toString()] },
                                     outputTitle = splitPrefix,
                                     textFieldColors = textFieldColors,
-                                    onPickFile = { singlePdfPicker.launch(arrayOf("application/pdf")) },
+                                    onPickFile = {
+                                        AppLockSuppression.markExternalSystemFlow()
+                                        singlePdfPicker.launch(arrayOf("application/pdf"))
+                                    },
                                     onOutputTitleChange = { splitPrefix = it }
                                 )
 
@@ -540,7 +547,10 @@ fun PdfToolsSheet(
                                     selectedQuality = selectedQuality,
                                     outputTitle = compressTitle,
                                     textFieldColors = textFieldColors,
-                                    onPickFile = { singlePdfPicker.launch(arrayOf("application/pdf")) },
+                                    onPickFile = {
+                                        AppLockSuppression.markExternalSystemFlow()
+                                        singlePdfPicker.launch(arrayOf("application/pdf"))
+                                    },
                                     onSelectQuality = { selectedQuality = it },
                                     onOutputTitleChange = { compressTitle = it }
                                 )
@@ -553,7 +563,10 @@ fun PdfToolsSheet(
                                     showPassword = showPassword,
                                     outputTitle = protectTitle,
                                     textFieldColors = textFieldColors,
-                                    onPickFile = { singlePdfPicker.launch(arrayOf("application/pdf")) },
+                                    onPickFile = {
+                                        AppLockSuppression.markExternalSystemFlow()
+                                        singlePdfPicker.launch(arrayOf("application/pdf"))
+                                    },
                                     onPasswordChange = { protectPassword = it },
                                     onTogglePasswordVisibility = { showPassword = !showPassword },
                                     onOutputTitleChange = { protectTitle = it }
@@ -563,7 +576,10 @@ fun PdfToolsSheet(
                                     isArabic = isArabic,
                                     editUris = editUris,
                                     metadataCache = metadataCache,
-                                    onPickFiles = { multiPdfPicker.launch(arrayOf("application/pdf")) },
+                                    onPickFiles = {
+                                        AppLockSuppression.markExternalSystemFlow()
+                                        multiPdfPicker.launch(arrayOf("application/pdf"))
+                                    },
                                     onRemove = { idx ->
                                         editUris = editUris.toMutableList().apply { removeAt(idx) }
                                     }

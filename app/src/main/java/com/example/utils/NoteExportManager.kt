@@ -413,17 +413,24 @@ object NoteExportManager {
         artifact: ExportedArtifact,
         shareSubject: String
     ) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            artifact.file
-        )
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = artifact.mimeType
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, shareSubject)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching {
+            AppLockSuppression.markExternalSystemFlow()
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                artifact.file
+            )
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = artifact.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, shareSubject.ifBlank { "Export" }).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        }.onFailure {
+            AppLockSuppression.clearOnResume()
         }
-        context.startActivity(Intent.createChooser(intent, shareSubject.ifBlank { "Export" }))
     }
 }

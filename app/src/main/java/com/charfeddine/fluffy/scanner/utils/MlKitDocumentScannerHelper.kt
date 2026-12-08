@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
+import com.example.utils.AppLockSuppression
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
@@ -59,8 +60,10 @@ object MlKitDocumentScannerHelper {
             client.getStartScanIntent(activity)
                 .addOnSuccessListener { intentSender ->
                     runCatching {
+                        AppLockSuppression.markExternalSystemFlow()
                         launcher.launch(IntentSenderRequest.Builder(intentSender).build())
                     }.onFailure {
+                        AppLockSuppression.clearOnResume()
                         onFallbackToCameraX()
                     }
                 }

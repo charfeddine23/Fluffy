@@ -19,6 +19,8 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.charfeddine.fluffy.scanner.data.model.CompressionQuality
 import com.charfeddine.fluffy.scanner.data.model.PdfPageSizePreset
+import com.example.utils.AppLockSuppression
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -54,6 +56,8 @@ object PdfEngine {
         jpegDownscaleMaxSide: Int = 2000
     ): File = withContext(Dispatchers.IO) {
         destFile.parentFile?.mkdirs()
+        val validPages = pages.filter { !it.bitmap.isRecycled && it.bitmap.width > 0 && it.bitmap.height > 0 }
+        require(validPages.isNotEmpty()) { "Cannot build PDF without valid non-recycled page bitmaps" }
         val pdfDocument = PdfDocument()
         try {
             val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -61,7 +65,7 @@ object PdfEngine {
                 color = Color.argb(2, 0, 0, 0) // Virtually invisible selectable text layer
             }
 
-            pages.forEachIndexed { idx, item ->
+            validPages.forEachIndexed { idx, item ->
                 val srcAspect = item.bitmap.width.toFloat() / item.bitmap.height.coerceAtLeast(1).toFloat()
                 val isPrecomposedA4 = item.exactA4Sheet ||
                     (item.bitmap.width >= 1600 && abs(srcAspect - (210f / 297f)) < 0.012f)
@@ -405,24 +409,47 @@ object PdfEngine {
         displayName: String,
         mimeType: String
     ): String? = withContext(Dispatchers.IO) {
-        if (!sourceFile.exists()) return@withContext null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/FluffyScans")
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) return@withContext null
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val resolver = context.contentResolver
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/FluffyScans")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = runCatching {
+                    resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                }.getOrNull()
+                if (uri != null) {
+                    val copied = runCatching {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            sourceFile.inputStream().use { it.copyTo(out) }
+                        } ?: throw IllegalStateException("Cannot open downloads output stream")
+                    }.isSuccess
+                    if (copied) {
+                        val publishValues = ContentValues().apply {
+                            put(MediaStore.MediaColumns.IS_PENDING, 0)
+                        }
+                        runCatching { resolver.update(uri, publishValues, null, null) }
+                        return@withContext "Downloads/FluffyScans/$displayName"
+                    } else {
+                        runCatching { resolver.delete(uri, null, null) }
+                    }
+                }
             }
-            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return@withContext null
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                sourceFile.inputStream().use { it.copyTo(out) }
-            }
-            "Downloads/FluffyScans/$displayName"
-        } else {
-            val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "FluffyScans").apply { mkdirs() }
+            val dir = File(
+                context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir,
+                "FluffyScans"
+            ).apply { mkdirs() }
             val dest = File(dir, displayName)
             sourceFile.copyTo(dest, overwrite = true)
             dest.absolutePath
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
         }
     }
 
@@ -436,58 +463,75 @@ object PdfEngine {
         displayName: String,
         mimeType: String = "image/jpeg"
     ): String? = withContext(Dispatchers.IO) {
-        if (!sourceFile.exists()) return@withContext null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
-                put(MediaStore.Images.Media.MIME_TYPE, mimeType)
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/FluffyScans")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
+        if (!sourceFile.exists() || sourceFile.length() <= 0L) return@withContext null
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+                    put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/FluffyScans")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = runCatching {
+                    resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                }.getOrNull()
+                if (uri != null) {
+                    val copied = runCatching {
+                        resolver.openOutputStream(uri)?.use { out ->
+                            sourceFile.inputStream().use { it.copyTo(out) }
+                        } ?: throw IllegalStateException("Cannot open gallery output stream")
+                    }.isSuccess
+                    if (copied) {
+                        val publishValues = ContentValues().apply {
+                            put(MediaStore.Images.Media.IS_PENDING, 0)
+                        }
+                        runCatching { resolver.update(uri, publishValues, null, null) }
+                        return@withContext "Pictures/FluffyScans/$displayName"
+                    } else {
+                        runCatching { resolver.delete(uri, null, null) }
+                    }
+                }
             }
-            val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: return@withContext null
-            val copied = runCatching {
-                resolver.openOutputStream(uri)?.use { out ->
-                    sourceFile.inputStream().use { it.copyTo(out) }
-                } ?: throw IllegalStateException("Cannot open gallery output stream")
-            }.isSuccess
-            if (!copied) {
-                runCatching { resolver.delete(uri, null, null) }
-                return@withContext null
-            }
-            val publishValues = ContentValues().apply {
-                put(MediaStore.Images.Media.IS_PENDING, 0)
-            }
-            runCatching { resolver.update(uri, publishValues, null, null) }
-            "Pictures/FluffyScans/$displayName"
-        } else {
             val dir = File(
-                context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+                context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir,
                 "FluffyScans"
             ).apply { mkdirs() }
             val dest = File(dir, displayName)
             sourceFile.copyTo(dest, overwrite = true)
-            MediaScannerConnection.scanFile(
-                context,
-                arrayOf(dest.absolutePath),
-                arrayOf(mimeType),
-                null
-            )
+            runCatching {
+                MediaScannerConnection.scanFile(
+                    context,
+                    arrayOf(dest.absolutePath),
+                    arrayOf(mimeType),
+                    null
+                )
+            }
             dest.absolutePath
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            null
         }
     }
 
-    fun shareFileViaSheet(context: Context, file: File, mimeType: String, chooserTitle: String) {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mimeType
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(intent, chooserTitle).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+    fun shareFileViaSheet(context: Context, file: File, mimeType: String, chooserTitle: String): Boolean {
+        return runCatching {
+            if (!file.exists()) return false
+            AppLockSuppression.markExternalSystemFlow()
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(intent, chooserTitle).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            true
+        }.onFailure {
+            AppLockSuppression.clearOnResume()
+        }.getOrDefault(false)
     }
 
     fun getFileSizeBytes(context: Context, uri: Uri): Long {

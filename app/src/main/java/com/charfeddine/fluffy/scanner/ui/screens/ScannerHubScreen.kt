@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.utils.AppLockSuppression
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -618,6 +619,7 @@ fun ScannerHubScreen(
                                         showAddMoreSourceChoices = false
                                         selectedDocIds = emptySet()
                                         pendingAppendGalleryDocId = activeDoc.id
+                                        AppLockSuppression.markExternalSystemFlow()
                                         fileImportLauncher.launch(arrayOf("image/*", "application/pdf"))
                                     }
                                 },

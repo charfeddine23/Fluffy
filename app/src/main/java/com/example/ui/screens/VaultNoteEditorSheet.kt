@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.utils.AppLockSuppression
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -424,6 +425,7 @@ fun VaultNoteEditorSheet(
     }
 
     fun launchVaultAddImagePicker() {
+        AppLockSuppression.markExternalSystemFlow()
         vaultImagePickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
@@ -728,7 +730,10 @@ fun VaultNoteEditorSheet(
                                     }
 
                                     FluffyOutlinedButton(
-                                        onClick = { audioPickLauncher.launch(arrayOf("audio/*")) },
+                                        onClick = {
+                                            AppLockSuppression.markExternalSystemFlow()
+                                            audioPickLauncher.launch(arrayOf("audio/*"))
+                                        },
                                         shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {

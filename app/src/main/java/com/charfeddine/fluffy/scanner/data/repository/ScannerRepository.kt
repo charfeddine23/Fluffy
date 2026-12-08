@@ -200,56 +200,65 @@ class ScannerRepository(
     }
 
     fun decodePageBitmap(path: String): Bitmap? {
-        val file = File(path)
-        if (!file.exists()) return null
-        val bytes = file.readBytes()
-        val plain = if (bytes.size > MAGIC_ENC_HEADER.size &&
-            bytes.copyOfRange(0, MAGIC_ENC_HEADER.size).contentEquals(MAGIC_ENC_HEADER)
-        ) {
-            CryptoVaultHelper.decryptBytes(bytes.copyOfRange(MAGIC_ENC_HEADER.size, bytes.size))
-        } else {
-            bytes
+        return try {
+            val file = File(path)
+            if (!file.exists()) return null
+            val bytes = file.readBytes()
+            val plain = if (bytes.size > MAGIC_ENC_HEADER.size &&
+                bytes.copyOfRange(0, MAGIC_ENC_HEADER.size).contentEquals(MAGIC_ENC_HEADER)
+            ) {
+                CryptoVaultHelper.decryptBytes(bytes.copyOfRange(MAGIC_ENC_HEADER.size, bytes.size))
+            } else {
+                bytes
+            }
+            if (plain.isEmpty()) return null
+            BitmapFactory.decodeByteArray(plain, 0, plain.size)
+        } catch (_: Throwable) {
+            null
         }
-        return BitmapFactory.decodeByteArray(plain, 0, plain.size)
     }
 
     fun decodeSampledPageBitmap(path: String, maxSide: Int = 2560): Bitmap? {
-        val file = File(path)
-        if (!file.exists()) return null
-        val bytes = file.readBytes()
-        val plain = if (bytes.size > MAGIC_ENC_HEADER.size &&
-            bytes.copyOfRange(0, MAGIC_ENC_HEADER.size).contentEquals(MAGIC_ENC_HEADER)
-        ) {
-            CryptoVaultHelper.decryptBytes(bytes.copyOfRange(MAGIC_ENC_HEADER.size, bytes.size))
-        } else {
-            bytes
-        }
-        if (plain.isEmpty()) return null
-
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(plain, 0, plain.size, opts)
-        var inSampleSize = 1
-        while ((opts.outWidth / inSampleSize) > maxSide || (opts.outHeight / inSampleSize) > maxSide) {
-            inSampleSize *= 2
-        }
-        val decoded = BitmapFactory.decodeByteArray(
-            plain,
-            0,
-            plain.size,
-            BitmapFactory.Options().apply {
-                this.inSampleSize = inSampleSize
-                this.inPreferredConfig = Bitmap.Config.ARGB_8888
+        return try {
+            val file = File(path)
+            if (!file.exists()) return null
+            val bytes = file.readBytes()
+            val plain = if (bytes.size > MAGIC_ENC_HEADER.size &&
+                bytes.copyOfRange(0, MAGIC_ENC_HEADER.size).contentEquals(MAGIC_ENC_HEADER)
+            ) {
+                CryptoVaultHelper.decryptBytes(bytes.copyOfRange(MAGIC_ENC_HEADER.size, bytes.size))
+            } else {
+                bytes
             }
-        ) ?: return null
+            if (plain.isEmpty()) return null
 
-        val orientation = runCatching {
-            ExifInterface(plain.inputStream()).getAttributeInt(
-                ExifInterface.TAG_ORIENTATION,
-                ExifInterface.ORIENTATION_NORMAL
-            )
-        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(plain, 0, plain.size, opts)
+            var inSampleSize = 1
+            while ((opts.outWidth / inSampleSize) > maxSide || (opts.outHeight / inSampleSize) > maxSide) {
+                inSampleSize *= 2
+            }
+            val decoded = BitmapFactory.decodeByteArray(
+                plain,
+                0,
+                plain.size,
+                BitmapFactory.Options().apply {
+                    this.inSampleSize = inSampleSize
+                    this.inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+            ) ?: return null
 
-        return DocumentImageProcessor.applyExifOrientation(decoded, orientation)
+            val orientation = runCatching {
+                ExifInterface(plain.inputStream()).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            DocumentImageProcessor.applyExifOrientation(decoded, orientation)
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun encryptFileIfLocked(file: File, isLocked: Boolean) {
