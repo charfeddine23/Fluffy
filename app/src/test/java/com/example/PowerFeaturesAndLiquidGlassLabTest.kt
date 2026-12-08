@@ -586,9 +586,20 @@ class PowerFeaturesAndLiquidGlassLabTest {
 
         composeRule.waitForIdle()
         val dialogBounds = composeRule.onNodeWithTag("sketch_canvas_dialog").assertIsDisplayed().getBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("sketch_close_btn").assertIsDisplayed().getBoundsInRoot()
+        val saveBounds = composeRule.onNodeWithTag("sketch_save_btn").assertIsDisplayed().getBoundsInRoot()
+        val surfaceBounds = composeRule.onNodeWithTag("sketch_drawing_surface").assertIsDisplayed().getBoundsInRoot()
         composeRule.onNodeWithTag("sketch_paper_btn").assertIsDisplayed()
         composeRule.onNodeWithTag("sketch_tool_eraser").assertIsDisplayed()
         val toolPenBounds = composeRule.onNodeWithTag("sketch_tool_pen").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected top bar close (${closeBounds.top}) and insert (${saveBounds.right}) inside dialog (${dialogBounds})",
+            closeBounds.top >= dialogBounds.top && saveBounds.right <= dialogBounds.right
+        )
+        assertTrue(
+            "Expected drawing canvas (${surfaceBounds.height}) to fit between top bar and bottom dock",
+            surfaceBounds.top >= closeBounds.bottom && surfaceBounds.bottom <= toolPenBounds.top
+        )
         assertTrue(
             "Expected bottom dock pen button (${toolPenBounds.bottom}) to fit inside dialog bounds (${dialogBounds.bottom})",
             toolPenBounds.bottom <= dialogBounds.bottom && toolPenBounds.top >= dialogBounds.top

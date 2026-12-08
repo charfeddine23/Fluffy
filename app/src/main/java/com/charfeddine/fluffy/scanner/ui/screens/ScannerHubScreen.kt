@@ -33,12 +33,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -128,7 +132,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import com.example.ui.theme.tr
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import coil.compose.SubcomposeAsyncImage
 import com.charfeddine.fluffy.scanner.data.model.ScanMode
@@ -384,7 +390,7 @@ fun ScannerHubScreen(
                                 text = when {
                                     showTrash -> if (isArabic) "سلة المهملات" else "Recycle Bin"
                                     currentFolderObj != null -> currentFolderObj.name
-                                    else -> "Doc Scanner"
+                                    else -> tr("الماسح الضوئي", "Scanner de docs", "Doc Scanner", "Amseddas n yisemlen")
                                 },
                                 color = ScannerGlassPalette.TextPrimary,
                                 fontWeight = FontWeight.ExtraBold,
@@ -1357,11 +1363,18 @@ fun ScannerHubScreen(
     if (showCreateFolderDialog) {
         var folderName by remember { mutableStateOf("") }
         var folderColor by remember { mutableLongStateOf(0xFF22D3EEL) }
-        Dialog(onDismissRequest = { showCreateFolderDialog = false }) {
+        Dialog(
+            onDismissRequest = { showCreateFolderDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
                     .scannerGlassSurface(RoundedCornerShape(24.dp), glowBorder = true, fillAlpha = 0.95f)
+                    .verticalScroll(rememberScrollState())
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -1434,11 +1447,18 @@ fun ScannerHubScreen(
     // Rename Document Dialog triggered from Contextual Top Bar
     docToRename?.let { targetDoc ->
         var draftTitle by remember(targetDoc.id) { mutableStateOf(targetDoc.title) }
-        Dialog(onDismissRequest = { docToRename = null }) {
+        Dialog(
+            onDismissRequest = { docToRename = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
                     .iosLiquidGlass(RoundedCornerShape(24.dp), glowAccent = true, fillAlpha = 0.94f)
+                    .verticalScroll(rememberScrollState())
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

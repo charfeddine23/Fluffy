@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,17 @@ fun FloatingGlassDock(
     modifier: Modifier = Modifier
 ) {
     val preset = LocalAppThemePreset.current
+    val effectiveDark = preset.isDark
+    val checklistTint = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val voiceTint = if (effectiveDark) Color(0xFFF472B6) else Color(0xFFBE185D)
+    val scanTint = if (effectiveDark) Color(0xFF38BDF8) else Color(0xFF0369A1)
+    val searchTint = if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val vaultTint = if (effectiveDark) Color(0xFFC084FC) else Color(0xFF7E22CE)
+    val addBtnFg = if ((preset.primary.luminance() + preset.secondary.luminance()) / 2f > 0.56f) {
+        Color(0xFF0F172A)
+    } else {
+        Color.White
+    }
     var showCreateTray by remember { mutableStateOf(false) }
 
     Column(
@@ -89,7 +101,7 @@ fun FloatingGlassDock(
                 modifier = Modifier
                     .padding(bottom = 10.dp)
                     .liquidGlass(
-                        isDark = isDark,
+                        isDark = effectiveDark,
                         tint = GlassTint.FROST,
                         shape = RoundedCornerShape(28.dp),
                         borderWidth = 1.2.dp
@@ -108,21 +120,21 @@ fun FloatingGlassDock(
                 DockMiniCreateButton(
                     icon = Icons.Default.CheckBox,
                     label = tr("مهام", "Liste", "Checklist", "Tabdart"),
-                    tint = Color(0xFF10B981),
+                    tint = checklistTint,
                     testTag = "dock_add_checklist",
                     onClick = { showCreateTray = false; onAddChecklist() }
                 )
                 DockMiniCreateButton(
                     icon = Icons.Default.Mic,
                     label = tr("صوت", "Audio", "Voice", "Imesli"),
-                    tint = Color(0xFFEC4899),
+                    tint = voiceTint,
                     testTag = "dock_add_voice",
                     onClick = { showCreateTray = false; onAddVoice() }
                 )
                 DockMiniCreateButton(
                     icon = Icons.Default.DocumentScanner,
                     label = tr("مسح", "Scan", "Scan", "Scan"),
-                    tint = Color(0xFF38BDF8),
+                    tint = scanTint,
                     testTag = "dock_add_scan",
                     onClick = { showCreateTray = false; onScanner() }
                 )
@@ -150,7 +162,7 @@ fun FloatingGlassDock(
                     icon = Icons.Default.DocumentScanner,
                     label = tr("الماسح", "Scanner", "Scan", "Scan"),
                     selected = false,
-                    tint = Color(0xFF38BDF8),
+                    tint = scanTint,
                     testTag = "dock_scanner_btn",
                     onClick = onScanner,
                     modifier = Modifier.weight(1f)
@@ -159,7 +171,7 @@ fun FloatingGlassDock(
                     icon = Icons.Default.Search,
                     label = tr("بحث", "Spotlight", "Search", "Nadi"),
                     selected = false,
-                    tint = Color(0xFFF59E0B),
+                    tint = searchTint,
                     testTag = "dock_spotlight_btn",
                     onClick = onSpotlight,
                     modifier = Modifier.weight(1f)
@@ -168,7 +180,7 @@ fun FloatingGlassDock(
                     icon = Icons.Default.Shield,
                     label = tr("الخزنة", "Coffre", "Vault", "Vault"),
                     selected = false,
-                    tint = Color(0xFFC084FC),
+                    tint = vaultTint,
                     testTag = "dock_vault_btn",
                     onClick = onVault,
                     modifier = Modifier.weight(1f)
@@ -193,7 +205,7 @@ fun FloatingGlassDock(
                     Icon(
                         imageVector = if (showCreateTray) Icons.Default.Close else Icons.Default.Add,
                         contentDescription = tr("إنشاء سريع", "Création rapide", "Quick Create", "Rnu"),
-                        tint = Color.White,
+                        tint = addBtnFg,
                         modifier = Modifier.size(22.dp)
                     )
                 }

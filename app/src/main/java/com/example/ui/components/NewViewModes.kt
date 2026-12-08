@@ -99,11 +99,11 @@ private fun normalizeKanbanColumn(rawCategory: String?): String {
     }
 }
 
-private fun kanbanAccentColor(column: String, fallback: Color): Color = when {
-    column.equals("Ideas", true) -> Color(0xFF38BDF8)
-    column.equals("Work", true) -> Color(0xFFF59E0B)
-    column.equals("Personal", true) -> Color(0xFF10B981)
-    column.equals("Audio", true) || column == "تسجيل صوتي" -> Color(0xFFEC4899)
+private fun kanbanAccentColor(column: String, fallback: Color, isDark: Boolean): Color = when {
+    column.equals("Ideas", true) -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0369A1)
+    column.equals("Work", true) -> if (isDark) Color(0xFFF59E0B) else Color(0xFFB45309)
+    column.equals("Personal", true) -> if (isDark) Color(0xFF34D399) else Color(0xFF047857)
+    column.equals("Audio", true) || column == "تسجيل صوتي" -> if (isDark) Color(0xFFF472B6) else Color(0xFFBE185D)
     else -> fallback
 }
 
@@ -150,7 +150,7 @@ fun KanbanBoardView(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(grouped, key = { it.key }) { (columnName, columnNotes) ->
-            val colAccent = kanbanAccentColor(columnName, preset.primary)
+            val colAccent = kanbanAccentColor(columnName, preset.primary, preset.isDark)
             LiquidGlassCard(
                 isDark = isDark,
                 tint = GlassTint.FROST,
@@ -369,7 +369,9 @@ fun VaultKanbanBoardView(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(grouped, key = { it.key }) { (columnName, colItems) ->
-            val colAccent = kanbanAccentColor(columnName, Color(0xFFC084FC))
+            val preset = LocalAppThemePreset.current
+            val fallbackVault = if (preset.isDark) Color(0xFFC084FC) else Color(0xFF7E22CE)
+            val colAccent = kanbanAccentColor(columnName, fallbackVault, preset.isDark)
             LiquidGlassCard(
                 isDark = isDark,
                 tint = GlassTint.AMETHYST,
@@ -990,13 +992,13 @@ fun FocusDeckView(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (note.isPinned) {
-                                    Icon(Icons.Default.PushPin, "Pinned", tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.PushPin, "Pinned", tint = if (preset.isDark) Color(0xFFFBBF24) else Color(0xFFB45309), modifier = Modifier.size(16.dp))
                                 }
                                 if (note.isFavorite) {
-                                    Icon(Icons.Default.Favorite, "Favorite", tint = Color(0xFFF43F5E), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Favorite, "Favorite", tint = if (preset.isDark) Color(0xFFF43F5E) else Color(0xFFBE123C), modifier = Modifier.size(16.dp))
                                 }
                                 if (note.reminderAt > 0L) {
-                                    Icon(Icons.Default.NotificationsActive, "Reminder", tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.NotificationsActive, "Reminder", tint = if (preset.isDark) Color(0xFFF59E0B) else Color(0xFFD97706), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -1158,8 +1160,9 @@ fun VaultFocusDeckView(
                                     color = visuals.surfaceColors.accentColor
                                 )
                             }
+                            val vaultPreset = LocalAppThemePreset.current
                             if (visuals.isPinned) {
-                                Icon(Icons.Default.PushPin, "Pinned", tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.PushPin, "Pinned", tint = if (vaultPreset.isDark) Color(0xFFFBBF24) else Color(0xFFB45309), modifier = Modifier.size(16.dp))
                             }
                         }
 
@@ -1196,10 +1199,11 @@ fun VaultFocusDeckView(
             }
         }
 
+        val vaultControlPreset = LocalAppThemePreset.current
         FocusDeckPagerControls(
             currentPage = pagerState.currentPage,
             totalPages = items.size,
-            accentColor = Color(0xFFC084FC),
+            accentColor = if (vaultControlPreset.isDark) Color(0xFFC084FC) else Color(0xFF7E22CE),
             onPrev = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
             onNext = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(items.lastIndex)) } }
         )
@@ -1276,12 +1280,13 @@ fun SmartStacksView(
     onNoteLongPress: (NoteEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val effectiveDark = LocalAppThemePreset.current.isDark
     val lblPinned = tr("المثبتة", "Épinglées", "Pinned", "Yentḍen")
     val lblChecklists = tr("قوائم المهام", "Listes", "Checklists", "Tibdarin")
     val lblAudio = tr("التسجيلات الصوتية", "Vocaux", "Voice Memos", "Imesli")
     val lblReminders = tr("التذكيرات", "Rappels", "Reminders", "Ismektiyen")
     val lblNotes = tr("ملاحظات نصية", "Notes", "Text Notes", "Tira")
-    val buckets = remember(notes, lblPinned, lblChecklists, lblAudio, lblReminders, lblNotes) {
+    val buckets = remember(notes, effectiveDark, lblPinned, lblChecklists, lblAudio, lblReminders, lblNotes) {
         val pinned = notes.filter { it.isPinned }
         val checklists = notes.filter { ChecklistItem.jsonToList(it.checklistJson).isNotEmpty() }
         val audio = notes.filter { it.audioDurationSec > 0 || it.audioFilePath.isNotBlank() }
@@ -1293,11 +1298,11 @@ fun SmartStacksView(
                 it.reminderAt <= 0L
         }
         listOf(
-            SmartStackBucket("pinned", lblPinned, Icons.Default.PushPin, Color(0xFFFBBF24), pinned),
-            SmartStackBucket("checklists", lblChecklists, Icons.Default.CheckBox, Color(0xFF10B981), checklists),
-            SmartStackBucket("audio", lblAudio, Icons.Default.GraphicEq, Color(0xFFEC4899), audio),
-            SmartStackBucket("reminders", lblReminders, Icons.Default.NotificationsActive, Color(0xFF38BDF8), reminders),
-            SmartStackBucket("notes", lblNotes, Icons.Default.Description, Color(0xFFA855F7), plain)
+            SmartStackBucket("pinned", lblPinned, Icons.Default.PushPin, if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309), pinned),
+            SmartStackBucket("checklists", lblChecklists, Icons.Default.CheckBox, if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857), checklists),
+            SmartStackBucket("audio", lblAudio, Icons.Default.GraphicEq, if (effectiveDark) Color(0xFFF472B6) else Color(0xFFBE185D), audio),
+            SmartStackBucket("reminders", lblReminders, Icons.Default.NotificationsActive, if (effectiveDark) Color(0xFF38BDF8) else Color(0xFF0369A1), reminders),
+            SmartStackBucket("notes", lblNotes, Icons.Default.Description, if (effectiveDark) Color(0xFFC084FC) else Color(0xFF7E22CE), plain)
         ).filter { it.items.isNotEmpty() }
     }
 
@@ -1345,12 +1350,13 @@ fun VaultSmartStacksView(
     onItemLongPress: (VaultItemEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val effectiveDark = LocalAppThemePreset.current.isDark
     val lblVaultPinned = tr("المثبتة", "Épinglées", "Pinned", "Yentḍen")
     val lblVaultChecklists = tr("قوائم المهام", "Listes", "Checklists", "Tibdarin")
     val lblVaultAudio = tr("التسجيلات الصوتية", "Vocaux", "Voice Memos", "Imesli")
     val lblVaultFiles = tr("الملفات المحمية", "Fichiers", "Encrypted Files", "Ifuyla")
     val lblVaultNotes = tr("ملاحظات مشفرة", "Notes", "Encrypted Notes", "Tira")
-    val buckets = remember(items, metaMap, lblVaultPinned, lblVaultChecklists, lblVaultAudio, lblVaultFiles, lblVaultNotes) {
+    val buckets = remember(items, metaMap, effectiveDark, lblVaultPinned, lblVaultChecklists, lblVaultAudio, lblVaultFiles, lblVaultNotes) {
         val pinned = items.filter { metaMap[it.id]?.isPinned == true }
         val audio = items.filter {
             AudioCloudPolicy.isAudioFile(it.mimeType, it.fileName) ||
@@ -1367,11 +1373,11 @@ fun VaultSmartStacksView(
             item !in pinned && item !in audio && item !in files && item !in checklists
         }
         listOf(
-            SmartStackBucket("pinned", lblVaultPinned, Icons.Default.PushPin, Color(0xFFFBBF24), pinned),
-            SmartStackBucket("checklists", lblVaultChecklists, Icons.Default.CheckBox, Color(0xFF10B981), checklists),
-            SmartStackBucket("audio", lblVaultAudio, Icons.Default.GraphicEq, Color(0xFFEC4899), audio),
-            SmartStackBucket("files", lblVaultFiles, Icons.Default.AttachFile, Color(0xFF38BDF8), files),
-            SmartStackBucket("notes", lblVaultNotes, Icons.Default.Shield, Color(0xFFC084FC), notesOnly)
+            SmartStackBucket("pinned", lblVaultPinned, Icons.Default.PushPin, if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309), pinned),
+            SmartStackBucket("checklists", lblVaultChecklists, Icons.Default.CheckBox, if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857), checklists),
+            SmartStackBucket("audio", lblVaultAudio, Icons.Default.GraphicEq, if (effectiveDark) Color(0xFFF472B6) else Color(0xFFBE185D), audio),
+            SmartStackBucket("files", lblVaultFiles, Icons.Default.AttachFile, if (effectiveDark) Color(0xFF38BDF8) else Color(0xFF0369A1), files),
+            SmartStackBucket("notes", lblVaultNotes, Icons.Default.Shield, if (effectiveDark) Color(0xFFC084FC) else Color(0xFF7E22CE), notesOnly)
         ).filter { it.items.isNotEmpty() }
     }
 

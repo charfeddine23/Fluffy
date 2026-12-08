@@ -450,12 +450,21 @@ fun FluffyTopBar(
                 }
 
 
-                // Circular Profile Photo (Display-only badge for the user's profile avatar)
+                // Circular Profile Photo (Opens Account & Profile screen)
+                val profileActionLabel = tr("الحساب والملف الشخصي", "Compte et profil", "Account & Profile", "Amiḍan d umaɣnu")
+                val profileInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(40.dp)
                         .testTag("topbar_profile_button")
-                        .clip(CircleShape),
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = profileInteraction,
+                            indication = ripple(bounded = true),
+                            onClickLabel = profileActionLabel,
+                            onClick = onOpenProfile
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     ProfileAvatar(
@@ -465,7 +474,7 @@ fun FluffyTopBar(
                         lastName = profileLastName,
                         displayName = profileDisplayName,
                         email = profileEmail,
-                        isDark = isDark,
+                        isDark = activePreset.isDark,
                         size = 40.dp,
                         borderWidth = 1.8.dp,
                         fontSize = 14.sp
@@ -633,7 +642,9 @@ fun FluffyTopBar(
                 Spacer(modifier = Modifier.width(6.dp))
 
                 if (searchQuery.isEmpty()) {
-                    val cloudPillColor = if (isCloudSignedIn) Color(0xFF10B981) else Color(0xFF38BDF8)
+                    val emeraldTone = if (activePreset.isDark) Color(0xFF34D399) else Color(0xFF047857)
+                    val skyTone = if (activePreset.isDark) Color(0xFF38BDF8) else Color(0xFF0369A1)
+                    val cloudPillColor = if (isCloudSignedIn) emeraldTone else skyTone
                     Row(
                         modifier = Modifier
                             .height(32.dp)
@@ -652,7 +663,7 @@ fun FluffyTopBar(
                                 else -> Icons.Default.CloudQueue
                             },
                             contentDescription = if (isArabic) "الحساب السحابي أو وضع الضيف" else "Cloud Account or Guest Mode",
-                            tint = if (isCloudSignedIn) Color(0xFF10B981) else Color(0xFF38BDF8),
+                            tint = cloudPillColor,
                             modifier = Modifier.size(16.dp)
                         )
                         if (!isCloudSignedIn && isGuestMode) {
@@ -660,7 +671,7 @@ fun FluffyTopBar(
                                 text = tr("ضيف", "Invité", "Guest", "Inebgi"),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF38BDF8)
+                                color = skyTone
                             )
                         }
                     }
@@ -723,7 +734,11 @@ private fun ContextualTopActionBar(
     }.ifBlank {
         tr("مسودة بدون عنوان", "Note sans titre", "Untitled Draft", "Tira war azwel")
     }
-    val deleteRed = Color(0xFFEF4444)
+    val effectiveDark = LocalAppThemePreset.current.isDark
+    val pinAmber = if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val remindAmber = if (effectiveDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    val vaultViolet = if (effectiveDark) Color(0xFFC084FC) else Color(0xFF7E22CE)
+    val deleteRed = if (effectiveDark) Color(0xFFF87171) else Color(0xFFDC2626)
 
     Column(
         modifier = Modifier
@@ -749,7 +764,7 @@ private fun ContextualTopActionBar(
                         .size(40.dp)
                         .testTag("note_contextual_close")
                         .liquidGlass(
-                            isDark = isDark,
+                            isDark = effectiveDark,
                             tint = GlassTint.FROST,
                             shape = RoundedCornerShape(13.dp),
                             borderWidth = 1.2.dp
@@ -808,9 +823,9 @@ private fun ContextualTopActionBar(
                         modifier = Modifier
                             .adaptiveGlassButtonSurface(
                                 shape = CircleShape,
-                                isDark = isDark,
+                                isDark = effectiveDark,
                                 accentTint = accentColor,
-                                fallbackBackground = accentColor.copy(alpha = if (isDark) 0.22f else 0.14f),
+                                fallbackBackground = accentColor.copy(alpha = if (effectiveDark) 0.22f else 0.14f),
                                 fallbackBorderColor = accentColor.copy(alpha = 0.45f)
                             )
                             .clickable(onClick = onSelectAll)
@@ -829,15 +844,15 @@ private fun ContextualTopActionBar(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(Color(0xFFFBBF24).copy(alpha = if (isDark) 0.22f else 0.14f))
-                            .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.45f), CircleShape)
+                            .background(pinAmber.copy(alpha = if (effectiveDark) 0.22f else 0.14f))
+                            .border(1.dp, pinAmber.copy(alpha = 0.45f), CircleShape)
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = tr("مثبّت", "Épinglé", "Pinned", "Yenteḍ"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFBBF24)
+                            color = pinAmber
                         )
                     }
                 }
@@ -852,7 +867,7 @@ private fun ContextualTopActionBar(
                 .fillMaxWidth()
                 .height(48.dp)
                 .liquidGlass(
-                    isDark = isDark,
+                    isDark = effectiveDark,
                     tint = GlassTint.FROST,
                     shape = RoundedCornerShape(24.dp),
                     borderWidth = 1.2.dp,
@@ -871,7 +886,7 @@ private fun ContextualTopActionBar(
                     tr("تثبيت", "Épingler", "Pin", "Senteḍ")
                 },
                 contentDescription = if (note.isPinned) "Unpin from top" else "Pin to top",
-                tint = Color(0xFFFBBF24),
+                tint = pinAmber,
                 labelColor = textColor,
                 fillColor = Color.Transparent,
                 testTag = "note_popup_pin",
@@ -883,9 +898,9 @@ private fun ContextualTopActionBar(
                 icon = Icons.Default.NotificationsActive,
                 label = tr("تذكير", "Rappel", "Remind", "Asmekti"),
                 contentDescription = tr("ضبط تذكير", "Définir un rappel", "Set Reminder", "Sers asmekti"),
-                tint = Color(0xFFF59E0B),
+                tint = remindAmber,
                 labelColor = textColor,
-                fillColor = if (note.reminderAt > 0L) Color(0xFFF59E0B).copy(alpha = if (isDark) 0.18f else 0.12f) else Color.Transparent,
+                fillColor = if (note.reminderAt > 0L) remindAmber.copy(alpha = if (effectiveDark) 0.18f else 0.12f) else Color.Transparent,
                 testTag = "note_popup_reminder",
                 onClick = onReminder,
                 modifier = Modifier.defaultMinSize(minWidth = 68.dp)
@@ -895,7 +910,7 @@ private fun ContextualTopActionBar(
                 icon = Icons.Default.Shield,
                 label = tr("الخزنة", "Coffre", "Vault", "Vault"),
                 contentDescription = "Move Draft to Vault",
-                tint = Color(0xFFC084FC),
+                tint = vaultViolet,
                 labelColor = textColor,
                 fillColor = Color.Transparent,
                 testTag = "note_popup_vault",
@@ -925,7 +940,7 @@ private fun ContextualTopActionBar(
                 contentDescription = "Delete",
                 tint = deleteRed,
                 labelColor = deleteRed,
-                fillColor = deleteRed.copy(alpha = if (isDark) 0.18f else 0.11f),
+                fillColor = deleteRed.copy(alpha = if (effectiveDark) 0.18f else 0.11f),
                 testTag = "note_popup_delete",
                 onClick = onDelete,
                 modifier = Modifier.defaultMinSize(minWidth = 64.dp)

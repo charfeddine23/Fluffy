@@ -452,7 +452,12 @@ fun AuthWelcomeScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (currentLanguage.isRtl) "EN" else "عربي",
+                        text = when (currentLanguage) {
+                            com.example.ui.theme.AppLanguage.ARABIC -> "عربي"
+                            com.example.ui.theme.AppLanguage.FRENCH -> "FR"
+                            com.example.ui.theme.AppLanguage.ENGLISH -> "EN"
+                            com.example.ui.theme.AppLanguage.TAMAZIGHT -> "ⵣ"
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = textPrimary

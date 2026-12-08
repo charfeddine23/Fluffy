@@ -149,15 +149,21 @@ fun AccountProfileScreen(
         contentVisible = true
     }
 
+    val effectiveDark = activePreset.isDark
+    val emeraldTint = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val emeraldBase = if (effectiveDark) Color(0xFF10B981) else Color(0xFF059669)
+    val roseTint = if (effectiveDark) Color(0xFFF43F5E) else Color(0xFFBE123C)
+    val amberTint = if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+
     // Dynamic atmospheric lighting palette tied to Google link safety status:
     // Linked -> Emerald Green (Safe & Synced), Unlinked -> Crimson Red (Danger)
     val lightPrimary by animateColorAsState(
-        targetValue = if (isLinked) Color(0xFF10B981) else Color(0xFFEF4444),
+        targetValue = if (isLinked) emeraldBase else Color(0xFFDC2626),
         animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
         label = "status_light_primary"
     )
     val lightSecondary by animateColorAsState(
-        targetValue = if (isLinked) Color(0xFF34D399) else Color(0xFFF43F5E),
+        targetValue = if (isLinked) emeraldTint else roseTint,
         animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
         label = "status_light_secondary"
     )
@@ -650,7 +656,7 @@ fun AccountProfileScreen(
                                             Text(
                                                 text = subText,
                                                 fontSize = 11.5.sp,
-                                                color = if (cloudSyncStatus is CloudSyncStatus.Error) Color(0xFFF43F5E) else metaColor
+                                                color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor
                                             )
                                         }
                                     }
@@ -666,8 +672,8 @@ fun AccountProfileScreen(
                                                 .background(
                                                     Brush.horizontalGradient(
                                                         listOf(
-                                                            Color(0xFFEF4444).copy(alpha = 0.22f),
-                                                            Color(0xFF10B981).copy(alpha = 0.22f)
+                                                            roseTint.copy(alpha = if (effectiveDark) 0.22f else 0.14f),
+                                                            emeraldBase.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
                                                         )
                                                     )
                                                 )
@@ -684,7 +690,7 @@ fun AccountProfileScreen(
                                             Icon(
                                                 imageVector = Icons.Default.Login,
                                                 contentDescription = null,
-                                                tint = Color(0xFF34D399),
+                                                tint = emeraldTint,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.width(8.dp))
@@ -705,8 +711,8 @@ fun AccountProfileScreen(
                                                     .weight(1f)
                                                     .testTag("firebase_sync_now_button")
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFF10B981).copy(alpha = 0.18f))
-                                                    .border(1.dp, Color(0xFF10B981).copy(alpha = 0.42f), CircleShape)
+                                                    .background(emeraldBase.copy(alpha = if (effectiveDark) 0.18f else 0.13f))
+                                                    .border(1.dp, emeraldBase.copy(alpha = 0.42f), CircleShape)
                                                     .clickable(enabled = !isSyncBusy, onClick = onSyncCloudNow)
                                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -716,13 +722,13 @@ fun AccountProfileScreen(
                                                     CircularProgressIndicator(
                                                         modifier = Modifier.size(16.dp),
                                                         strokeWidth = 2.dp,
-                                                        color = Color(0xFF34D399)
+                                                        color = emeraldTint
                                                     )
                                                 } else {
                                                     Icon(
                                                         imageVector = Icons.Default.Sync,
                                                         contentDescription = "Sync Now",
-                                                        tint = Color(0xFF34D399),
+                                                        tint = emeraldTint,
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 }
@@ -731,7 +737,7 @@ fun AccountProfileScreen(
                                                     text = if (isArabic) "مزامنة الآن" else "Sync Now",
                                                     fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF34D399)
+                                                    color = emeraldTint
                                                 )
                                             }
 
@@ -740,8 +746,8 @@ fun AccountProfileScreen(
                                                     .weight(1f)
                                                     .testTag("firebase_sign_out_button")
                                                     .clip(CircleShape)
-                                                    .background(Color(0xFFF43F5E).copy(alpha = 0.16f))
-                                                    .border(1.dp, Color(0xFFF43F5E).copy(alpha = 0.35f), CircleShape)
+                                                    .background(roseTint.copy(alpha = if (effectiveDark) 0.16f else 0.11f))
+                                                    .border(1.dp, roseTint.copy(alpha = 0.35f), CircleShape)
                                                     .clickable(onClick = onSignOutFirebase)
                                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -750,7 +756,7 @@ fun AccountProfileScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.Logout,
                                                     contentDescription = "Sign Out",
-                                                    tint = Color(0xFFF43F5E),
+                                                    tint = roseTint,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
@@ -758,7 +764,7 @@ fun AccountProfileScreen(
                                                     text = if (isArabic) "تسجيل الخروج" else "Sign Out",
                                                     fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFFF43F5E)
+                                                    color = roseTint
                                                 )
                                             }
                                         }
@@ -800,13 +806,13 @@ fun AccountProfileScreen(
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF10B981).copy(alpha = 0.16f)),
+                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.SdStorage,
                                             contentDescription = null,
-                                            tint = Color(0xFF34D399),
+                                            tint = emeraldTint,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -840,8 +846,8 @@ fun AccountProfileScreen(
                                             .weight(1f)
                                             .testTag("local_backup_export_button")
                                             .clip(CircleShape)
-                                            .background(Color(0xFF10B981).copy(alpha = 0.16f))
-                                            .border(1.dp, Color(0xFF10B981).copy(alpha = 0.35f), CircleShape)
+                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
+                                            .border(1.dp, emeraldBase.copy(alpha = 0.35f), CircleShape)
                                             .clickable {
                                                 AppLockSuppression.markExternalSystemFlow()
                                                 exportBackupLauncher.launch("Fluffy_Backup_${System.currentTimeMillis()}.json")
@@ -853,7 +859,7 @@ fun AccountProfileScreen(
                                         Icon(
                                             imageVector = Icons.Default.Save,
                                             contentDescription = null,
-                                            tint = Color(0xFF10B981),
+                                            tint = emeraldTint,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -861,7 +867,7 @@ fun AccountProfileScreen(
                                             text = if (isArabic) "حفظ نسخة بالهاتف" else "Save to Phone",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF10B981)
+                                            color = emeraldTint
                                         )
                                     }
 
@@ -870,8 +876,8 @@ fun AccountProfileScreen(
                                             .weight(1f)
                                             .testTag("local_backup_import_button")
                                             .clip(CircleShape)
-                                            .background(Color(0xFFF59E0B).copy(alpha = 0.16f))
-                                            .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.35f), CircleShape)
+                                            .background(amberTint.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
+                                            .border(1.dp, amberTint.copy(alpha = 0.35f), CircleShape)
                                             .clickable {
                                                 AppLockSuppression.markExternalSystemFlow()
                                                 importBackupLauncher.launch(arrayOf("application/json", "*/*"))
@@ -883,7 +889,7 @@ fun AccountProfileScreen(
                                         Icon(
                                             imageVector = Icons.Default.FolderOpen,
                                             contentDescription = null,
-                                            tint = Color(0xFFF59E0B),
+                                            tint = amberTint,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -891,7 +897,7 @@ fun AccountProfileScreen(
                                             text = if (isArabic) "استعادة من الهاتف" else "Load Backup",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFF59E0B)
+                                            color = amberTint
                                         )
                                     }
                                 }

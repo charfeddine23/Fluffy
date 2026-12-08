@@ -123,7 +123,7 @@ fun FluffyHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isDark by viewModel.isDarkMode.collectAsState()
+    val isDark = LocalAppThemePreset.current.isDark
     val isArabic by viewModel.isArabic.collectAsState()
     val viewMode by viewModel.viewMode.collectAsState()
     val isGridView by viewModel.isGridView.collectAsState()

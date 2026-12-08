@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -71,6 +72,7 @@ import com.example.ui.glass.FluffyOutlinedButton
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
+import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import kotlinx.coroutines.delay
 
@@ -124,10 +126,15 @@ fun BiometricLockScreen(
         label = "pulse_scale"
     )
 
-    val textColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val metaColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val activePreset = LocalAppThemePreset.current
+    val effectiveDark = activePreset.isDark
+    val accentColor = activePreset.primary
+    val textColor = activePreset.onBackground
+    val metaColor = activePreset.onSurfaceVariant
+    val buttonFg = if (accentColor.luminance() > 0.56f) Color(0xFF0F172A) else Color.White
+    val dangerColor = if (effectiveDark) Color(0xFFF87171) else Color(0xFFDC2626)
 
-    FrostedBackdrop(isDark = isDark) {
+    FrostedBackdrop(isDark = effectiveDark) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -139,8 +146,8 @@ fun BiometricLockScreen(
             contentAlignment = Alignment.Center
         ) {
             LiquidGlassCard(
-                isDark = isDark,
-                tint = GlassTint.AMETHYST,
+                isDark = effectiveDark,
+                tint = GlassTint.FROST,
                 shape = RoundedCornerShape(36.dp),
                 borderWidth = 2.dp,
                 modifier = Modifier
@@ -159,18 +166,18 @@ fun BiometricLockScreen(
                             .size(100.dp)
                             .scale(pulseScale)
                             .liquidGlass(
-                                isDark = isDark,
-                                tint = GlassTint.CYAN,
+                                isDark = effectiveDark,
+                                tint = GlassTint.FROST,
                                 shape = CircleShape,
                                 borderWidth = 2.dp,
-                                customFill = if (isDark) Color(0xFF0284C7).copy(alpha = 0.35f) else Color(0xFF38BDF8).copy(alpha = 0.25f)
+                                customFill = accentColor.copy(alpha = if (effectiveDark) 0.28f else 0.16f)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Fingerprint,
                             contentDescription = "Biometrics",
-                            tint = Color.White,
+                            tint = accentColor,
                             modifier = Modifier.size(52.dp)
                         )
                     }
@@ -214,14 +221,14 @@ fun BiometricLockScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFFEF4444).copy(alpha = 0.15f))
+                                .background(dangerColor.copy(alpha = 0.15f))
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 text = errorMessage,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = Color(0xFFEF4444),
+                                color = dangerColor,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -230,7 +237,6 @@ fun BiometricLockScreen(
                     Spacer(modifier = Modifier.height(28.dp))
 
                     // Primary Unlock Button
-                    val btnFg = Color.White
                     FluffyButton(
                         onClick = onTriggerAuth,
                         modifier = Modifier
@@ -239,9 +245,9 @@ fun BiometricLockScreen(
                             .testTag("unlock_biometric_button"),
                         shape = RoundedCornerShape(26.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF38BDF8)
+                            containerColor = accentColor
                         ),
-                        accentTint = Color(0xFF38BDF8)
+                        accentTint = accentColor
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -250,7 +256,7 @@ fun BiometricLockScreen(
                             Icon(
                                 imageVector = Icons.Default.Fingerprint,
                                 contentDescription = null,
-                                tint = btnFg,
+                                tint = buttonFg,
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
@@ -262,7 +268,7 @@ fun BiometricLockScreen(
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = btnFg
+                                color = buttonFg
                             )
                         }
                     }
@@ -301,7 +307,7 @@ fun BiometricLockScreen(
                                     Icon(
                                         imageVector = Icons.Default.Key,
                                         contentDescription = null,
-                                        tint = Color(0xFF38BDF8),
+                                        tint = accentColor,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
@@ -328,11 +334,11 @@ fun BiometricLockScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(
-                                        if (isDark) Color(0x220F172A) else Color(0x0D0F172A)
+                                        activePreset.surfaceVariant.copy(alpha = if (effectiveDark) 0.55f else 0.72f)
                                     )
                                     .border(
                                         width = 1.dp,
-                                        color = Color(0xFF38BDF8).copy(alpha = 0.35f),
+                                        color = accentColor.copy(alpha = 0.35f),
                                         shape = RoundedCornerShape(20.dp)
                                     )
                                     .padding(14.dp)
@@ -370,7 +376,7 @@ fun BiometricLockScreen(
                                         Icon(
                                             imageVector = Icons.Default.Key,
                                             contentDescription = null,
-                                            tint = Color(0xFF38BDF8)
+                                            tint = accentColor
                                         )
                                     },
                                     visualTransformation = PasswordVisualTransformation(),
@@ -387,8 +393,10 @@ fun BiometricLockScreen(
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedTextColor = textColor,
                                         unfocusedTextColor = textColor,
-                                        focusedBorderColor = Color(0xFF38BDF8),
-                                        unfocusedBorderColor = metaColor.copy(alpha = 0.35f)
+                                        focusedBorderColor = accentColor,
+                                        unfocusedBorderColor = metaColor.copy(alpha = 0.35f),
+                                        focusedLabelColor = accentColor,
+                                        unfocusedLabelColor = metaColor
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -405,7 +413,7 @@ fun BiometricLockScreen(
                                             "Aṭas n tirmitin — ɛreḍ deg ${remainingSec}s"
                                         ),
                                         fontSize = 12.sp,
-                                        color = Color(0xFFEF4444),
+                                        color = dangerColor,
                                         textAlign = TextAlign.Center
                                     )
                                 } else if (passkeyError) {
@@ -418,7 +426,7 @@ fun BiometricLockScreen(
                                             "Passkey mačči d ameɣtu"
                                         ),
                                         fontSize = 12.sp,
-                                        color = Color(0xFFEF4444)
+                                        color = dangerColor
                                     )
                                 }
 
@@ -449,9 +457,9 @@ fun BiometricLockScreen(
                                         enabled = !isLockedOut && passkeyInput.isNotBlank(),
                                         shape = RoundedCornerShape(14.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF38BDF8)
+                                            containerColor = accentColor
                                         ),
-                                        accentTint = Color(0xFF38BDF8),
+                                        accentTint = accentColor,
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(46.dp)
@@ -465,7 +473,7 @@ fun BiometricLockScreen(
                                                 "Ldi"
                                             ),
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White
+                                            color = buttonFg
                                         )
                                     }
                                 }

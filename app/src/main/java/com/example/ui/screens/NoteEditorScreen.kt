@@ -44,12 +44,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -128,6 +130,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.charfeddine.fluffy.scanner.utils.MlKitDocumentScannerHelper
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
 import com.example.audio.rememberAudioPlaybackController
@@ -2298,14 +2301,21 @@ fun NoteEditorScreen(
 
         // Quick All-Pages Navigator Dialog (supports up to 100 pages cleanly)
         if (showPagePickerDialog) {
-            Dialog(onDismissRequest = { showPagePickerDialog = false }) {
+            Dialog(
+                onDismissRequest = { showPagePickerDialog = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
                 LiquidGlassCard(
                     isDark = effectiveDark,
                     tint = selectedTint,
                     shape = RoundedCornerShape(24.dp),
                     borderWidth = 1.4.dp,
                     isOverlaySurface = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 480.dp)
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                        .imePadding()
                 ) {
                     Column(
                         modifier = Modifier

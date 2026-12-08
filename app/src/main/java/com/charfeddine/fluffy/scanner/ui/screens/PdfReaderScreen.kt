@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -161,6 +162,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -2105,11 +2107,18 @@ fun PdfReaderScreen(
     // Go To Page Dialog
     if (showJumpPageDialog) {
         var pageInput by remember(currentPage) { mutableStateOf("${currentPage + 1}") }
-        Dialog(onDismissRequest = { showJumpPageDialog = false }) {
+        Dialog(
+            onDismissRequest = { showJumpPageDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 440.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
                     .iosLiquidGlass(RoundedCornerShape(24.dp), glowAccent = true, fillAlpha = 0.94f)
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -2160,11 +2169,18 @@ fun PdfReaderScreen(
 
     // OCR Copy Dialog
     if (showOcrSheet) {
-        Dialog(onDismissRequest = { showOcrSheet = false }) {
+        Dialog(
+            onDismissRequest = { showOcrSheet = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 480.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
                     .iosLiquidGlass(RoundedCornerShape(24.dp), glowAccent = true, fillAlpha = 0.94f)
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

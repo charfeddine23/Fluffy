@@ -1248,7 +1248,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleLanguage() {
-        val next = if (appLanguage.value == AppLanguage.ARABIC) AppLanguage.ENGLISH else AppLanguage.ARABIC
+        val languages = AppLanguage.entries
+        val currentIdx = languages.indexOf(appLanguage.value)
+        val next = languages[(currentIdx + 1) % languages.size]
         setAppLanguage(next)
     }
 

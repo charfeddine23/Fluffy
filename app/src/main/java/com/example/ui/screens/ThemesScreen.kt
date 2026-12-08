@@ -64,6 +64,7 @@ import com.example.ui.theme.AppThemeGroup
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.tr
 
 private enum class ThemeFilterTab {
     ALL,
@@ -141,7 +142,7 @@ fun ThemesScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Themes",
+                        text = tr("الثيمات", "Thèmes", "Themes", "Isental"),
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.ExtraBold,
                             color = textColor

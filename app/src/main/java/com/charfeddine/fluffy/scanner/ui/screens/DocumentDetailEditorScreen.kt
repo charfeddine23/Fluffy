@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -162,6 +163,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.rememberAsyncImagePainter
 import com.charfeddine.fluffy.scanner.data.model.AnnotationTool
 import com.charfeddine.fluffy.scanner.data.model.InkStroke
@@ -990,11 +992,18 @@ fun DocumentDetailEditorScreen(
     // Rename Dialog
     if (showRenameDialog) {
         var newName by remember(doc.title) { mutableStateOf(doc.title) }
-        Dialog(onDismissRequest = { showRenameDialog = false }) {
+        Dialog(
+            onDismissRequest = { showRenameDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
                     .iosLiquidGlass(RoundedCornerShape(26.dp), glowAccent = true, fillAlpha = 0.92f)
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -1038,11 +1047,18 @@ fun DocumentDetailEditorScreen(
 
     // Tags Management Dialog (Cleanly tucked out of the header)
     if (showTagsDialog) {
-        Dialog(onDismissRequest = { showTagsDialog = false }) {
+        Dialog(
+            onDismissRequest = { showTagsDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 480.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
                     .iosLiquidGlass(RoundedCornerShape(26.dp), glowAccent = true, fillAlpha = 0.92f)
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -1175,11 +1191,18 @@ fun DocumentDetailEditorScreen(
 
     // Offline OCR Result Dialog (Selectable & One-Tap Copy)
     if (showOcrDialog) {
-        Dialog(onDismissRequest = { showOcrDialog = false }) {
+        Dialog(
+            onDismissRequest = { showOcrDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 480.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
                     .iosLiquidGlass(RoundedCornerShape(26.dp), glowAccent = true, fillAlpha = 0.94f)
+                    .verticalScroll(rememberScrollState())
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

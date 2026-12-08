@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -207,6 +208,20 @@ class MainActivity : FragmentActivity() {
                 )
             }
             val effectiveIsDark = activeThemePreset.isDark
+            LaunchedEffect(effectiveIsDark) {
+                val barStyle = if (effectiveIsDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT
+                    )
+                }
+                enableEdgeToEdge(
+                    statusBarStyle = barStyle,
+                    navigationBarStyle = barStyle
+                )
+            }
             val activeFontOption = remember(selectedFontId) {
                 com.example.ui.theme.AppFontCatalog.resolve(selectedFontId)
             }
@@ -423,7 +438,7 @@ class MainActivity : FragmentActivity() {
                                     when (screen) {
                                         FluffyScreenState.Welcome -> {
                                             AuthWelcomeScreen(
-                                                isDark = isDark,
+                                                isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 isAuthBusy = isAuthBusy,
                                                 authErrorMessage = signInErrorMessage,
@@ -453,7 +468,7 @@ class MainActivity : FragmentActivity() {
                                         FluffyScreenState.Themes -> {
                                             ThemesScreen(
                                                 selectedThemeId = selectedThemeId,
-                                                isDark = isDark,
+                                                isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 onSelectTheme = { preset ->
                                                     viewModel.selectTheme(preset)
@@ -464,7 +479,7 @@ class MainActivity : FragmentActivity() {
                                         FluffyScreenState.Trash -> {
                                             TrashScreen(
                                                 trashedNotes = trashedNotes,
-                                                isDark = isDark,
+                                                isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 onRestoreNote = { note -> viewModel.restoreFromTrash(note) },
                                                 onDeletePermanently = { note -> viewModel.deletePermanentlyFromTrash(note) },
@@ -477,7 +492,7 @@ class MainActivity : FragmentActivity() {
                                         FluffyScreenState.Archive -> {
                                             ArchiveScreen(
                                                 archivedNotes = archivedNotes,
-                                                isDark = isDark,
+                                                isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 onOpenNote = { note -> viewModel.openExistingNote(note) },
                                                 onUnarchiveNote = { note -> viewModel.toggleArchive(note) },
@@ -498,7 +513,7 @@ class MainActivity : FragmentActivity() {
                                                 avatarChoice = profileAvatarChoice,
                                                 useGoogleAccountName = useGoogleAccountName,
                                                 cloudSyncStatus = cloudSyncStatus,
-                                                isDark = isDark,
+                                                isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 isPremium = isPremium,
                                                 onOpenPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
@@ -567,7 +582,7 @@ class MainActivity : FragmentActivity() {
                                         FluffyScreenState.Vault -> {
                                             VaultScreen(
                                                 vaultItems = vaultItems,
-                                                isDark = isDark,
+                                                isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 viewMode = vaultViewMode,
                                                 onSelectViewMode = { mode -> viewModel.setVaultViewMode(mode) },
@@ -681,6 +696,7 @@ class MainActivity : FragmentActivity() {
                                                     }
                                                     val availability = biometricAuthManager.checkAvailability()
                                                     if (availability == BiometricAvailability.AVAILABLE) {
+                                                        AppLockSuppression.markExternalSystemFlow()
                                                         biometricAuthManager.promptBiometricAuth(
                                                             title = translateText(
                                                                 appLanguage,
@@ -746,7 +762,7 @@ class MainActivity : FragmentActivity() {
                                             NoteEditorScreen(
                                                 note = screen.note,
                                                 isCreatingNew = isCreatingNew,
-                                                isDark = isDark,
+                                                isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 isPremium = isPremium,
                                                 onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
@@ -833,6 +849,7 @@ class MainActivity : FragmentActivity() {
                                                 onToggleBiometricAuth = { enable ->
                                                     if (enable) {
                                                         // Verify identity first before enabling
+                                                        AppLockSuppression.markExternalSystemFlow()
                                                         biometricAuthManager.promptBiometricAuth(
                                                             title = if (isArabic) "تفعيل قفل البصمة" else "Enable Biometric Lock",
                                                             subtitle = if (isArabic) "يرجى تأكيد هويتك لتفعيل القفل" else "Please confirm your identity to enable lock",
@@ -850,6 +867,7 @@ class MainActivity : FragmentActivity() {
                                                         )
                                                     } else {
                                                         // Confirm before disabling
+                                                        AppLockSuppression.markExternalSystemFlow()
                                                         biometricAuthManager.promptBiometricAuth(
                                                             title = if (isArabic) "إلغاء قفل البصمة" else "Disable Biometric Lock",
                                                             subtitle = if (isArabic) "يرجى تأكيد هويتك لإلغاء القفل" else "Confirm your identity to disable lock",
@@ -888,7 +906,7 @@ class MainActivity : FragmentActivity() {
                                     isGuestMode = isGuestMode,
                                     isAuthBusy = isAuthBusy,
                                     cloudSyncStatus = cloudSyncStatus,
-                                    isDark = isDark,
+                                    isDark = effectiveIsDark,
                                     isArabic = isArabic,
                                     onDismiss = { viewModel.closeAuthDialog() },
                                     onGoogleIdToken = { idToken -> viewModel.signInWithGoogleIdToken(idToken) },
@@ -900,13 +918,14 @@ class MainActivity : FragmentActivity() {
                                 UpdateAvailableDialog(
                                     visible = showUpdateDialog && !isAppLocked && !isVaultOpen,
                                     updateState = updateState,
-                                    isDark = isDark,
+                                    isDark = effectiveIsDark,
                                     isArabic = isArabic,
                                     onDismiss = { viewModel.dismissUpdateDialog() },
                                     onStartDownload = { info -> viewModel.startUpdateDownload(info) },
                                     onInstallNow = { viewModel.installDownloadedUpdate() },
                                     onRequestPermission = {
                                         AppUpdateManager.createInstallPermissionIntent(context)?.let { intent ->
+                                            AppLockSuppression.markExternalSystemFlow()
                                             context.startActivity(intent)
                                         }
                                     }
@@ -916,7 +935,7 @@ class MainActivity : FragmentActivity() {
                                 PremiumUpgradeDialog(
                                     visible = showPremiumUpgradeDialog,
                                     isPremium = isPremium,
-                                    isDark = isDark,
+                                    isDark = effectiveIsDark,
                                     isArabic = isArabic,
                                     onRedeemCode = { code -> viewModel.redeemPremiumCode(code) },
                                     onDismiss = { viewModel.closePremiumUpgradeDialog() }
