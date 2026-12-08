@@ -23,8 +23,12 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.style.TextAlign
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.AudioPlaybackController
@@ -516,5 +520,66 @@ class PowerFeaturesAndLiquidGlassLabTest {
                     androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("fab_style_box_${style.id}"))
             )[0].performScrollTo().assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun sketchCanvasDialog_keepStyleDockAndPopoversWorkSmoothly() {
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalAppLanguage provides AppLanguage.ENGLISH,
+                LocalAppThemePreset provides AppThemeRegistry.defaultDark,
+                LocalAppearanceConfig provides AppearanceConfig()
+            ) {
+                SketchCanvasDialog(
+                    isDark = true,
+                    accentColor = Color(0xFF38BDF8),
+                    onDismiss = {},
+                    onSaveSketch = { _, _ -> }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketch_canvas_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_paper_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_tool_eraser").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_tool_pen").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_tool_marker").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_tool_highlighter").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_color_size_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("sketch_undo_btn").assertIsNotEnabled()
+
+        // Toggle paper background popover
+        composeRule.onNodeWithTag("sketch_paper_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketch_paper_popover").assertIsDisplayed()
+
+        // Toggle tool color & stroke size popover
+        composeRule.onNodeWithTag("sketch_color_size_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketch_tool_options_popover").assertIsDisplayed()
+
+        // Switch to marker and draw a stroke on the canvas
+        composeRule.onNodeWithTag("sketch_tool_marker").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketch_drawing_surface").performTouchInput {
+            swipe(
+                start = androidx.compose.ui.geometry.Offset(centerX - 80f, centerY),
+                end = androidx.compose.ui.geometry.Offset(centerX + 80f, centerY)
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("sketch_undo_btn").assertIsEnabled()
+        composeRule.onNodeWithTag("sketch_clear_btn").assertIsEnabled()
+
+        composeRule.onNodeWithTag("sketch_undo_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketch_undo_btn").assertIsNotEnabled()
+        composeRule.onNodeWithTag("sketch_redo_btn").assertIsEnabled()
+
+        composeRule.onNodeWithTag("sketch_redo_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sketch_undo_btn").assertIsEnabled()
     }
 }
