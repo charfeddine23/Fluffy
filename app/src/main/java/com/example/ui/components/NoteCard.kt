@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
+import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteBackgroundCanvas
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -102,20 +104,20 @@ fun NoteCard(
         )
     }
 
-    val checklistItems = remember(note.checklistJson) {
-        ChecklistItem.jsonToList(note.checklistJson)
+    val checklistItems = remember(note.checklistJson, note.isLocked) {
+        if (note.isLocked) emptyList() else ChecklistItem.jsonToList(note.checklistJson)
     }
-    val attachedImageCount = remember(note.content, note.pagesJson) {
-        NoteImageStorageManager.countImages(note)
+    val attachedImageCount = remember(note.content, note.pagesJson, note.isLocked) {
+        if (note.isLocked) 0 else NoteImageStorageManager.countImages(note)
     }
-    val firstImageFile = remember(note.content, note.pagesJson) {
-        NoteImageStorageManager.firstExistingImageFile(note)
+    val firstImageFile = remember(note.content, note.pagesJson, note.isLocked) {
+        if (note.isLocked) null else NoteImageStorageManager.firstExistingImageFile(note)
     }
     val isOverLocalLimit = remember(note.title, note.content, note.pagesJson, note.checklistJson) {
         NoteImageStorageManager.isNoteOverLocalLimit(note)
     }
-    val noteTags = remember(note.title, note.content, note.pagesJson, note.checklistJson) {
-        NoteTagExtractor.extractTags(note)
+    val noteTags = remember(note.title, note.content, note.pagesJson, note.checklistJson, note.isLocked) {
+        if (note.isLocked) emptyList() else NoteTagExtractor.extractTags(note)
     }
 
     val titleColor = surfaceColors.titleColor
@@ -228,6 +230,24 @@ fun NoteCard(
                         }
                     }
 
+                    if (note.isLocked) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF59E0B).copy(alpha = 0.22f))
+                                .testTag("note_card_lock_badge_${note.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = LockedNoteMask.lockedShortLabel(isArabic),
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
                     // Pinned icon indicator
                     if (note.isPinned) {
                         Box(
@@ -335,8 +355,9 @@ fun NoteCard(
             }
 
             // Note Content
-            val cardBodyPreview = remember(note.content, note.pagesJson) {
-                NotePagesCodec.plainTextSnippet(note)
+            val cardBodyPreview = remember(note.content, note.pagesJson, note.isLocked, isArabic) {
+                if (note.isLocked) LockedNoteMask.maskedCardSnippet(isArabic)
+                else NotePagesCodec.plainTextSnippet(note)
             }
             val configuredMaxLines = appearance.cardPreviewDensity.maxBodyLines
             if (cardBodyPreview.isNotBlank() && configuredMaxLines > 0) {
@@ -627,9 +648,13 @@ fun GalleryNoteCard(
             backgroundId = note.backgroundId
         )
     }
-    val checklistItems = remember(note.checklistJson) { ChecklistItem.jsonToList(note.checklistJson) }
+    val checklistItems = remember(note.checklistJson, note.isLocked) {
+        if (note.isLocked) emptyList() else ChecklistItem.jsonToList(note.checklistJson)
+    }
     val totalPages = remember(note.content, note.pagesJson) { NotePagesCodec.pageCount(note) }
-    val galleryFirstImage = remember(note.content, note.pagesJson) { NoteImageStorageManager.firstExistingImageFile(note) }
+    val galleryFirstImage = remember(note.content, note.pagesJson, note.isLocked) {
+        if (note.isLocked) null else NoteImageStorageManager.firstExistingImageFile(note)
+    }
     val galleryOverLocalLimit = remember(note.title, note.content, note.pagesJson, note.checklistJson) {
         NoteImageStorageManager.isNoteOverLocalLimit(note)
     }
@@ -763,6 +788,14 @@ fun GalleryNoteCard(
                             )
                         }
                     }
+                    if (note.isLocked) {
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = LockedNoteMask.lockedShortLabel(isArabic),
+                            tint = Color(0xFFF59E0B),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                     if (note.isPinned) {
                         Icon(
                             imageVector = Icons.Default.PushPin,
@@ -792,14 +825,14 @@ fun GalleryNoteCard(
 
             // Center-Bottom Showcase Typography
             Column(modifier = Modifier.fillMaxWidth()) {
-                val cleanBodyPreview = remember(note.content) {
-                    NotePagesCodec.plainTextSnippet(note.content)
+                val cleanBodyPreview = remember(note.content, note.isLocked) {
+                    if (note.isLocked) "" else NotePagesCodec.plainTextSnippet(note.content)
                 }
                 val displayTitle = note.title.ifBlank {
-                    if (checklistItems.isNotEmpty()) {
-                        checklistItems.firstOrNull()?.text.orEmpty()
-                    } else {
-                        cleanBodyPreview.lineSequence().firstOrNull().orEmpty()
+                    when {
+                        note.isLocked -> LockedNoteMask.lockedShortLabel(isArabic)
+                        checklistItems.isNotEmpty() -> checklistItems.firstOrNull()?.text.orEmpty()
+                        else -> cleanBodyPreview.lineSequence().firstOrNull().orEmpty()
                     }
                 }.ifBlank { if (isArabic) "مسودة بدون عنوان" else "Untitled Draft" }
 
@@ -813,8 +846,9 @@ fun GalleryNoteCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                val snippet = remember(cleanBodyPreview, checklistItems) {
+                val snippet = remember(cleanBodyPreview, checklistItems, note.isLocked, isArabic) {
                     when {
+                        note.isLocked -> LockedNoteMask.maskedCardSnippet(isArabic)
                         cleanBodyPreview.isNotBlank() -> cleanBodyPreview.trim()
                         checklistItems.isNotEmpty() -> checklistItems.joinToString(" • ") { it.text }
                         else -> ""
@@ -908,11 +942,15 @@ fun MagazineNoteCard(
             backgroundId = note.backgroundId
         )
     }
-    val checklistItems = remember(note.checklistJson) { ChecklistItem.jsonToList(note.checklistJson) }
-    val pages = remember(note.content, note.pagesJson) { NotePagesCodec.decodePages(note.content, note.pagesJson) }
-    val totalPages = pages.size
-    val totalWords = remember(pages) {
-        NotePagesCodec.countWords(pages)
+    val checklistItems = remember(note.checklistJson, note.isLocked) {
+        if (note.isLocked) emptyList() else ChecklistItem.jsonToList(note.checklistJson)
+    }
+    val pages = remember(note.content, note.pagesJson, note.isLocked) {
+        if (note.isLocked) emptyList() else NotePagesCodec.decodePages(note.content, note.pagesJson)
+    }
+    val totalPages = if (note.isLocked) 1 else pages.size
+    val totalWords = remember(pages, note.isLocked) {
+        if (note.isLocked) 0 else NotePagesCodec.countWords(pages)
     }
     val cardAccent = surfaceColors.accentColor
     val titleColor = surfaceColors.titleColor
@@ -941,8 +979,8 @@ fun MagazineNoteCard(
         if (isLeadFeature) {
             // Featured Hero Issue Layout
             Column(modifier = Modifier.fillMaxWidth()) {
-                val magFirstImage = remember(note.content, note.pagesJson) {
-                    NoteImageStorageManager.firstExistingImageFile(note)
+                val magFirstImage = remember(note.content, note.pagesJson, note.isLocked) {
+                    if (note.isLocked) null else NoteImageStorageManager.firstExistingImageFile(note)
                 }
                 Box(
                     modifier = Modifier
@@ -1021,7 +1059,10 @@ fun MagazineNoteCard(
                         .padding(16.dp)
                 ) {
                     Text(
-                        text = note.title.ifBlank { if (isArabic) "مقال رئيسي بدون عنوان" else "Untitled Editorial" },
+                        text = note.title.ifBlank {
+                            if (note.isLocked) LockedNoteMask.lockedShortLabel(isArabic)
+                            else if (isArabic) "مقال رئيسي بدون عنوان" else "Untitled Editorial"
+                        },
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = titleColor,
@@ -1029,7 +1070,10 @@ fun MagazineNoteCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val leadSnippet = remember(note.content) { NotePagesCodec.plainTextSnippet(note.content) }
+                    val leadSnippet = remember(note.content, note.isLocked, isArabic) {
+                        if (note.isLocked) LockedNoteMask.maskedCardSnippet(isArabic)
+                        else NotePagesCodec.plainTextSnippet(note.content)
+                    }
                     if (leadSnippet.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -1167,20 +1211,33 @@ fun MagazineNoteCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (note.isPinned) {
-                            Icon(
-                                imageVector = Icons.Default.PushPin,
-                                contentDescription = "Pinned",
-                                tint = Color(0xFFFBBF24),
-                                modifier = Modifier.size(14.dp)
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (note.isLocked) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = LockedNoteMask.lockedShortLabel(isArabic),
+                                    tint = Color(0xFFF59E0B),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            if (note.isPinned) {
+                                Icon(
+                                    imageVector = Icons.Default.PushPin,
+                                    contentDescription = "Pinned",
+                                    tint = Color(0xFFFBBF24),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
 
                     Text(
-                        text = note.title.ifBlank { if (isArabic) "بدون عنوان" else "Untitled" },
+                        text = note.title.ifBlank {
+                            if (note.isLocked) LockedNoteMask.lockedShortLabel(isArabic)
+                            else if (isArabic) "بدون عنوان" else "Untitled"
+                        },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = titleColor,
@@ -1189,9 +1246,12 @@ fun MagazineNoteCard(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    val cleanNoteContent = remember(note.content) { NotePagesCodec.plainTextSnippet(note.content) }
-                    val excerpt = remember(cleanNoteContent, checklistItems) {
+                    val cleanNoteContent = remember(note.content, note.isLocked) {
+                        if (note.isLocked) "" else NotePagesCodec.plainTextSnippet(note.content)
+                    }
+                    val excerpt = remember(cleanNoteContent, checklistItems, note.isLocked, isArabic) {
                         when {
+                            note.isLocked -> LockedNoteMask.maskedCardSnippet(isArabic)
                             cleanNoteContent.isNotBlank() -> cleanNoteContent
                             checklistItems.isNotEmpty() -> checklistItems.joinToString(" • ") { it.text }
                             else -> ""

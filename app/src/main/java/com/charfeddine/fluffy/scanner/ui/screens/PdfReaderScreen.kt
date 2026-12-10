@@ -232,6 +232,7 @@ fun PdfReaderScreen(
     var showSaveSheet by remember { mutableStateOf(false) }
     var showJumpPageDialog by remember { mutableStateOf(false) }
     var showOcrSheet by remember { mutableStateOf(false) }
+    var showAiFromOcr by remember { mutableStateOf(false) }
     var extractedOcrText by remember { mutableStateOf("") }
     var isWorkingAction by remember { mutableStateOf(false) }
 
@@ -2210,13 +2211,31 @@ fun PdfReaderScreen(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FluffyOutlinedButton(
                         onClick = { showOcrSheet = false },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(if (isArabic) "إغلاق" else "Close", color = ScannerGlassPalette.TextSecondary)
+                    }
+                    FluffyOutlinedButton(
+                        onClick = {
+                            showOcrSheet = false
+                            showAiFromOcr = true
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("pdf_ocr_ai_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = ScannerGlassPalette.CyanGlow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isArabic) "تلخيص AI" else "Free AI", color = ScannerGlassPalette.CyanGlow, fontWeight = FontWeight.Bold)
                     }
                     FluffyButton(
                         onClick = {
@@ -2238,6 +2257,15 @@ fun PdfReaderScreen(
             }
         }
     }
+
+    com.example.ui.components.AiAssistantSheet(
+        visible = showAiFromOcr,
+        isDark = true,
+        isArabic = isArabic,
+        contextTitle = "${pdfEntry.title} (${if (isArabic) "ص ${currentPage + 1}" else "p.${currentPage + 1}"})",
+        noteContextText = extractedOcrText,
+        onDismiss = { showAiFromOcr = false }
+    )
 }
 
 @Composable

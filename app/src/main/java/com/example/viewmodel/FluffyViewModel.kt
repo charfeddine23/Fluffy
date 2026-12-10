@@ -7,11 +7,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.FluffyDatabase
 import com.example.data.model.ChecklistItem
 import com.example.data.model.FabMenuStyle
+import com.example.data.model.FolderTreeHelper
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
+import com.example.data.model.NoteFolderEntity
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.NoteTagExtractor
 import com.example.data.model.NoteTemplateOption
+import com.example.data.model.NoteVersionEntity
 import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.VaultItemEntity
@@ -69,6 +72,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     private val db = FluffyDatabase.getDatabase(application)
     private val repository = NoteRepository(db.noteDao())
     private val vaultDao = db.vaultDao()
+    private val noteFolderDao = db.noteFolderDao()
+    private val noteVersionDao = db.noteVersionDao()
     private val prefs = application.getSharedPreferences("fluffy_prefs", android.content.Context.MODE_PRIVATE)
 
     private inline fun commitPrefs(block: android.content.SharedPreferences.Editor.() -> Unit) {
@@ -188,9 +193,12 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val isAccountScreenOpen = MutableStateFlow(false)
     val isScannerHubOpen = MutableStateFlow(false)
 
-    // Filter and Search
+    // Filter, Search & Folders
     val searchQuery = MutableStateFlow("")
     val selectedCategory = MutableStateFlow(prefs.getString("selected_category", "ALL") ?: "ALL")
+    val selectedFolderId = MutableStateFlow<Long?>(null)
+    val allFolders: StateFlow<List<NoteFolderEntity>> = noteFolderDao.getAllFolders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Active Editor, Vault & Sheets
     val editingNote = MutableStateFlow<NoteEntity?>(null)
@@ -660,17 +668,32 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         repository.allNotes,
         searchQuery,
         selectedCategory,
-        notesSortOrder
-    ) { notes, query, category, sortMode ->
+        notesSortOrder,
+        combine(selectedFolderId, allFolders) { fid, folders -> fid to folders }
+    ) { notes, query, category, sortMode, (folderId, folders) ->
         var list = notes
+
+        if (folderId != null) {
+            list = if (folderId == -1L) {
+                list.filter { it.folderId == null }
+            } else {
+                val allowedFolderIds = FolderTreeHelper.collectDescendantIds(folderId, folders)
+                list.filter { it.folderId in allowedFolderIds }
+            }
+        }
 
         if (query.isNotBlank()) {
             val q = query.trim().lowercase()
-            list = list.filter {
-                it.title.lowercase().contains(q) ||
-                    NotePagesCodec.searchableBody(it).lowercase().contains(q) ||
-                    it.category.lowercase().contains(q) ||
-                    NoteTagExtractor.extractTags(it).any { t -> "#${t.lowercase()}".contains(q) }
+            list = list.filter { note ->
+                if (note.isLocked) {
+                    note.title.lowercase().contains(q) ||
+                        note.category.lowercase().contains(q)
+                } else {
+                    note.title.lowercase().contains(q) ||
+                        NotePagesCodec.searchableBody(note).lowercase().contains(q) ||
+                        note.category.lowercase().contains(q) ||
+                        NoteTagExtractor.extractTags(note).any { t -> "#${t.lowercase()}".contains(q) }
+                }
             }
         }
 
@@ -678,17 +701,17 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             category == "ALL" -> list
             category == "PINNED" -> list.filter { it.isPinned }
             category == "FAVORITES" -> list.filter { it.isFavorite }
-            category == "TODO" -> list.filter { it.checklistJson.isNotBlank() }
+            category == "TODO" -> list.filter { !it.isLocked && it.checklistJson.isNotBlank() }
             category == "REMINDERS" -> list.filter { it.reminderAt > 0L }.sortedBy { it.reminderAt }
             category == "SMART_OPEN_TASKS" -> list.filter { n ->
-                ChecklistItem.jsonToList(n.checklistJson).any { !it.isDone }
+                !n.isLocked && ChecklistItem.jsonToList(n.checklistJson).any { !it.isDone }
             }
-            category == "SMART_AUDIO" -> list.filter { it.audioDurationSec > 0 }
-            category == "SMART_IMAGES" -> list.filter { NoteImageStorageManager.countImages(it) > 0 }
-            category == "SMART_LOCAL_HEAVY" -> list.filter { NoteImageStorageManager.isNoteOverLocalLimit(it) }
+            category == "SMART_AUDIO" -> list.filter { !it.isLocked && it.audioDurationSec > 0 }
+            category == "SMART_IMAGES" -> list.filter { !it.isLocked && NoteImageStorageManager.countImages(it) > 0 }
+            category == "SMART_LOCAL_HEAVY" -> list.filter { !it.isLocked && NoteImageStorageManager.isNoteOverLocalLimit(it) }
             category.startsWith("TAG:") -> {
                 val tagName = category.removePrefix("TAG:")
-                list.filter { NoteTagExtractor.hasTag(it, tagName) }
+                list.filter { !it.isLocked && NoteTagExtractor.hasTag(it, tagName) }
             }
             else -> list.filter { it.category.equals(category, ignoreCase = true) }
         }
@@ -1561,6 +1584,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             if (startWithChecklist) "Todo" else "Ideas"
         }
 
+        val activeFolderId = selectedFolderId.value?.takeIf { it > 0L }
         editingNote.value = NoteEntity(
             title = "",
             content = "",
@@ -1569,7 +1593,38 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             checklistJson = emptyChecklist,
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis(),
-            syncId = UUID.randomUUID().toString()
+            syncId = UUID.randomUUID().toString(),
+            folderId = activeFolderId
+        )
+        isCreatingNew.value = true
+    }
+
+    fun openNewNoteWithInitialContent(
+        initialTitle: String = "",
+        initialContent: String = "",
+        initialReminderAt: Long = 0L,
+        initialFolderId: Long? = selectedFolderId.value?.takeIf { it > 0L },
+        initialCategory: String? = null
+    ) {
+        val defaultCat = initialCategory ?: if (isArabic.value) "أفكار" else "Ideas"
+        isSettingsDrawerOpen.value = false
+        isThemesScreenOpen.value = false
+        isTrashScreenOpen.value = false
+        isArchiveScreenOpen.value = false
+        isAccountScreenOpen.value = false
+        isScannerHubOpen.value = false
+        isVaultOpen.value = false
+        val now = System.currentTimeMillis()
+        editingNote.value = NoteEntity(
+            title = initialTitle,
+            content = initialContent,
+            category = defaultCat,
+            colorPreset = GlassTint.FROST.id,
+            createdAt = now,
+            updatedAt = now,
+            syncId = UUID.randomUUID().toString(),
+            reminderAt = initialReminderAt,
+            folderId = initialFolderId
         )
         isCreatingNew.value = true
     }
@@ -1577,6 +1632,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     fun openNewNoteFromTemplate(template: NoteTemplateOption) {
         val lang = appLanguage.value
         val checklist = template.localizedChecklist(lang)
+        val activeFolderId = selectedFolderId.value?.takeIf { it > 0L }
         editingNote.value = NoteEntity(
             title = template.localizedTitle(lang),
             content = template.localizedBody(lang),
@@ -1585,14 +1641,35 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             checklistJson = if (checklist.isNotEmpty()) ChecklistItem.listToJson(checklist) else "",
             createdAt = System.currentTimeMillis(),
             updatedAt = System.currentTimeMillis(),
-            syncId = UUID.randomUUID().toString()
+            syncId = UUID.randomUUID().toString(),
+            folderId = activeFolderId
         )
         isCreatingNew.value = true
     }
 
+    val pendingLockedNoteUnlock = MutableStateFlow<NoteEntity?>(null)
+    val editorExternalSyncNonce = MutableStateFlow(0L)
+
     fun openExistingNote(note: NoteEntity) {
         editingNote.value = note
         isCreatingNew.value = false
+    }
+
+    fun requestOpenNote(note: NoteEntity) {
+        if (note.isLocked) {
+            pendingLockedNoteUnlock.value = note
+        } else {
+            openExistingNote(note)
+        }
+    }
+
+    fun dismissPendingLockedNoteUnlock() {
+        pendingLockedNoteUnlock.value = null
+    }
+
+    fun completeLockedNoteUnlock(note: NoteEntity) {
+        pendingLockedNoteUnlock.value = null
+        openExistingNote(note)
     }
 
     fun closeEditor() {
@@ -1612,7 +1689,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 isAccountScreenOpen.value = false
                 isScannerHubOpen.value = false
                 isVaultOpen.value = false
-                openExistingNote(found)
+                requestOpenNote(found)
             } else {
                 showSnackbar(
                     if (isArabic.value) "المسودة غير متوفرة أو تم حذفها"
@@ -1745,6 +1822,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     } else if (persisted.reminderAt <= 0L && persisted.id > 0L) {
                         NoteReminderScheduler.cancelReminder(getApplication(), persisted.id)
                     }
+                    captureVersionSnapshotIfMeaningful(persisted, isManual = false)
                     syncNoteUpsertIfSignedIn(persisted)
                     persisted
                 }
@@ -1822,6 +1900,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     } else if (persisted.reminderAt <= 0L && persisted.id > 0L) {
                         NoteReminderScheduler.cancelReminder(getApplication(), persisted.id)
                     }
+                    captureVersionSnapshotIfMeaningful(persisted, isManual = false, forceSaveTrigger = true)
                     syncNoteUpsertIfSignedIn(persisted)
                     persisted
                 }
@@ -1982,6 +2061,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 val candidateImages = NoteImageStorageManager.extractImagePaths(note)
                 NoteReminderScheduler.cancelReminder(app, note.id)
                 repository.deleteNote(note)
+                if (note.syncId.isNotBlank()) {
+                    noteVersionDao.deleteVersionsForSyncId(note.syncId)
+                }
                 if (candidateImages.isNotEmpty()) {
                     val remainingVaultMeta = vaultDao.getAllVaultItemsOnce().mapNotNull {
                         LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
@@ -2005,7 +2087,12 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 val app = getApplication<Application>()
                 val items = repository.getTrashedNotesOnce()
                 val candidateImages = items.flatMap { NoteImageStorageManager.extractImagePaths(it) }.distinct()
-                items.forEach { NoteReminderScheduler.cancelReminder(app, it.id) }
+                items.forEach {
+                    NoteReminderScheduler.cancelReminder(app, it.id)
+                    if (it.syncId.isNotBlank()) {
+                        noteVersionDao.deleteVersionsForSyncId(it.syncId)
+                    }
+                }
                 repository.emptyTrash()
                 if (candidateImages.isNotEmpty()) {
                     val remainingVaultMeta = vaultDao.getAllVaultItemsOnce().mapNotNull {
@@ -3533,6 +3620,372 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             isAppLocked.value = false
         }
         return matches
+    }
+
+    fun verifyPasskeyForNoteAccess(input: String): Boolean = verifyPasskeyInternal(input)
+
+    fun selectFolder(folderId: Long?) {
+        selectedFolderId.value = folderId
+    }
+
+    fun createFolder(name: String, parentFolderId: Long? = null, colorArgb: Long = 0L) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val createdId = withContext(Dispatchers.IO) {
+                val now = System.currentTimeMillis()
+                noteFolderDao.insertFolder(
+                    NoteFolderEntity(
+                        name = trimmed,
+                        parentFolderId = parentFolderId,
+                        colorArgb = colorArgb,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+            if (createdId > 0L) {
+                showSnackbar(
+                    translateText(
+                        appLanguage.value,
+                        ar = "تم إنشاء المجلد \"$trimmed\" 📁",
+                        fr = "Dossier « $trimmed » créé 📁",
+                        en = "Folder \"$trimmed\" created 📁",
+                        tzm = "Akaram \"$trimmed\" yettwaxdem 📁"
+                    )
+                )
+            }
+        }
+    }
+
+    fun renameFolder(folder: NoteFolderEntity, newName: String, newColorArgb: Long = folder.colorArgb) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                noteFolderDao.updateFolder(
+                    folder.copy(
+                        name = trimmed,
+                        colorArgb = newColorArgb,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تم تحديث المجلد",
+                    fr = "Dossier mis à jour",
+                    en = "Folder updated",
+                    tzm = "Akaram yettwaṣeggem"
+                )
+            )
+        }
+    }
+
+    fun deleteFolder(folder: NoteFolderEntity) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                noteFolderDao.reparentChildren(folder.id, folder.parentFolderId)
+                repository.reassignFolderForNotes(folder.id, folder.parentFolderId)
+                noteFolderDao.deleteFolderById(folder.id)
+            }
+            if (selectedFolderId.value == folder.id) {
+                selectedFolderId.value = folder.parentFolderId
+            }
+            if (editingNote.value?.folderId == folder.id) {
+                editingNote.value = editingNote.value?.copy(folderId = folder.parentFolderId)
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تم حذف المجلد ونقل الملاحظات للأعلى",
+                    fr = "Dossier supprimé et notes déplacées",
+                    en = "Folder deleted; notes moved up",
+                    tzm = "Akaram yettwakkes"
+                )
+            )
+        }
+    }
+
+    fun moveNoteToFolder(note: NoteEntity, targetFolderId: Long?) {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                noteSaveMutex.withLock {
+                    val current = (if (note.id > 0L) repository.getNoteByIdOnce(note.id) else null) ?: note
+                    val ensuredSyncId = current.syncId.ifBlank { UUID.randomUUID().toString() }
+                    val updated = current.copy(
+                        folderId = targetFolderId,
+                        updatedAt = System.currentTimeMillis(),
+                        syncId = ensuredSyncId
+                    )
+                    val id = repository.insertOrUpdate(updated)
+                    val persisted = if (updated.id == 0L && id > 0L) updated.copy(id = id) else updated
+                    syncNoteUpsertIfSignedIn(persisted)
+                    persisted
+                }
+            }
+            if (editingNote.value?.id == saved.id || editingNote.value?.syncId == saved.syncId) {
+                editingNote.value = saved
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = if (targetFolderId == null) "تمت إزالة الملاحظة من المجلد" else "تم نقل الملاحظة إلى المجلد 📁",
+                    fr = if (targetFolderId == null) "Note retirée du dossier" else "Note déplacée dans le dossier 📁",
+                    en = if (targetFolderId == null) "Note removed from folder" else "Note moved to folder 📁",
+                    tzm = if (targetFolderId == null) "Tazmilt tettwakkes seg ukaram" else "Tazmilt tettwawezzen ɣer ukaram 📁"
+                )
+            )
+        }
+    }
+
+    fun moveNotesToFolderBatch(notes: List<NoteEntity>, targetFolderId: Long?) {
+        if (notes.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val ids = notes.map { it.id }.filter { it > 0L }
+                val now = System.currentTimeMillis()
+                if (ids.isNotEmpty()) {
+                    repository.moveNotesToFolder(ids, targetFolderId, now)
+                }
+                notes.forEach { n ->
+                    syncNoteUpsertIfSignedIn(n.copy(folderId = targetFolderId, updatedAt = now))
+                }
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تم نقل ${notes.size} ملاحظة إلى المجلد 📁",
+                    fr = "${notes.size} notes déplacées 📁",
+                    en = "Moved ${notes.size} notes to folder 📁",
+                    tzm = "${notes.size} n tezmiltin ttwawezzenent 📁"
+                )
+            )
+        }
+    }
+
+    fun toggleNoteLock(note: NoteEntity) {
+        val nextLocked = !note.isLocked
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                noteSaveMutex.withLock {
+                    val current = (if (note.id > 0L) repository.getNoteByIdOnce(note.id) else null) ?: note
+                    val ensuredSyncId = current.syncId.ifBlank { UUID.randomUUID().toString() }
+                    val updated = current.copy(
+                        isLocked = nextLocked,
+                        updatedAt = System.currentTimeMillis(),
+                        syncId = ensuredSyncId
+                    )
+                    val id = repository.insertOrUpdate(updated)
+                    val persisted = if (updated.id == 0L && id > 0L) updated.copy(id = id) else updated
+                    syncNoteUpsertIfSignedIn(persisted)
+                    persisted
+                }
+            }
+            if (editingNote.value?.id == saved.id || editingNote.value?.syncId == saved.syncId) {
+                editingNote.value = saved
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = if (nextLocked) "تم قفل الملاحظة بالبصمة 🔒" else "تم فتح قفل الملاحظة 🔓",
+                    fr = if (nextLocked) "Note verrouillée par biométrie 🔒" else "Verrouillage retiré 🔓",
+                    en = if (nextLocked) "Note locked with privacy lock 🔒" else "Note lock removed 🔓",
+                    tzm = if (nextLocked) "Tazmilt tettwaqfel 🔒" else "Tazmilt teldi 🔓"
+                )
+            )
+        }
+    }
+
+    fun observeNoteVersions(syncId: String): kotlinx.coroutines.flow.Flow<List<NoteVersionEntity>> {
+        if (syncId.isBlank()) return kotlinx.coroutines.flow.flowOf(emptyList())
+        return noteVersionDao.getVersionsForSyncId(syncId)
+    }
+
+    private suspend fun captureVersionSnapshotIfMeaningful(
+        note: NoteEntity,
+        isManual: Boolean,
+        forceSaveTrigger: Boolean = false
+    ) {
+        if (note.syncId.isBlank()) return
+        if (note.title.isEmpty() && !NotePagesCodec.hasAnyContent(note.content, note.pagesJson) && note.checklistJson.isBlank()) {
+            return
+        }
+        val latest = noteVersionDao.getLatestVersionOnce(note.syncId)
+        val sameAsLatest = latest != null &&
+            latest.title == note.title &&
+            latest.content == note.content &&
+            latest.pagesJson == note.pagesJson &&
+            latest.checklistJson == note.checklistJson
+        if (sameAsLatest && !isManual) return
+
+        if (!isManual && !forceSaveTrigger && latest != null) {
+            val elapsedMs = System.currentTimeMillis() - latest.createdAt
+            val lengthDelta = kotlin.math.abs(latest.content.length - note.content.length)
+            if (elapsedMs < 120_000L && lengthDelta < 150) {
+                return
+            }
+        }
+
+        noteVersionDao.insertVersion(
+            NoteVersionEntity(
+                noteSyncId = note.syncId,
+                noteId = note.id,
+                title = note.title,
+                content = note.content,
+                pagesJson = note.pagesJson,
+                checklistJson = note.checklistJson,
+                category = note.category,
+                isManualCheckpoint = isManual,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        noteVersionDao.trimOldVersions(note.syncId, 20)
+    }
+
+    fun saveManualVersionCheckpoint(
+        note: NoteEntity,
+        currentTitle: String = note.title,
+        currentContent: String = note.content,
+        currentPagesJson: String = note.pagesJson,
+        currentChecklist: List<ChecklistItem> = ChecklistItem.jsonToList(note.checklistJson),
+        currentCategory: String = note.category
+    ) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val snapshotSource = note.copy(
+                    title = currentTitle,
+                    content = currentContent,
+                    pagesJson = currentPagesJson,
+                    checklistJson = ChecklistItem.listToJson(currentChecklist.filter { it.text.isNotEmpty() }),
+                    category = currentCategory,
+                    syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
+                )
+                captureVersionSnapshotIfMeaningful(snapshotSource, isManual = true)
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تم حفظ نقطة استعادة جديدة 🕒",
+                    fr = "Point de restauration enregistré 🕒",
+                    en = "Checkpoint snapshot saved 🕒",
+                    tzm = "Tazmilt n tuɣalin tettwaḥfeḍ 🕒"
+                )
+            )
+        }
+    }
+
+    fun restoreNoteVersion(version: NoteVersionEntity) {
+        val current = editingNote.value ?: return
+        viewModelScope.launch {
+            val restored = withContext(Dispatchers.IO) {
+                noteSaveMutex.withLock {
+                    captureVersionSnapshotIfMeaningful(current, isManual = true)
+                    val updated = current.copy(
+                        title = version.title,
+                        content = version.content,
+                        pagesJson = version.pagesJson,
+                        checklistJson = version.checklistJson,
+                        category = version.category.ifBlank { current.category },
+                        updatedAt = System.currentTimeMillis()
+                    )
+                    val id = repository.insertOrUpdate(updated)
+                    val persisted = if (updated.id == 0L && id > 0L) updated.copy(id = id) else updated
+                    syncNoteUpsertIfSignedIn(persisted)
+                    persisted
+                }
+            }
+            editingNote.value = restored
+            editorExternalSyncNonce.value = editorExternalSyncNonce.value + 1L
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تمت استعادة النسخة المحددة ✨",
+                    fr = "Version restaurée avec succès ✨",
+                    en = "Version restored successfully ✨",
+                    tzm = "Tameddurt tettwaɛawed s rrbeḥ ✨"
+                )
+            )
+        }
+    }
+
+    fun applyAiTextToEditingNote(aiText: String, replaceExisting: Boolean = false) {
+        val clean = aiText.trim()
+        if (clean.isEmpty()) return
+        val current = editingNote.value
+        if (current == null) {
+            val firstLine = clean.lineSequence().firstOrNull()?.take(60).orEmpty()
+            openNewNoteWithInitialContent(initialTitle = firstLine, initialContent = clean)
+            return
+        }
+        val currentPages = NotePagesCodec.decodeDraftPages(current.content, current.pagesJson).toMutableList()
+        if (currentPages.isEmpty()) {
+            currentPages.add(NotePagesCodec.DraftPage("", ""))
+        }
+        if (replaceExisting) {
+            currentPages[0] = currentPages[0].copy(body = clean)
+            val encodedEntries = listOf(NotePagesCodec.encodePageEntry(currentPages[0].title, currentPages[0].body))
+            editingNote.value = current.copy(
+                content = encodedEntries.firstOrNull().orEmpty(),
+                pagesJson = "",
+                updatedAt = System.currentTimeMillis()
+            )
+        } else {
+            val lastIdx = currentPages.lastIndex
+            val oldBody = currentPages[lastIdx].body
+            val nextBody = if (oldBody.isBlank()) clean else "$oldBody\n\n$clean"
+            currentPages[lastIdx] = currentPages[lastIdx].copy(body = nextBody)
+            val encodedEntries = currentPages.map { NotePagesCodec.encodePageEntry(it.title, it.body) }
+            editingNote.value = current.copy(
+                content = encodedEntries.firstOrNull().orEmpty(),
+                pagesJson = NotePagesCodec.encodeExtraPages(encodedEntries),
+                updatedAt = System.currentTimeMillis()
+            )
+        }
+        editorExternalSyncNonce.value = editorExternalSyncNonce.value + 1L
+        showSnackbar(
+            if (isArabic.value) "تمت إضافة رد المساعد إلى الملاحظة ✨"
+            else "AI result applied to note ✨"
+        )
+    }
+
+    fun applyAiChecklistToEditingNote(items: List<String>) {
+        val cleanItems = items.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanItems.isEmpty()) return
+        val current = editingNote.value
+        if (current == null) {
+            val newJson = ChecklistItem.listToJson(cleanItems.map { ChecklistItem(text = it, isDone = false) })
+            val now = System.currentTimeMillis()
+            editingNote.value = NoteEntity(
+                title = if (isArabic.value) "قائمة مهام AI" else "AI Action Checklist",
+                content = "",
+                category = if (isArabic.value) "مهام" else "Todo",
+                colorPreset = GlassTint.FROST.id,
+                checklistJson = newJson,
+                createdAt = now,
+                updatedAt = now,
+                syncId = UUID.randomUUID().toString(),
+                folderId = selectedFolderId.value?.takeIf { it > 0L }
+            )
+            isCreatingNew.value = true
+            return
+        }
+        val existing = ChecklistItem.jsonToList(current.checklistJson).toMutableList()
+        cleanItems.forEach { line ->
+            if (existing.none { it.text.equals(line, ignoreCase = true) }) {
+                existing.add(ChecklistItem(text = line, isDone = false))
+            }
+        }
+        editingNote.value = current.copy(
+            checklistJson = ChecklistItem.listToJson(existing),
+            updatedAt = System.currentTimeMillis()
+        )
+        editorExternalSyncNonce.value = editorExternalSyncNonce.value + 1L
+        showSnackbar(
+            if (isArabic.value) "تمت إضافة ${cleanItems.size} مهام إلى الملاحظة ✓"
+            else "Added ${cleanItems.size} checklist items ✓"
+        )
     }
 
     fun markVaultUnlocked() {

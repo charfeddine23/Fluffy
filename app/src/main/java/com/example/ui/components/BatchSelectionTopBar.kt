@@ -73,6 +73,7 @@ fun BatchSelectionTopBar(
     onPinSelected: (() -> Unit)? = null,
     onFavoriteSelected: (() -> Unit)? = null,
     onMoveCategorySelected: ((String) -> Unit)? = null,
+    onMoveFolderSelected: (() -> Unit)? = null,
     onMoveVaultSelected: (() -> Unit)? = null,
     moveVaultLabel: String = tr("للخزنة", "Coffre", "Vault", "Vault"),
     moveVaultToNotes: Boolean = false,
@@ -268,6 +269,17 @@ fun BatchSelectionTopBar(
                     fillColor = Color.Transparent,
                     testTag = "batch_category_btn",
                     onClick = { showCategoryDialog = true }
+                )
+            }
+            if (onMoveFolderSelected != null) {
+                BatchTopActionPill(
+                    icon = Icons.Default.DriveFileMove,
+                    label = tr("مجلد", "Dossier", "Folder", "Akaram"),
+                    tint = Color(0xFF818CF8),
+                    labelColor = textColor,
+                    fillColor = Color.Transparent,
+                    testTag = "batch_folder_btn",
+                    onClick = onMoveFolderSelected
                 )
             }
             if (onMoveVaultSelected != null) {

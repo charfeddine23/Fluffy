@@ -276,6 +276,8 @@ object FirebaseSyncRepository {
             "isDeleted" to note.isDeleted,
             "deletedAt" to note.deletedAt,
             "reminderAt" to note.reminderAt,
+            "folderId" to note.folderId,
+            "isLocked" to note.isLocked,
             "checklistJson" to note.checklistJson,
             "audioDurationSec" to cloudAudioDuration,
             "audioByteSize" to cloudAudioByteSize,
@@ -667,7 +669,9 @@ object FirebaseSyncRepository {
             sortOrder = getLong("sortOrder") ?: 0L,
             isDeleted = getBoolean("isDeleted") ?: false,
             deletedAt = getLong("deletedAt") ?: 0L,
-            reminderAt = getLong("reminderAt") ?: 0L
+            reminderAt = getLong("reminderAt") ?: 0L,
+            folderId = getLong("folderId")?.takeIf { it > 0L },
+            isLocked = getBoolean("isLocked") ?: false
         )
     }
 

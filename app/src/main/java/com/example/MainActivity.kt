@@ -19,7 +19,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,9 +45,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.auth.BiometricAuthManager
 import com.example.auth.BiometricAvailability
+import com.example.data.model.ChecklistItem
 import com.example.data.model.NoteEntity
+import com.example.data.model.NotePagesCodec
+import com.example.data.storage.NoteImageStorageManager
+import com.example.ui.components.AiAssistantSheet
 import com.example.ui.components.FirebaseAuthDialog
+import com.example.ui.components.FlashcardsStudySheet
+import com.example.ui.components.FolderManagerAndPickerDialog
+import com.example.ui.components.KnowledgeGraphSheet
+import com.example.ui.components.NoteVersionHistorySheet
 import com.example.ui.components.PremiumUpgradeDialog
+import com.example.ui.components.SingleNoteUnlockDialog
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.AccountProfileScreen
 import com.example.ui.screens.ArchiveScreen
@@ -58,15 +71,24 @@ import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.AppearanceCatalog
 import com.example.ui.theme.FluffyTheme
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.tr
 import com.example.ui.theme.translateText
 import com.example.reminders.NoteReminderScheduler
 import com.example.update.AppUpdateManager
 import com.example.utils.AppLockSuppression
+import com.example.utils.IncomingSharePayload
+import com.example.utils.ShareIntentParser
 import com.example.viewmodel.FluffyViewModel
 import com.example.widget.FluffyWidgetIntentContract
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
 import com.charfeddine.fluffy.scanner.ui.components.ScannerRootHost
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+
+private sealed interface AiLaunchTarget {
+    data object General : AiLaunchTarget
+    data class NoteContext(val note: NoteEntity) : AiLaunchTarget
+}
 
 private sealed interface FluffyScreenState {
     data object Welcome : FluffyScreenState
@@ -86,6 +108,7 @@ class MainActivity : FragmentActivity() {
     private val pendingNotificationNoteId = MutableStateFlow<Long?>(null)
     private val pendingExternalPdfUri = MutableStateFlow<Uri?>(null)
     private val pendingWidgetAction = MutableStateFlow<Pair<String, Long>?>(null)
+    private val pendingIncomingShare = MutableStateFlow<IncomingSharePayload?>(null)
 
     private fun extractReminderNoteId(intent: Intent?): Long? {
         val raw = intent?.getLongExtra(NoteReminderScheduler.EXTRA_NOTE_ID, -1L) ?: -1L
@@ -126,15 +149,20 @@ class MainActivity : FragmentActivity() {
         extractWidgetAction(intent)?.let { widgetReq ->
             pendingWidgetAction.value = widgetReq
         }
+        ShareIntentParser.parse(intent, contentResolver)?.let { sharePayload ->
+            pendingIncomingShare.value = sharePayload
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.ai.configureAppCheck(this, intent)
         biometricAuthManager = BiometricAuthManager(this)
         if (savedInstanceState == null) {
             pendingNotificationNoteId.value = extractReminderNoteId(intent)
             pendingExternalPdfUri.value = extractIncomingPdfUri(intent)
             pendingWidgetAction.value = extractWidgetAction(intent)
+            pendingIncomingShare.value = ShareIntentParser.parse(intent, contentResolver)
         }
         enableEdgeToEdge()
 
@@ -189,9 +217,21 @@ class MainActivity : FragmentActivity() {
             val snackbarMessage by viewModel.snackbarMessage.collectAsState()
             val appearanceConfig by viewModel.appearanceConfig.collectAsState()
             val allActiveNotes by viewModel.allActiveNotes.collectAsState()
+            val allFolders by viewModel.allFolders.collectAsState()
+            val pendingLockedNoteUnlock by viewModel.pendingLockedNoteUnlock.collectAsState()
+            val editorExternalSyncNonce by viewModel.editorExternalSyncNonce.collectAsState()
+            val incomingShare by pendingIncomingShare.collectAsState()
             val systemIsDark = isSystemInDarkTheme()
             val context = LocalContext.current
             val lifecycleOwner = LocalLifecycleOwner.current
+            val mainScope = rememberCoroutineScope()
+
+            var activeVersionHistoryNote by remember { mutableStateOf<NoteEntity?>(null) }
+            var showEditorFolderPicker by remember { mutableStateOf(false) }
+            var aiLaunchTarget by remember { mutableStateOf<AiLaunchTarget?>(null) }
+            var flashcardsTargetNote by remember { mutableStateOf<NoteEntity?>(null) }
+            var showKnowledgeGraph by remember { mutableStateOf(false) }
+            var pendingSharedImagesChooser by remember { mutableStateOf<List<Uri>?>(null) }
 
             LaunchedEffect(systemIsDark, appearanceConfig.themeMode) {
                 viewModel.syncSystemDarkModeIfNeeded(systemIsDark)
@@ -293,6 +333,34 @@ class MainActivity : FragmentActivity() {
                     isExternalPdfSessionActive = true
                     viewModel.openScannerHub()
                     scannerViewModel.openExternalPdfUri(targetUri, isArabic = isArabic)
+                }
+            }
+
+            LaunchedEffect(incomingShare, isAppLocked, currentUser, isGuestMode) {
+                val share = incomingShare ?: return@LaunchedEffect
+                if (isAppLocked) return@LaunchedEffect
+                when (share) {
+                    is IncomingSharePayload.PdfShare -> {
+                        pendingIncomingShare.value = null
+                        isExternalPdfSessionActive = true
+                        viewModel.openScannerHub()
+                        scannerViewModel.openExternalPdfUri(share.uri, isArabic = isArabic)
+                    }
+                    is IncomingSharePayload.TextShare -> {
+                        if (currentUser != null || isGuestMode) {
+                            pendingIncomingShare.value = null
+                            viewModel.openNewNoteWithInitialContent(
+                                initialTitle = share.title,
+                                initialContent = share.body
+                            )
+                        }
+                    }
+                    is IncomingSharePayload.ImagesShare -> {
+                        if (currentUser != null || isGuestMode) {
+                            pendingIncomingShare.value = null
+                            pendingSharedImagesChooser = share.uris
+                        }
+                    }
                 }
             }
 
@@ -494,7 +562,7 @@ class MainActivity : FragmentActivity() {
                                                 archivedNotes = archivedNotes,
                                                 isDark = effectiveIsDark,
                                                 isArabic = isArabic,
-                                                onOpenNote = { note -> viewModel.openExistingNote(note) },
+                                                onOpenNote = { note -> viewModel.requestOpenNote(note) },
                                                 onUnarchiveNote = { note -> viewModel.toggleArchive(note) },
                                                 onMoveToVault = { note -> viewModel.moveNoteToVault(note) },
                                                 onMoveToTrash = { note -> viewModel.deleteNoteDirectly(note) },
@@ -835,11 +903,27 @@ class MainActivity : FragmentActivity() {
                                                 },
                                                 allNotes = allActiveNotes,
                                                 onOpenLinkedNote = { target ->
-                                                    viewModel.openExistingNote(target)
+                                                    viewModel.requestOpenNote(target)
                                                 },
                                                 onFilterByTag = { tag ->
                                                     viewModel.selectCategory("TAG:$tag")
                                                     viewModel.closeEditor()
+                                                },
+                                                externalContentNonce = editorExternalSyncNonce,
+                                                onOpenAiAssistant = { currentNote ->
+                                                    aiLaunchTarget = AiLaunchTarget.NoteContext(currentNote)
+                                                },
+                                                onOpenFlashcards = { currentNote ->
+                                                    flashcardsTargetNote = currentNote
+                                                },
+                                                onOpenVersionHistory = { currentNote ->
+                                                    activeVersionHistoryNote = currentNote
+                                                },
+                                                onOpenFolderPicker = {
+                                                    showEditorFolderPicker = true
+                                                },
+                                                onToggleNoteLock = { currentNote ->
+                                                    viewModel.toggleNoteLock(currentNote)
                                                 }
                                             )
                                         }
@@ -893,6 +977,12 @@ class MainActivity : FragmentActivity() {
                                                 onOpenPdfStudio = {
                                                     viewModel.openScannerHub()
                                                     scannerViewModel.openPdfLibrary()
+                                                },
+                                                onOpenKnowledgeGraph = {
+                                                    showKnowledgeGraph = true
+                                                },
+                                                onOpenFreeAi = {
+                                                    aiLaunchTarget = AiLaunchTarget.General
                                                 }
                                             )
                                         }
@@ -940,6 +1030,238 @@ class MainActivity : FragmentActivity() {
                                     onRedeemCode = { code -> viewModel.redeemPremiumCode(code) },
                                     onDismiss = { viewModel.closePremiumUpgradeDialog() }
                                 )
+
+                                // Single-Note Biometric / Passkey Unlock Gate
+                                SingleNoteUnlockDialog(
+                                    note = pendingLockedNoteUnlock,
+                                    isDark = effectiveIsDark,
+                                    hasVaultPasskey = hasVaultPasskey,
+                                    lockoutUntilMs = vaultPasskeyLockoutUntilMs,
+                                    onTriggerBiometric = { onSuccess, onError ->
+                                        val availability = biometricAuthManager.checkAvailability()
+                                        if (availability == BiometricAvailability.AVAILABLE) {
+                                            AppLockSuppression.markExternalSystemFlow()
+                                            biometricAuthManager.promptBiometricAuth(
+                                                title = translateText(
+                                                    appLanguage,
+                                                    ar = "فتح ملاحظة محمية",
+                                                    fr = "Ouvrir une note protégée",
+                                                    en = "Unlock Protected Note",
+                                                    tzm = "Ldi tazmilt tettwaḥerzen"
+                                                ),
+                                                subtitle = translateText(
+                                                    appLanguage,
+                                                    ar = "أكّد هويتك لعرض محتوى الملاحظة",
+                                                    fr = "Confirmez votre identité pour lire cette note",
+                                                    en = "Confirm your identity to read this note",
+                                                    tzm = "Sentem timagit-ik i wakken ad teɣreḍ"
+                                                ),
+                                                onSuccess = onSuccess,
+                                                onError = onError
+                                            )
+                                        } else {
+                                            onError(
+                                                translateText(
+                                                    appLanguage,
+                                                    ar = if (hasVaultPasskey) "البصمة غير متوفرة — استخدم رمز Passkey" else "قم بتعيين رمز Passkey احتياطي لفتح الملاحظة",
+                                                    fr = if (hasVaultPasskey) "Biométrie indisponible — utilisez votre Passkey" else "Configurez un Passkey pour déverrouiller",
+                                                    en = if (hasVaultPasskey) "Biometrics unavailable — enter your Passkey" else "Set a backup Passkey below to unlock",
+                                                    tzm = "Ulac adad — seqdec Passkey"
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onVerifyPasskey = { passkey -> viewModel.verifyPasskeyForNoteAccess(passkey) },
+                                    onSetPasskey = { passkey -> viewModel.setVaultPasskey(passkey) },
+                                    onUnlocked = { unlocked -> viewModel.completeLockedNoteUnlock(unlocked) },
+                                    onDismiss = { viewModel.dismissPendingLockedNoteUnlock() }
+                                )
+
+                                // Note Version History & Snapshots Sheet
+                                activeVersionHistoryNote?.let { verNote ->
+                                    val targetSyncId = verNote.syncId.ifBlank { editingNote?.syncId.orEmpty() }
+                                    val versions by remember(targetSyncId) {
+                                        viewModel.observeNoteVersions(targetSyncId)
+                                    }.collectAsState(initial = emptyList())
+                                    NoteVersionHistorySheet(
+                                        visible = true,
+                                        versions = versions,
+                                        isDark = effectiveIsDark,
+                                        isArabic = isArabic,
+                                        onSaveCheckpoint = {
+                                            viewModel.saveManualVersionCheckpoint(
+                                                note = verNote,
+                                                currentTitle = verNote.title,
+                                                currentContent = verNote.content,
+                                                currentPagesJson = verNote.pagesJson,
+                                                currentChecklist = ChecklistItem.jsonToList(verNote.checklistJson),
+                                                currentCategory = verNote.category
+                                            )
+                                        },
+                                        onRestoreVersion = { selectedVer ->
+                                            viewModel.restoreNoteVersion(selectedVer)
+                                            activeVersionHistoryNote = null
+                                        },
+                                        onDismiss = { activeVersionHistoryNote = null }
+                                    )
+                                }
+
+                                // Move Current Editor Note to Nested Folder Dialog
+                                val currentEditor = editingNote
+                                FolderManagerAndPickerDialog(
+                                    visible = showEditorFolderPicker && currentEditor != null,
+                                    folders = allFolders,
+                                    currentFolderId = currentEditor?.folderId,
+                                    isPickerMode = true,
+                                    isDark = effectiveIsDark,
+                                    onDismiss = { showEditorFolderPicker = false },
+                                    onCreateFolder = { name, parentId, colorArgb ->
+                                        viewModel.createFolder(name, parentId, colorArgb)
+                                    },
+                                    onRenameFolder = { folder, newName, colorArgb ->
+                                        viewModel.renameFolder(folder, newName, colorArgb)
+                                    },
+                                    onDeleteFolder = { folder ->
+                                        viewModel.deleteFolder(folder)
+                                    },
+                                    onSelectTargetFolder = { targetFolderId ->
+                                        currentEditor?.let { viewModel.moveNoteToFolder(it, targetFolderId) }
+                                        showEditorFolderPicker = false
+                                    }
+                                )
+
+                                // Free AI Assistant Sheet (General + Editor Note Context)
+                                val currentAiTarget = aiLaunchTarget
+                                if (currentAiTarget != null) {
+                                    val noteCtx = (currentAiTarget as? AiLaunchTarget.NoteContext)?.note
+                                    val noteContextBody = remember(noteCtx, isArabic) {
+                                        if (noteCtx == null) "" else {
+                                            NotePagesCodec.buildShareableDraftText(
+                                                title = noteCtx.title,
+                                                rawPages = NotePagesCodec.decodePages(noteCtx.content, noteCtx.pagesJson),
+                                                checklist = ChecklistItem.jsonToList(noteCtx.checklistJson),
+                                                isArabic = isArabic
+                                            )
+                                        }
+                                    }
+                                    AiAssistantSheet(
+                                        visible = true,
+                                        isDark = effectiveIsDark,
+                                        isArabic = isArabic,
+                                        contextTitle = noteCtx?.title.orEmpty(),
+                                        noteContextText = noteContextBody,
+                                        onDismiss = { aiLaunchTarget = null },
+                                        onInsertToNote = if (noteCtx != null) { aiText ->
+                                            viewModel.applyAiTextToEditingNote(aiText, replaceExisting = false)
+                                        } else null,
+                                        onReplaceNote = if (noteCtx != null) { aiText ->
+                                            viewModel.applyAiTextToEditingNote(aiText, replaceExisting = true)
+                                        } else null,
+                                        onAddChecklistItems = if (noteCtx != null) { items ->
+                                            viewModel.applyAiChecklistToEditingNote(items)
+                                        } else null,
+                                        onSaveAsNewNote = if (noteCtx == null) { newTitle, newBody ->
+                                            viewModel.openNewNoteWithInitialContent(
+                                                initialTitle = newTitle,
+                                                initialContent = newBody
+                                            )
+                                        } else null
+                                    )
+                                }
+
+                                // Flashcards Study Mode Sheet
+                                FlashcardsStudySheet(
+                                    visible = flashcardsTargetNote != null,
+                                    note = flashcardsTargetNote,
+                                    isDark = effectiveIsDark,
+                                    isArabic = isArabic,
+                                    onDismiss = { flashcardsTargetNote = null }
+                                )
+
+                                // Interactive Knowledge Graph (#Tags & [[Backlinks]])
+                                KnowledgeGraphSheet(
+                                    visible = showKnowledgeGraph,
+                                    notes = allActiveNotes,
+                                    isDark = effectiveIsDark,
+                                    isArabic = isArabic,
+                                    onOpenNote = { targetNote ->
+                                        viewModel.requestOpenNote(targetNote)
+                                    },
+                                    onFilterByTag = { tag ->
+                                        viewModel.selectCategory("TAG:$tag")
+                                    },
+                                    onDismiss = { showKnowledgeGraph = false }
+                                )
+
+                                // Incoming Android Share Sheet Images Chooser
+                                pendingSharedImagesChooser?.let { sharedUris ->
+                                    AlertDialog(
+                                        onDismissRequest = { pendingSharedImagesChooser = null },
+                                        title = {
+                                            Text(
+                                                translateText(
+                                                    appLanguage,
+                                                    ar = "استيراد ${sharedUris.size} صور",
+                                                    fr = "Importer ${sharedUris.size} images",
+                                                    en = "Import ${sharedUris.size} Shared Image(s)",
+                                                    tzm = "Kter-d ${sharedUris.size} n tugniwin"
+                                                )
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                translateText(
+                                                    appLanguage,
+                                                    ar = "اختر كيف تريد استلام الصور المشتركة:",
+                                                    fr = "Choisissez où enregistrer les images partagées :",
+                                                    en = "Choose how to handle the shared images:",
+                                                    tzm = "Fren amek ara teḥrezḍ tugniwin-a:"
+                                                )
+                                            )
+                                        },
+                                        confirmButton = {
+                                            TextButton(
+                                                onClick = {
+                                                    val urisCopy = sharedUris
+                                                    pendingSharedImagesChooser = null
+                                                    mainScope.launch {
+                                                        val stored = urisCopy.mapNotNull { uri ->
+                                                            NoteImageStorageManager.copyImageUriToInternalStorage(context, uri)
+                                                        }
+                                                        if (stored.isEmpty()) {
+                                                            viewModel.showSnackbar(
+                                                                if (isArabic) "تعذّر قراءة الصور المشتركة"
+                                                                else "Could not read shared images"
+                                                            )
+                                                        } else {
+                                                            val markdownBody = stored.joinToString("\n\n") { img ->
+                                                                "![${img.displayName}](${img.filePath})"
+                                                            }
+                                                            viewModel.openNewNoteWithInitialContent(
+                                                                initialTitle = if (isArabic) "صور مستوردة" else "Shared Images",
+                                                                initialContent = markdownBody
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            ) {
+                                                Text(tr("ملاحظة جديدة", "Nouvelle note", "New Note", "Tazmilt tamaynut"))
+                                            }
+                                        },
+                                        dismissButton = {
+                                            TextButton(
+                                                onClick = {
+                                                    val urisCopy = sharedUris
+                                                    pendingSharedImagesChooser = null
+                                                    viewModel.openScannerHub()
+                                                    scannerViewModel.importDeviceFiles(urisCopy, appendToDocId = null, isArabic = isArabic)
+                                                }
+                                            ) {
+                                                Text(tr("ماسح المستندات", "Scanner", "Document Scanner", "Amseḍru"))
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

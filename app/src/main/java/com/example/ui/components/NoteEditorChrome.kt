@@ -39,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.CenterFocusStrong
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatStrikethrough
 import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -67,6 +70,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Toc
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.DropdownMenu
@@ -150,6 +154,12 @@ fun EditorTopAppBar(
     isFindOpen: Boolean = false,
     onToggleFind: () -> Unit = {},
     onOpenOutline: () -> Unit = {},
+    isNoteLocked: Boolean = false,
+    onOpenAiAssistant: (() -> Unit)? = null,
+    onOpenFlashcards: (() -> Unit)? = null,
+    onOpenVersionHistory: (() -> Unit)? = null,
+    onOpenFolderPicker: (() -> Unit)? = null,
+    onToggleNoteLock: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -610,6 +620,130 @@ fun EditorTopAppBar(
                             onOpenOutline()
                         }
                     )
+
+                    if (onOpenAiAssistant != null) {
+                        DropdownMenuItem(
+                            modifier = Modifier.testTag("editor_menu_ai_assistant"),
+                            text = {
+                                Text(
+                                    text = tr("مساعد AI المجاني", "Assistant IA gratuit", "Free AI Assistant", "Amallal AI"),
+                                    color = accentColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = accentColor
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenAiAssistant()
+                            }
+                        )
+                    }
+
+                    if (onOpenFlashcards != null) {
+                        DropdownMenuItem(
+                            modifier = Modifier.testTag("editor_menu_flashcards"),
+                            text = {
+                                Text(
+                                    text = tr("بطاقات الاستذكار", "Cartes mémoire", "Study Flashcards", "Tikarḍiwin n ulmad"),
+                                    color = textColor,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Style,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF59E0B)
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenFlashcards()
+                            }
+                        )
+                    }
+
+                    if (onOpenVersionHistory != null) {
+                        DropdownMenuItem(
+                            modifier = Modifier.testTag("editor_menu_version_history"),
+                            text = {
+                                Text(
+                                    text = tr("سجل النسخ", "Historique des versions", "Version History", "Amazray"),
+                                    color = textColor,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.History,
+                                    contentDescription = null,
+                                    tint = accentColor
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenVersionHistory()
+                            }
+                        )
+                    }
+
+                    if (onOpenFolderPicker != null && !isVaultNote) {
+                        DropdownMenuItem(
+                            modifier = Modifier.testTag("editor_menu_folder"),
+                            text = {
+                                Text(
+                                    text = tr("نقل إلى مجلد", "Déplacer vers un dossier", "Assign Folder", "Smutti ɣer ukaram"),
+                                    color = textColor,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.DriveFileMove,
+                                    contentDescription = null,
+                                    tint = Color(0xFF818CF8)
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onOpenFolderPicker()
+                            }
+                        )
+                    }
+
+                    if (onToggleNoteLock != null && !isVaultNote) {
+                        DropdownMenuItem(
+                            modifier = Modifier.testTag("editor_menu_note_lock"),
+                            text = {
+                                Text(
+                                    text = if (isNoteLocked) {
+                                        tr("إلغاء قفل الملاحظة", "Retirer le verrou", "Unlock Note", "Kkes asekkeṛ")
+                                    } else {
+                                        tr("قفل الملاحظة بالبصمة", "Verrouiller la note", "Lock Note", "Sekkeṛ tazmilt")
+                                    },
+                                    color = if (isNoteLocked) Color(0xFF10B981) else textColor,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (isNoteLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = if (isNoteLocked) Color(0xFF10B981) else Color(0xFFC084FC)
+                                )
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onToggleNoteLock()
+                            }
+                        )
+                    }
 
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),

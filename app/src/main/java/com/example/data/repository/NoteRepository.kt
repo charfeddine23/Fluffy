@@ -66,4 +66,13 @@ class NoteRepository(private val noteDao: NoteDao) {
     suspend fun toggleFavorite(note: NoteEntity) {
         noteDao.updateNote(note.copy(isFavorite = !note.isFavorite, updatedAt = System.currentTimeMillis()))
     }
+
+    suspend fun moveNotesToFolder(
+        ids: List<Long>,
+        folderId: Long?,
+        updatedAt: Long = System.currentTimeMillis()
+    ) = noteDao.moveNotesToFolder(ids, folderId, updatedAt)
+
+    suspend fun reassignFolderForNotes(oldFolderId: Long, newFolderId: Long?) =
+        noteDao.reassignFolderForNotes(oldFolderId, newFolderId)
 }

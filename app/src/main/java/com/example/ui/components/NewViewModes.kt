@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckBox
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Shield
@@ -233,10 +235,14 @@ fun KanbanBoardView(
                                     customColorArgb = note.customColorArgb,
                                     backgroundId = note.backgroundId
                                 )
-                                val snippet = remember(note.content, note.checklistJson) {
-                                    NotePagesCodec.plainTextSnippet(note).ifBlank {
-                                        ChecklistItem.jsonToList(note.checklistJson)
-                                            .firstOrNull()?.text.orEmpty()
+                                val snippet = remember(note.content, note.checklistJson, note.isLocked, isArabic) {
+                                    if (note.isLocked) {
+                                        com.example.data.model.LockedNoteMask.maskedCardSnippet(isArabic)
+                                    } else {
+                                        NotePagesCodec.plainTextSnippet(note).ifBlank {
+                                            ChecklistItem.jsonToList(note.checklistJson)
+                                                .firstOrNull()?.text.orEmpty()
+                                        }
                                     }
                                 }
                                 val kanbanRadius = 16.dp
@@ -261,17 +267,31 @@ fun KanbanBoardView(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = note.title.ifBlank {
-                                                    snippet.lineSequence().firstOrNull().orEmpty()
-                                                }.ifBlank { tr("بدون عنوان", "Sans titre", "Untitled", "War azwel") },
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = surfaceColors.titleColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                            Row(
+                                                modifier = Modifier.weight(1f),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                if (note.isLocked) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Lock,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFFF59E0B),
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = note.title.ifBlank {
+                                                        if (note.isLocked) com.example.data.model.LockedNoteMask.lockedShortLabel(isArabic)
+                                                        else snippet.lineSequence().firstOrNull().orEmpty()
+                                                    }.ifBlank { tr("بدون عنوان", "Sans titre", "Untitled", "War azwel") },
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = surfaceColors.titleColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                             Box {
                                                 IconButton(
                                                     onClick = { showMoveMenu = true },
@@ -504,6 +524,7 @@ fun CalendarAgendaView(
     bottomPadding: Dp = 120.dp,
     onNoteClick: (NoteEntity) -> Unit,
     onNoteLongPress: (NoteEntity) -> Unit,
+    onCreateNoteOnDate: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     CalendarAgendaShell(
@@ -516,6 +537,7 @@ fun CalendarAgendaView(
         topPadding = topPadding,
         bottomPadding = bottomPadding,
         testTag = "notes_calendar",
+        onCreateForSelectedDate = onCreateNoteOnDate,
         renderItemCard = { note ->
             Box(
                 modifier = Modifier
@@ -605,6 +627,7 @@ private fun <T> CalendarAgendaShell(
     topPadding: Dp,
     bottomPadding: Dp,
     testTag: String,
+    onCreateForSelectedDate: ((Long) -> Unit)? = null,
     renderItemCard: @Composable (T) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -852,17 +875,67 @@ private fun <T> CalendarAgendaShell(
         }
 
         item(key = "calendar_agenda_header") {
-            TimelineSectionHeader(
-                label = if (dayItems.isNotEmpty()) {
-                    "${tr("جدول", "Agenda", "Schedule", "Ahil")} • $selectedDateKey"
-                } else {
-                    selectedDateKey
-                },
-                count = dayItems.size,
-                accentColor = preset.primary,
-                isDark = isDark,
-                sectionKey = "calendar_agenda"
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    TimelineSectionHeader(
+                        label = if (dayItems.isNotEmpty()) {
+                            "${tr("جدول", "Agenda", "Schedule", "Ahil")} • $selectedDateKey"
+                        } else {
+                            selectedDateKey
+                        },
+                        count = dayItems.size,
+                        accentColor = preset.primary,
+                        isDark = isDark,
+                        sectionKey = "calendar_agenda"
+                    )
+                }
+                if (onCreateForSelectedDate != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 36.dp)
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = isDark,
+                                accentTint = preset.primary,
+                                fallbackBackground = preset.primary.copy(alpha = 0.16f)
+                            )
+                            .clickable {
+                                val targetCal = Calendar.getInstance().apply {
+                                    set(Calendar.YEAR, displayedYear)
+                                    set(Calendar.MONTH, displayedMonth)
+                                    set(Calendar.DAY_OF_MONTH, selectedDayOfMonth.coerceIn(1, daysInMonth))
+                                    set(Calendar.HOUR_OF_DAY, 9)
+                                    set(Calendar.MINUTE, 0)
+                                    set(Calendar.SECOND, 0)
+                                    set(Calendar.MILLISECOND, 0)
+                                }
+                                onCreateForSelectedDate(targetCal.timeInMillis)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("calendar_quick_add_btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = tr("ملاحظة لهذا اليوم", "Ajouter ce jour", "Add for this day", "Rnu i wass-a"),
+                            tint = preset.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = tr("إضافة", "Ajouter", "Add", "Rnu"),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = preset.primary
+                        )
+                    }
+                }
+            }
         }
 
         if (dayItems.isEmpty()) {
@@ -944,8 +1017,13 @@ fun FocusDeckView(
                 customColorArgb = note.customColorArgb,
                 backgroundId = note.backgroundId
             )
-            val checklist = remember(note.checklistJson) { ChecklistItem.jsonToList(note.checklistJson) }
-            val snippet = remember(note.content, note.pagesJson) { NotePagesCodec.plainTextSnippet(note) }
+            val checklist = remember(note.checklistJson, note.isLocked) {
+                if (note.isLocked) emptyList() else ChecklistItem.jsonToList(note.checklistJson)
+            }
+            val snippet = remember(note.content, note.pagesJson, note.isLocked, isArabic) {
+                if (note.isLocked) com.example.data.model.LockedNoteMask.maskedCardSnippet(isArabic)
+                else NotePagesCodec.plainTextSnippet(note)
+            }
             val isSelected = note.id in selectedNoteIds
 
             val focusRadius = 28.dp
@@ -991,6 +1069,9 @@ fun FocusDeckView(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (note.isLocked) {
+                                    Icon(Icons.Default.Lock, "Locked", tint = Color(0xFFF59E0B), modifier = Modifier.size(16.dp))
+                                }
                                 if (note.isPinned) {
                                     Icon(Icons.Default.PushPin, "Pinned", tint = if (preset.isDark) Color(0xFFFBBF24) else Color(0xFFB45309), modifier = Modifier.size(16.dp))
                                 }
@@ -1006,7 +1087,10 @@ fun FocusDeckView(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         Text(
-                            text = note.title.ifBlank { tr("مسودة بدون عنوان", "Sans titre", "Untitled Draft", "Tira war azwel") },
+                            text = note.title.ifBlank {
+                                if (note.isLocked) com.example.data.model.LockedNoteMask.lockedShortLabel(isArabic)
+                                else tr("مسودة بدون عنوان", "Sans titre", "Untitled Draft", "Tira war azwel")
+                            },
                             fontSize = 21.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = surfaceColors.titleColor,

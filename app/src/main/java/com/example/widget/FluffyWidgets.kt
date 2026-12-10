@@ -56,9 +56,9 @@ object FluffyWidgetCache {
             val obj = JSONObject().apply {
                 put("id", note.id)
                 put("title", note.title)
-                put("snippet", NotePagesCodec.plainTextSnippet(note).take(200))
+                put("snippet", if (note.isLocked) "🔒 Content protected" else NotePagesCodec.plainTextSnippet(note).take(200))
                 put("isPinned", note.isPinned)
-                put("checklistJson", note.checklistJson)
+                put("checklistJson", if (note.isLocked) "" else note.checklistJson)
             }
             arr.put(obj)
         }

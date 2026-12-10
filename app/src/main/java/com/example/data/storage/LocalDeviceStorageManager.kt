@@ -1242,6 +1242,8 @@ object LocalDeviceStorageManager {
         put("isDeleted", n.isDeleted)
         put("deletedAt", n.deletedAt)
         put("reminderAt", n.reminderAt)
+        if (n.folderId != null) put("folderId", n.folderId) else put("folderId", JSONObject.NULL)
+        put("isLocked", n.isLocked)
         put("checklistJson", n.checklistJson)
         put("audioDurationSec", n.audioDurationSec)
         put("audioFilePath", n.audioFilePath)
@@ -1272,7 +1274,9 @@ object LocalDeviceStorageManager {
         sortOrder = obj.optLong("sortOrder", 0L),
         isDeleted = obj.optBoolean("isDeleted", false),
         deletedAt = obj.optLong("deletedAt", 0L),
-        reminderAt = obj.optLong("reminderAt", 0L)
+        reminderAt = obj.optLong("reminderAt", 0L),
+        folderId = if (obj.has("folderId") && !obj.isNull("folderId")) obj.optLong("folderId", 0L).takeIf { it > 0L } else null,
+        isLocked = obj.optBoolean("isLocked", false)
     )
 
     private fun vaultItemToJson(

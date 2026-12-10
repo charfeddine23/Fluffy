@@ -26,11 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
@@ -64,6 +66,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
+import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.NoteTagExtractor
@@ -103,7 +106,9 @@ fun SpotlightCommandSheet(
     onOpenVault: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenThemes: () -> Unit,
-    onOpenTemplates: (() -> Unit)? = null
+    onOpenTemplates: (() -> Unit)? = null,
+    onOpenKnowledgeGraph: (() -> Unit)? = null,
+    onOpenFreeAi: (() -> Unit)? = null
 ) {
     val preset = LocalAppThemePreset.current
     var query by remember { mutableStateOf("") }
@@ -112,20 +117,28 @@ fun SpotlightCommandSheet(
     val matchedNotes = remember(notes, q) {
         if (q.isEmpty()) notes.take(4)
         else notes.filter { note ->
-            note.title.lowercase().contains(q) ||
-                NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
-                note.category.lowercase().contains(q) ||
-                NoteTagExtractor.extractTags(note).any { "#${it.lowercase()}".contains(q) } ||
-                ChecklistItem.jsonToList(note.checklistJson).any { it.text.lowercase().contains(q) }
+            if (note.isLocked) {
+                note.title.lowercase().contains(q) || note.category.lowercase().contains(q)
+            } else {
+                note.title.lowercase().contains(q) ||
+                    NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
+                    note.category.lowercase().contains(q) ||
+                    NoteTagExtractor.extractTags(note).any { "#${it.lowercase()}".contains(q) } ||
+                    ChecklistItem.jsonToList(note.checklistJson).any { it.text.lowercase().contains(q) }
+            }
         }.take(12)
     }
 
     val matchedArchived = remember(archivedNotes, q) {
         if (q.isEmpty()) emptyList()
         else archivedNotes.filter { note ->
-            note.title.lowercase().contains(q) ||
-                NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
-                note.category.lowercase().contains(q)
+            if (note.isLocked) {
+                note.title.lowercase().contains(q) || note.category.lowercase().contains(q)
+            } else {
+                note.title.lowercase().contains(q) ||
+                    NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
+                    note.category.lowercase().contains(q)
+            }
         }.take(8)
     }
 
@@ -191,6 +204,20 @@ fun SpotlightCommandSheet(
                 onDismiss(); onOpenStats()
             }
         )
+        if (onOpenFreeAi != null) {
+            add(
+                SpotlightActionItem("free_ai", tr("مساعد AI", "Assistant IA", "AI Helper", "Amɛiwen AI"), Icons.Default.AutoAwesome, Color(0xFF8B5CF6)) {
+                    onDismiss(); onOpenFreeAi()
+                }
+            )
+        }
+        if (onOpenKnowledgeGraph != null) {
+            add(
+                SpotlightActionItem("knowledge_graph", tr("خريطة الروابط", "Graphe", "Knowledge Graph", "Azeṭṭa"), Icons.Default.Hub, Color(0xFF06B6D4)) {
+                    onDismiss(); onOpenKnowledgeGraph()
+                }
+            )
+        }
         add(
             SpotlightActionItem("themes", tr("السمات", "Thèmes", "Themes", "Isental"), Icons.Default.Palette, Color(0xFFFB7185)) {
                 onDismiss(); onOpenThemes()
@@ -343,11 +370,15 @@ fun SpotlightCommandSheet(
                         }
                         items(matchedNotes, key = { "n_${it.id}" }) { note ->
                             SpotlightResultRow(
-                                title = note.title.ifBlank { tr("مسودة بدون عنوان", "Sans titre", "Untitled Draft", "Tira war azwel") },
-                                subtitle = NotePagesCodec.plainTextSnippet(note).ifBlank { note.category },
-                                badge = note.category,
-                                icon = Icons.Default.EditNote,
-                                accentColor = preset.primary,
+                                title = note.title.ifBlank {
+                                    if (note.isLocked) LockedNoteMask.lockedShortLabel(isArabic)
+                                    else tr("مسودة بدون عنوان", "Sans titre", "Untitled Draft", "Tira war azwel")
+                                },
+                                subtitle = if (note.isLocked) LockedNoteMask.maskedCardSnippet(isArabic)
+                                else NotePagesCodec.plainTextSnippet(note).ifBlank { note.category },
+                                badge = if (note.isLocked) tr("مقفلة", "Verrouillée", "Locked", "Tameddelt") else note.category,
+                                icon = if (note.isLocked) Icons.Default.Lock else Icons.Default.EditNote,
+                                accentColor = if (note.isLocked) Color(0xFFF59E0B) else preset.primary,
                                 isDark = isDark,
                                 testTag = "spotlight_result_note_${note.id}",
                                 onClick = {
@@ -433,10 +464,14 @@ fun SpotlightCommandSheet(
                         }
                         items(matchedArchived, key = { "a_${it.id}" }) { note ->
                             SpotlightResultRow(
-                                title = note.title.ifBlank { tr("مؤرشف", "Archivé", "Archived", "Deg uɣbar") },
-                                subtitle = NotePagesCodec.plainTextSnippet(note).ifBlank { note.category },
+                                title = note.title.ifBlank {
+                                    if (note.isLocked) LockedNoteMask.lockedShortLabel(isArabic)
+                                    else tr("مؤرشف", "Archivé", "Archived", "Deg uɣbar")
+                                },
+                                subtitle = if (note.isLocked) LockedNoteMask.maskedCardSnippet(isArabic)
+                                else NotePagesCodec.plainTextSnippet(note).ifBlank { note.category },
                                 badge = tr("أرشيف", "Archive", "Archive", "Aɣbar"),
-                                icon = Icons.Default.Archive,
+                                icon = if (note.isLocked) Icons.Default.Lock else Icons.Default.Archive,
                                 accentColor = Color(0xFFF59E0B),
                                 isDark = isDark,
                                 testTag = "spotlight_result_archive_${note.id}",

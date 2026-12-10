@@ -67,6 +67,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.ArrowForwardIos
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
@@ -285,6 +286,7 @@ fun DocumentDetailEditorScreen(
     var showSignatureDialog by remember(activeDoc.id) { mutableStateOf(false) }
     var showWatermarkDialog by remember(activeDoc.id) { mutableStateOf(false) }
     var showOcrDialog by remember(activeDoc.id) { mutableStateOf(false) }
+    var showAiFromOcr by remember(activeDoc.id) { mutableStateOf(false) }
     var ocrResultText by remember(activeDoc.id) { mutableStateOf("") }
     var showExportSheet by remember(activeDoc.id) { mutableStateOf(false) }
 
@@ -1224,9 +1226,31 @@ fun DocumentDetailEditorScreen(
                         Text(text = ocrResultText, color = ScannerGlassPalette.TextPrimary, fontSize = 13.5.sp)
                     }
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     TextButton(onClick = { showOcrDialog = false }) {
                         Text(if (isArabic) "إغلاق" else "Close", color = ScannerGlassPalette.TextSecondary)
+                    }
+                    FluffyOutlinedButton(
+                        onClick = {
+                            showOcrDialog = false
+                            showAiFromOcr = true
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("doc_ocr_ai_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = ScannerGlassPalette.CyanGlow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (isArabic) "تلخيص AI" else "Free AI", color = ScannerGlassPalette.CyanGlow, fontWeight = FontWeight.Bold)
                     }
                     FluffyButton(
                         colors = ButtonDefaults.buttonColors(containerColor = ScannerGlassPalette.CyanGlow),
@@ -1246,6 +1270,15 @@ fun DocumentDetailEditorScreen(
             }
         }
     }
+
+    com.example.ui.components.AiAssistantSheet(
+        visible = showAiFromOcr,
+        isDark = true,
+        isArabic = isArabic,
+        contextTitle = doc.title,
+        noteContextText = ocrResultText,
+        onDismiss = { showAiFromOcr = false }
+    )
 
     // Export & Share Modal Sheet
     if (showExportSheet) {

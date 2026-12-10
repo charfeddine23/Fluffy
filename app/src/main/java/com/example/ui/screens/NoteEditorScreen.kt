@@ -258,7 +258,13 @@ fun NoteEditorScreen(
     onTextAlignChanged: (TextAlign) -> Unit = {},
     allNotes: List<NoteEntity> = emptyList(),
     onOpenLinkedNote: (NoteEntity) -> Unit = {},
-    onFilterByTag: (String) -> Unit = {}
+    onFilterByTag: (String) -> Unit = {},
+    externalContentNonce: Long = 0L,
+    onOpenAiAssistant: ((NoteEntity) -> Unit)? = null,
+    onOpenFlashcards: ((NoteEntity) -> Unit)? = null,
+    onOpenVersionHistory: ((NoteEntity) -> Unit)? = null,
+    onOpenFolderPicker: (() -> Unit)? = null,
+    onToggleNoteLock: ((NoteEntity) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val playbackController = rememberAudioPlaybackController()
@@ -366,6 +372,26 @@ fun NoteEditorScreen(
     val checklistItems = remember(noteIdentityKey) {
         mutableStateListOf<ChecklistItem>().apply {
             addAll(ChecklistItem.jsonToList(note.checklistJson))
+        }
+    }
+
+    LaunchedEffect(externalContentNonce) {
+        if (externalContentNonce > 0L) {
+            val refreshed = NotePagesCodec.decodeDraftPages(note.content, note.pagesJson)
+            isApplyingUndoRedo = true
+            title = note.title
+            pages.clear()
+            pages.addAll(refreshed.map { it.body }.ifEmpty { listOf("") })
+            pageTitles.clear()
+            pageTitles.addAll(refreshed.map { it.title }.ifEmpty { listOf("") })
+            checklistItems.clear()
+            checklistItems.addAll(ChecklistItem.jsonToList(note.checklistJson))
+            category = note.category
+            segmentSelections.clear()
+            segmentCompositions.clear()
+            activeSegmentByPage.clear()
+            pendingStylesByPage.clear()
+            isApplyingUndoRedo = false
         }
     }
 
@@ -1223,6 +1249,12 @@ fun NoteEditorScreen(
                 isFindOpen = showFindBar,
                 onToggleFind = { showFindBar = !showFindBar },
                 onOpenOutline = { showOutlineSheet = true },
+                isNoteLocked = note.isLocked,
+                onOpenAiAssistant = onOpenAiAssistant?.let { handler -> { handler(buildCurrentEditorNote()) } },
+                onOpenFlashcards = onOpenFlashcards?.let { handler -> { handler(buildCurrentEditorNote()) } },
+                onOpenVersionHistory = onOpenVersionHistory?.let { handler -> { handler(buildCurrentEditorNote()) } },
+                onOpenFolderPicker = onOpenFolderPicker,
+                onToggleNoteLock = onToggleNoteLock?.let { handler -> { handler(buildCurrentEditorNote()) } },
                 onBack = {
                     playbackController.stop()
                     if (isEditMode) {

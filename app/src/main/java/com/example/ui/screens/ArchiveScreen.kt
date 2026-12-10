@@ -119,9 +119,14 @@ fun ArchiveScreen(
     val displayedNotes = remember(archivedNotes, searchQuery, sortOrder) {
         val q = searchQuery.trim().lowercase()
         val filtered = if (q.isEmpty()) archivedNotes else archivedNotes.filter { note ->
-            note.title.lowercase().contains(q) ||
-                NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
-                note.category.lowercase().contains(q)
+            if (note.isLocked) {
+                note.title.lowercase().contains(q) ||
+                    note.category.lowercase().contains(q)
+            } else {
+                note.title.lowercase().contains(q) ||
+                    NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
+                    note.category.lowercase().contains(q)
+            }
         }
         sortNotesList(filtered, sortOrder, respectPinnedFirst = false)
     }
@@ -457,6 +462,7 @@ fun ArchiveScreen(
                                 CleanArchiveCard(
                                     note = note,
                                     isDark = isDark,
+                                    isArabic = isArabic,
                                     isSelected = note.id in selectedIds,
                                     onClick = {
                                         if (selectedIds.isNotEmpty()) toggleSelection(note)
@@ -588,6 +594,7 @@ fun ArchiveScreen(
                                 CleanArchiveCard(
                                     note = note,
                                     isDark = isDark,
+                                    isArabic = isArabic,
                                     isSelected = note.id in selectedIds,
                                     onClick = {
                                         if (selectedIds.isNotEmpty()) toggleSelection(note)
@@ -612,6 +619,7 @@ fun ArchiveScreen(
 private fun CleanArchiveCard(
     note: NoteEntity,
     isDark: Boolean,
+    isArabic: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -627,7 +635,10 @@ private fun CleanArchiveCard(
         customColorArgb = note.customColorArgb,
         backgroundId = note.backgroundId
     )
-    val snippet = remember(note.content, note.pagesJson) { NotePagesCodec.plainTextSnippet(note) }
+    val snippet = remember(note.content, note.pagesJson, note.isLocked, isArabic) {
+        if (note.isLocked) com.example.data.model.LockedNoteMask.maskedCardSnippet(isArabic)
+        else NotePagesCodec.plainTextSnippet(note)
+    }
 
     LiquidGlassCard(
         isDark = cardSurface.effectiveDark,
@@ -668,7 +679,7 @@ private fun CleanArchiveCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = note.category,
+                    text = if (note.isLocked) "🔒 ${note.category}" else note.category,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = cardSurface.accentColor

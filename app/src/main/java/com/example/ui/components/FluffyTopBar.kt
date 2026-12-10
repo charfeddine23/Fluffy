@@ -52,9 +52,13 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -155,16 +159,20 @@ fun FluffyTopBar(
     sortOrder: NotesSortOrder = NotesSortOrder.CUSTOM,
     onSelectSortOrder: (NotesSortOrder) -> Unit = {},
     onOpenSpotlight: (() -> Unit)? = null,
+    onOpenKnowledgeGraph: (() -> Unit)? = null,
     onClearSelection: () -> Unit = {},
     onSelectAll: () -> Unit = {},
     onToggleSelectedPin: (NoteEntity) -> Unit = {},
     onReminderSelected: (NoteEntity) -> Unit = {},
+    onMoveSelectedToFolder: ((NoteEntity) -> Unit)? = null,
+    onToggleSelectedLock: ((NoteEntity) -> Unit)? = null,
     onMoveSelectedToVault: (NoteEntity) -> Unit = {},
     onArchiveSelected: (NoteEntity) -> Unit = {},
     onDeleteSelected: (NoteEntity) -> Unit = {},
     onBatchPin: (() -> Unit)? = null,
     onBatchFavorite: (() -> Unit)? = null,
     onBatchCategory: ((String) -> Unit)? = null,
+    onBatchMoveToFolder: (() -> Unit)? = null,
     onBatchMoveToVault: (() -> Unit)? = null,
     onBatchArchive: (() -> Unit)? = null,
     onBatchDelete: (() -> Unit)? = null,
@@ -205,6 +213,7 @@ fun FluffyTopBar(
                 onPinSelected = onBatchPin,
                 onFavoriteSelected = onBatchFavorite,
                 onMoveCategorySelected = onBatchCategory,
+                onMoveFolderSelected = onBatchMoveToFolder,
                 onMoveVaultSelected = onBatchMoveToVault,
                 onArchiveSelected = onBatchArchive,
                 onDeleteSelected = onBatchDelete,
@@ -228,6 +237,18 @@ fun FluffyTopBar(
                 onReminder = {
                     onClearSelection()
                     onReminderSelected(activeSelected)
+                },
+                onMoveToFolder = onMoveSelectedToFolder?.let { handler ->
+                    {
+                        onClearSelection()
+                        handler(activeSelected)
+                    }
+                },
+                onToggleLock = onToggleSelectedLock?.let { handler ->
+                    {
+                        onClearSelection()
+                        handler(activeSelected)
+                    }
                 },
                 onMoveToVault = {
                     onClearSelection()
@@ -357,6 +378,16 @@ fun FluffyTopBar(
                             onClick = onOpenStats
                         )
                     }
+                }
+
+                if (onOpenKnowledgeGraph != null) {
+                    GlassIconAction(
+                        icon = Icons.Default.Hub,
+                        contentDescription = tr("خريطة المعرفة", "Graphe de connaissances", "Knowledge Graph", "Azeṭṭa"),
+                        isDark = isDark,
+                        testTag = "knowledge_graph_button",
+                        onClick = onOpenKnowledgeGraph
+                    )
                 }
 
                 // View Mode Picker (Grid, List, Gallery View, Magazine View, Compact View, Timeline View)
@@ -721,18 +752,23 @@ private fun ContextualTopActionBar(
     onDismiss: () -> Unit,
     onTogglePin: () -> Unit,
     onReminder: () -> Unit,
+    onMoveToFolder: (() -> Unit)? = null,
+    onToggleLock: (() -> Unit)? = null,
     onMoveToVault: () -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val displayTitle = remember(note.id, note.title, note.content, note.pagesJson) {
-        note.title.ifBlank {
-            NotePagesCodec.plainTextSnippet(note).lineSequence().firstOrNull().orEmpty()
-        }.ifBlank {
-            ""
+    val displayTitle = remember(note.id, note.title, note.content, note.pagesJson, note.isLocked) {
+        if (note.isLocked) {
+            note.title
+        } else {
+            note.title.ifBlank {
+                NotePagesCodec.plainTextSnippet(note).lineSequence().firstOrNull().orEmpty()
+            }
         }
     }.ifBlank {
-        tr("مسودة بدون عنوان", "Note sans titre", "Untitled Draft", "Tira war azwel")
+        if (note.isLocked) tr("ملاحظة مقفلة 🔒", "Note verrouillée 🔒", "Locked Note 🔒", "Tazmilt tettwaqfel 🔒")
+        else tr("مسودة بدون عنوان", "Note sans titre", "Untitled Draft", "Tira war azwel")
     }
     val effectiveDark = LocalAppThemePreset.current.isDark
     val pinAmber = if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
@@ -905,6 +941,34 @@ private fun ContextualTopActionBar(
                 onClick = onReminder,
                 modifier = Modifier.defaultMinSize(minWidth = 68.dp)
             )
+
+            if (onMoveToFolder != null) {
+                ContextualTopActionPill(
+                    icon = Icons.Default.DriveFileMove,
+                    label = tr("مجلد", "Dossier", "Folder", "Akaram"),
+                    contentDescription = "Move to Folder",
+                    tint = Color(0xFF818CF8),
+                    labelColor = textColor,
+                    fillColor = Color.Transparent,
+                    testTag = "note_popup_folder",
+                    onClick = onMoveToFolder,
+                    modifier = Modifier.defaultMinSize(minWidth = 64.dp)
+                )
+            }
+
+            if (onToggleLock != null) {
+                ContextualTopActionPill(
+                    icon = if (note.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                    label = if (note.isLocked) tr("فك القفل", "Déverr.", "Unlock", "Ldi") else tr("قفل", "Verrou", "Lock", "Qfel"),
+                    contentDescription = if (note.isLocked) "Unlock Note" else "Lock Note",
+                    tint = if (note.isLocked) Color(0xFF10B981) else vaultViolet,
+                    labelColor = textColor,
+                    fillColor = Color.Transparent,
+                    testTag = "note_popup_lock",
+                    onClick = onToggleLock,
+                    modifier = Modifier.defaultMinSize(minWidth = 60.dp)
+                )
+            }
 
             ContextualTopActionPill(
                 icon = Icons.Default.Shield,

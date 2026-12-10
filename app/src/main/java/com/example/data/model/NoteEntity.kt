@@ -28,5 +28,7 @@ data class NoteEntity(
     val sortOrder: Long = 0L,
     val isDeleted: Boolean = false,
     val deletedAt: Long = 0L,
-    val reminderAt: Long = 0L
+    val reminderAt: Long = 0L,
+    val folderId: Long? = null,
+    val isLocked: Boolean = false
 )

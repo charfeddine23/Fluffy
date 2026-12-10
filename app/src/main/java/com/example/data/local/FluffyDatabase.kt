@@ -7,16 +7,20 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.NoteEntity
+import com.example.data.model.NoteFolderEntity
+import com.example.data.model.NoteVersionEntity
 import com.example.data.model.VaultItemEntity
 
 @Database(
-    entities = [NoteEntity::class, VaultItemEntity::class],
-    version = 9,
+    entities = [NoteEntity::class, VaultItemEntity::class, NoteFolderEntity::class, NoteVersionEntity::class],
+    version = 10,
     exportSchema = false
 )
 abstract class FluffyDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun vaultDao(): VaultDao
+    abstract fun noteFolderDao(): NoteFolderDao
+    abstract fun noteVersionDao(): NoteVersionDao
 
     companion object {
         @Volatile
@@ -89,6 +93,42 @@ abstract class FluffyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `notes` ADD COLUMN `folderId` INTEGER")
+                db.execSQL("ALTER TABLE `notes` ADD COLUMN `isLocked` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `note_folders` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `parentFolderId` INTEGER,
+                        `colorArgb` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `note_versions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `noteSyncId` TEXT NOT NULL,
+                        `noteId` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `pagesJson` TEXT NOT NULL,
+                        `checklistJson` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `isManualCheckpoint` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_versions_noteSyncId` ON `note_versions` (`noteSyncId`)")
+            }
+        }
+
         fun getDatabase(context: Context): FluffyDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -104,7 +144,8 @@ abstract class FluffyDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
-                        MIGRATION_8_9
+                        MIGRATION_8_9,
+                        MIGRATION_9_10
                     )
                     .build()
                 INSTANCE = instance

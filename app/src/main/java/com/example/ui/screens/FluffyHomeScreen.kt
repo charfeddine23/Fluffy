@@ -87,6 +87,8 @@ import com.example.ui.components.FloatingGlassDock
 import com.example.ui.components.FocusDeckView
 import com.example.ui.components.CompactNoteCard
 import com.example.ui.components.FluffyTopBar
+import com.example.ui.components.FolderBreadcrumbStrip
+import com.example.ui.components.FolderManagerAndPickerDialog
 import com.example.ui.components.GalleryNoteCard
 import com.example.ui.components.KanbanBoardView
 import com.example.ui.components.MagazineNoteCard
@@ -120,6 +122,8 @@ fun FluffyHomeScreen(
     scannedDocuments: List<ScannedDocumentEntity> = emptyList(),
     onOpenScannedDocument: (ScannedDocumentEntity) -> Unit = {},
     onOpenPdfStudio: () -> Unit = {},
+    onOpenKnowledgeGraph: () -> Unit = {},
+    onOpenFreeAi: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -161,6 +165,9 @@ fun FluffyHomeScreen(
     val systemIsDark = androidx.compose.foundation.isSystemInDarkTheme()
     val archivedNotes by viewModel.archivedNotes.collectAsState()
     val trashedNotes by viewModel.trashedNotes.collectAsState()
+    val folders by viewModel.allFolders.collectAsState()
+    val selectedFolderId by viewModel.selectedFolderId.collectAsState()
+    val allActiveNotes by viewModel.allActiveNotes.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
@@ -175,6 +182,8 @@ fun FluffyHomeScreen(
     var reminderTargetNote by remember { mutableStateOf<NoteEntity?>(null) }
     var showSpotlightSheet by remember { mutableStateOf(false) }
     var showTemplatesDialog by remember { mutableStateOf(false) }
+    var showFolderManagerDialog by remember { mutableStateOf(false) }
+    var folderMoveTargets by remember { mutableStateOf<List<NoteEntity>>(emptyList()) }
     var currentPointerPos by remember { mutableStateOf(Offset.Zero) }
     var grabOffsetInsideCard by remember { mutableStateOf(Offset.Zero) }
     var pendingCommitOrderIds by remember { mutableStateOf<List<Long>?>(null) }
@@ -488,6 +497,7 @@ fun FluffyHomeScreen(
                         sortOrder = notesSortOrder,
                         onSelectSortOrder = { viewModel.setNotesSortOrder(it) },
                         onOpenSpotlight = { showSpotlightSheet = true },
+                        onOpenKnowledgeGraph = onOpenKnowledgeGraph,
                         onClearSelection = { selectedNoteIds = emptySet() },
                         onSelectAll = {
                             selectedNoteIds = if (selectedNoteIds.size >= displayedNotes.size) {
@@ -503,6 +513,14 @@ fun FluffyHomeScreen(
                         onReminderSelected = { target ->
                             selectedNoteIds = emptySet()
                             reminderTargetNote = target
+                        },
+                        onMoveSelectedToFolder = { target ->
+                            selectedNoteIds = emptySet()
+                            folderMoveTargets = listOf(target)
+                        },
+                        onToggleSelectedLock = { target ->
+                            selectedNoteIds = emptySet()
+                            viewModel.toggleNoteLock(target)
                         },
                         onMoveSelectedToVault = { target ->
                             selectedNoteIds = emptySet()
@@ -533,6 +551,11 @@ fun FluffyHomeScreen(
                             selectedNoteIds = emptySet()
                             viewModel.changeNotesCategoryBatch(targets, category)
                         },
+                        onBatchMoveToFolder = {
+                            val targets = selectedNotesList
+                            selectedNoteIds = emptySet()
+                            folderMoveTargets = targets
+                        },
                         onBatchMoveToVault = {
                             val targets = selectedNotesList
                             selectedNoteIds = emptySet()
@@ -557,6 +580,16 @@ fun FluffyHomeScreen(
                         selectedCategory = selectedCategory,
                         discoveredTags = discoveredTags,
                         onSelectCategory = { viewModel.selectCategory(it) }
+                    )
+
+                    FolderBreadcrumbStrip(
+                        folders = folders,
+                        notes = allActiveNotes,
+                        selectedFolderId = selectedFolderId,
+                        isDark = isDark,
+                        onSelectFolder = { viewModel.selectFolder(it) },
+                        onOpenFolderManager = { showFolderManagerDialog = true },
+                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                     )
                 }
             }
@@ -825,7 +858,7 @@ fun FluffyHomeScreen(
                                                 if (selectedNoteIds.isNotEmpty()) {
                                                     toggleNoteSelection(note)
                                                 } else {
-                                                    viewModel.openExistingNote(note)
+                                                    viewModel.requestOpenNote(note)
                                                 }
                                             },
                                             onTogglePin = { viewModel.togglePin(note) },
@@ -926,7 +959,7 @@ fun FluffyHomeScreen(
                                                     if (selectedNoteIds.isNotEmpty()) {
                                                         toggleNoteSelection(note)
                                                     } else {
-                                                        viewModel.openExistingNote(note)
+                                                        viewModel.requestOpenNote(note)
                                                     }
                                                 },
                                                 onTogglePin = { viewModel.togglePin(note) },
@@ -1030,7 +1063,7 @@ fun FluffyHomeScreen(
                                                     if (selectedNoteIds.isNotEmpty()) {
                                                         toggleNoteSelection(note)
                                                     } else {
-                                                        viewModel.openExistingNote(note)
+                                                        viewModel.requestOpenNote(note)
                                                     }
                                                 },
                                                 onTogglePin = { viewModel.togglePin(note) },
@@ -1131,7 +1164,7 @@ fun FluffyHomeScreen(
                                                     if (selectedNoteIds.isNotEmpty()) {
                                                         toggleNoteSelection(note)
                                                     } else {
-                                                        viewModel.openExistingNote(note)
+                                                        viewModel.requestOpenNote(note)
                                                     }
                                                 },
                                                 onTogglePin = { viewModel.togglePin(note) },
@@ -1230,7 +1263,7 @@ fun FluffyHomeScreen(
                                                     if (selectedNoteIds.isNotEmpty()) {
                                                         toggleNoteSelection(note)
                                                     } else {
-                                                        viewModel.openExistingNote(note)
+                                                        viewModel.requestOpenNote(note)
                                                     }
                                                 },
                                                 modifier = cardDragModifier
@@ -1309,7 +1342,7 @@ fun FluffyHomeScreen(
                                                         if (selectedNoteIds.isNotEmpty()) {
                                                             toggleNoteSelection(note)
                                                         } else {
-                                                            viewModel.openExistingNote(note)
+                                                            viewModel.requestOpenNote(note)
                                                         }
                                                     }
                                                 )
@@ -1328,7 +1361,7 @@ fun FluffyHomeScreen(
                                     topPadding = listTopPadding,
                                     onNoteClick = { note ->
                                         if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
-                                        else viewModel.openExistingNote(note)
+                                        else viewModel.requestOpenNote(note)
                                     },
                                     onNoteLongPress = { note ->
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1349,11 +1382,14 @@ fun FluffyHomeScreen(
                                     topPadding = listTopPadding,
                                     onNoteClick = { note ->
                                         if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
-                                        else viewModel.openExistingNote(note)
+                                        else viewModel.requestOpenNote(note)
                                     },
                                     onNoteLongPress = { note ->
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         selectedNoteIds = selectedNoteIds + note.id
+                                    },
+                                    onCreateNoteOnDate = { dateMillis ->
+                                        viewModel.openNewNoteWithInitialContent(initialReminderAt = dateMillis)
                                     }
                                 )
                             }
@@ -1367,7 +1403,7 @@ fun FluffyHomeScreen(
                                     topPadding = listTopPadding,
                                     onNoteClick = { note ->
                                         if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
-                                        else viewModel.openExistingNote(note)
+                                        else viewModel.requestOpenNote(note)
                                     },
                                     onNoteLongPress = { note ->
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1385,7 +1421,7 @@ fun FluffyHomeScreen(
                                     topPadding = listTopPadding,
                                     onNoteClick = { note ->
                                         if (selectedNoteIds.isNotEmpty()) toggleNoteSelection(note)
-                                        else viewModel.openExistingNote(note)
+                                        else viewModel.requestOpenNote(note)
                                     },
                                     onNoteLongPress = { note ->
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1587,7 +1623,7 @@ fun FluffyHomeScreen(
                 vaultUnlocked = isVaultUnlocked,
                 scannedDocuments = scannedDocuments,
                 onDismiss = { showSpotlightSheet = false },
-                onOpenNote = { note -> viewModel.openExistingNote(note) },
+                onOpenNote = { note -> viewModel.requestOpenNote(note) },
                 onOpenVaultItem = { _ -> viewModel.openVault() },
                 onOpenScannedDocument = { doc -> onOpenScannedDocument(doc) },
                 onNewNote = { viewModel.openNewNote() },
@@ -1598,9 +1634,40 @@ fun FluffyHomeScreen(
                 onOpenVault = { viewModel.openVault() },
                 onOpenStats = { viewModel.showStatsSheet.value = true },
                 onOpenThemes = { viewModel.openThemesScreen(fromSettings = false) },
-                onOpenTemplates = { showTemplatesDialog = true }
+                onOpenTemplates = { showTemplatesDialog = true },
+                onOpenKnowledgeGraph = onOpenKnowledgeGraph,
+                onOpenFreeAi = onOpenFreeAi
             )
         }
+
+        FolderManagerAndPickerDialog(
+            visible = showFolderManagerDialog,
+            folders = folders,
+            currentFolderId = selectedFolderId,
+            isPickerMode = false,
+            isDark = isDark,
+            onDismiss = { showFolderManagerDialog = false },
+            onCreateFolder = { name, parentId, colorArgb -> viewModel.createFolder(name, parentId, colorArgb) },
+            onRenameFolder = { folder, name, color -> viewModel.renameFolder(folder, name, color) },
+            onDeleteFolder = { folder -> viewModel.deleteFolder(folder) },
+            onSelectTargetFolder = { fid -> viewModel.selectFolder(fid) }
+        )
+
+        FolderManagerAndPickerDialog(
+            visible = folderMoveTargets.isNotEmpty(),
+            folders = folders,
+            currentFolderId = folderMoveTargets.singleOrNull()?.folderId,
+            isPickerMode = true,
+            isDark = isDark,
+            onDismiss = { folderMoveTargets = emptyList() },
+            onCreateFolder = { name, parentId, colorArgb -> viewModel.createFolder(name, parentId, colorArgb) },
+            onRenameFolder = { folder, name, color -> viewModel.renameFolder(folder, name, color) },
+            onDeleteFolder = { folder -> viewModel.deleteFolder(folder) },
+            onSelectTargetFolder = { fid ->
+                viewModel.moveNotesToFolderBatch(folderMoveTargets, fid)
+                folderMoveTargets = emptyList()
+            }
+        )
 
         if (showTemplatesDialog) {
             val activeAccent = LocalAppThemePreset.current.primary

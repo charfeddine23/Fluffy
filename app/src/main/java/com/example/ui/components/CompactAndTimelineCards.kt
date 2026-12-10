@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
+import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteBackgroundCanvas
 import com.example.data.model.NoteBackgroundCatalog
 import com.example.data.model.NoteEntity
@@ -78,17 +80,17 @@ fun CompactNoteCard(
             backgroundId = note.backgroundId
         )
     }
-    val checklistItems = remember(note.checklistJson) {
-        ChecklistItem.jsonToList(note.checklistJson)
+    val checklistItems = remember(note.checklistJson, note.isLocked) {
+        if (note.isLocked) emptyList() else ChecklistItem.jsonToList(note.checklistJson)
     }
-    val cleanSnippet = remember(note.content) {
-        NotePagesCodec.plainTextSnippet(note.content)
+    val cleanSnippet = remember(note.content, note.isLocked) {
+        if (note.isLocked) "" else NotePagesCodec.plainTextSnippet(note.content)
     }
     val displayTitle = note.title.ifBlank {
-        if (checklistItems.isNotEmpty()) {
-            checklistItems.firstOrNull()?.text.orEmpty()
-        } else {
-            cleanSnippet.lineSequence().firstOrNull().orEmpty()
+        when {
+            note.isLocked -> LockedNoteMask.lockedShortLabel(isArabic)
+            checklistItems.isNotEmpty() -> checklistItems.firstOrNull()?.text.orEmpty()
+            else -> cleanSnippet.lineSequence().firstOrNull().orEmpty()
         }
     }.ifBlank { if (isArabic) "مسودة بدون عنوان" else "Untitled Draft" }
 
@@ -183,6 +185,14 @@ fun CompactNoteCard(
                 )
             }
 
+            if (note.isLocked) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = LockedNoteMask.lockedShortLabel(isArabic),
+                    tint = Color(0xFFF59E0B),
+                    modifier = Modifier.size(13.dp)
+                )
+            }
             // Pin & Favorite indicators
             if (note.isPinned) {
                 Icon(
@@ -267,22 +277,23 @@ fun TimelineNoteRow(
             backgroundId = note.backgroundId
         )
     }
-    val checklistItems = remember(note.checklistJson) {
-        ChecklistItem.jsonToList(note.checklistJson)
+    val checklistItems = remember(note.checklistJson, note.isLocked) {
+        if (note.isLocked) emptyList() else ChecklistItem.jsonToList(note.checklistJson)
     }
-    val cleanSnippet = remember(note.content) {
-        NotePagesCodec.plainTextSnippet(note.content)
+    val cleanSnippet = remember(note.content, note.isLocked) {
+        if (note.isLocked) "" else NotePagesCodec.plainTextSnippet(note.content)
     }
     val displayTitle = note.title.ifBlank {
-        if (checklistItems.isNotEmpty()) {
-            checklistItems.firstOrNull()?.text.orEmpty()
-        } else {
-            cleanSnippet.lineSequence().firstOrNull().orEmpty()
+        when {
+            note.isLocked -> LockedNoteMask.lockedShortLabel(isArabic)
+            checklistItems.isNotEmpty() -> checklistItems.firstOrNull()?.text.orEmpty()
+            else -> cleanSnippet.lineSequence().firstOrNull().orEmpty()
         }
     }.ifBlank { if (isArabic) "مسودة بدون عنوان" else "Untitled Draft" }
 
-    val excerpt = remember(cleanSnippet, checklistItems) {
+    val excerpt = remember(cleanSnippet, checklistItems, note.isLocked, isArabic) {
         when {
+            note.isLocked -> LockedNoteMask.maskedCardSnippet(isArabic)
             cleanSnippet.isNotBlank() -> cleanSnippet.trim()
             checklistItems.isNotEmpty() -> checklistItems.joinToString(" • ") { it.text }
             else -> ""
@@ -406,6 +417,14 @@ fun TimelineNoteRow(
                                 contentDescription = "Voice Memo",
                                 tint = Color(0xFFEC4899),
                                 modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        if (note.isLocked) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = LockedNoteMask.lockedShortLabel(isArabic),
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                         if (note.isPinned) {

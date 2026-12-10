@@ -80,6 +80,15 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE syncId = :syncId")
     suspend fun deleteBySyncId(syncId: String)
 
+    @Query("UPDATE notes SET folderId = :folderId, updatedAt = :updatedAt WHERE id IN (:noteIds)")
+    suspend fun moveNotesToFolder(noteIds: List<Long>, folderId: Long?, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE notes SET folderId = :newFolderId WHERE folderId = :oldFolderId")
+    suspend fun reassignFolderForNotes(oldFolderId: Long, newFolderId: Long?)
+
+    @Query("UPDATE notes SET isLocked = :isLocked, updatedAt = :updatedAt WHERE id = :noteId")
+    suspend fun updateNoteLock(noteId: Long, isLocked: Boolean, updatedAt: Long = System.currentTimeMillis())
+
     @Query("""
         SELECT * FROM notes 
         WHERE isArchived = 0 AND isDeleted = 0
