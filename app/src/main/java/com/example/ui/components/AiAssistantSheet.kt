@@ -85,6 +85,10 @@ fun AiAssistantSheet(
     visible: Boolean,
     isDark: Boolean,
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    remainingFreeAiQuota: Int = com.example.data.model.PremiumPolicy.FREE_DAILY_AI_LIMIT,
+    onConsumeAiQuota: () -> Boolean = { true },
+    onRequestPremiumUpgrade: () -> Unit = {},
     contextTitle: String = "",
     noteContextText: String = "",
     onDismiss: () -> Unit,
@@ -108,6 +112,14 @@ fun AiAssistantSheet(
 
     val hasNoteContext = noteContextText.isNotBlank()
 
+    fun runWithQuota(action: () -> Unit) {
+        if (!isPremium && (remainingFreeAiQuota <= 0 || !onConsumeAiQuota())) {
+            onRequestPremiumUpgrade()
+            return
+        }
+        action()
+    }
+
     fun sendCustomPrompt() {
         val q = customPrompt.trim()
         if (q.isEmpty()) return
@@ -120,7 +132,9 @@ fun AiAssistantSheet(
         } else {
             q
         }
-        controller.submitPrompt(fullPrompt, isArabic)
+        runWithQuota {
+            controller.submitPrompt(fullPrompt, isArabic)
+        }
     }
 
     Dialog(
@@ -170,25 +184,57 @@ fun AiAssistantSheet(
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Text(
-                                    text = tr("المساعد الذكي المجاني", "Assistant IA gratuit", "Free AI Assistant", "Amallal AI ilelli"),
+                                    text = if (isPremium) {
+                                        tr("المساعد الذكي VIP", "Assistant IA VIP", "AI Assistant VIP", "Amallal AI VIP")
+                                    } else {
+                                        tr("المساعد الذكي المجاني", "Assistant IA gratuit", "Free AI Assistant", "Amallal AI ilelli")
+                                    },
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = preset.onSurface
                                 )
                             }
-                            Text(
-                                text = tr(
-                                    "مجاني بالكامل • مدعوم عبر Firebase AI Logic دون API Key",
-                                    "100% gratuit • Propulsé par Firebase AI Logic",
-                                    "Free tier • Powered by Firebase AI Logic (no API key)",
-                                    "Baṭel • S Firebase AI Logic war API Key"
-                                ),
-                                fontSize = 11.sp,
-                                color = Color(0xFF10B981),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isPremium) {
+                                        tr(
+                                            "غير محدود 👑 • مدعوم عبر Firebase AI",
+                                            "Illimité 👑 • Firebase AI Logic",
+                                            "Unlimited 👑 • Firebase AI Logic",
+                                            "War tilisa 👑 • Firebase AI"
+                                        )
+                                    } else {
+                                        tr(
+                                            "المتبقي اليوم: $remainingFreeAiQuota / ${com.example.data.model.PremiumPolicy.FREE_DAILY_AI_LIMIT}",
+                                            "Reste aujourd'hui : $remainingFreeAiQuota / ${com.example.data.model.PremiumPolicy.FREE_DAILY_AI_LIMIT}",
+                                            "Free today: $remainingFreeAiQuota / ${com.example.data.model.PremiumPolicy.FREE_DAILY_AI_LIMIT}",
+                                            "Yeqqim-d ass-a: $remainingFreeAiQuota / ${com.example.data.model.PremiumPolicy.FREE_DAILY_AI_LIMIT}"
+                                        )
+                                    },
+                                    fontSize = 11.sp,
+                                    color = if (isPremium) Color(0xFFF59E0B) else if (remainingFreeAiQuota > 0) Color(0xFF10B981) else Color(0xFFEF4444),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (!isPremium) {
+                                    Text(
+                                        text = tr("ترقية ∞", "Passer ∞", "Go ∞", "Premium"),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFF59E0B),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFF59E0B).copy(alpha = 0.18f))
+                                            .clickable { onRequestPremiumUpgrade() }
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                            .testTag("ai_quota_upgrade_pill")
+                                    )
+                                }
+                            }
                         }
                         IconButton(
                             onClick = {
@@ -253,10 +299,12 @@ fun AiAssistantSheet(
                                 isDark = isDark,
                                 testTag = "ai_chip_summarize"
                             ) {
-                                controller.submitPrompt(
-                                    FluffyAiEngine.buildPresetPrompt(AiPresetAction.SUMMARIZE, noteContextText, isArabic),
-                                    isArabic
-                                )
+                                runWithQuota {
+                                    controller.submitPrompt(
+                                        FluffyAiEngine.buildPresetPrompt(AiPresetAction.SUMMARIZE, noteContextText, isArabic),
+                                        isArabic
+                                    )
+                                }
                             }
                             if (onAddChecklistItems != null) {
                                 AiActionChip(
@@ -265,8 +313,10 @@ fun AiAssistantSheet(
                                     isDark = isDark,
                                     testTag = "ai_chip_checklist"
                                 ) {
-                                    controller.runStructuredChecklist(noteContextText, isArabic) { items ->
-                                        onAddChecklistItems(items)
+                                    runWithQuota {
+                                        controller.runStructuredChecklist(noteContextText, isArabic) { items ->
+                                            onAddChecklistItems(items)
+                                        }
                                     }
                                 }
                             } else {
@@ -276,10 +326,12 @@ fun AiAssistantSheet(
                                     isDark = isDark,
                                     testTag = "ai_chip_action_items"
                                 ) {
-                                    controller.submitPrompt(
-                                        FluffyAiEngine.buildPresetPrompt(AiPresetAction.ACTION_ITEMS, noteContextText, isArabic),
-                                        isArabic
-                                    )
+                                    runWithQuota {
+                                        controller.submitPrompt(
+                                            FluffyAiEngine.buildPresetPrompt(AiPresetAction.ACTION_ITEMS, noteContextText, isArabic),
+                                            isArabic
+                                        )
+                                    }
                                 }
                             }
                             AiActionChip(
@@ -288,10 +340,12 @@ fun AiAssistantSheet(
                                 isDark = isDark,
                                 testTag = "ai_chip_improve"
                             ) {
-                                controller.submitPrompt(
-                                    FluffyAiEngine.buildPresetPrompt(AiPresetAction.IMPROVE_WRITING, noteContextText, isArabic),
-                                    isArabic
-                                )
+                                runWithQuota {
+                                    controller.submitPrompt(
+                                        FluffyAiEngine.buildPresetPrompt(AiPresetAction.IMPROVE_WRITING, noteContextText, isArabic),
+                                        isArabic
+                                    )
+                                }
                             }
                             AiActionChip(
                                 label = tr("🌐 ترجم", "Traduire", "Translate", "Suɣel"),
@@ -299,10 +353,12 @@ fun AiAssistantSheet(
                                 isDark = isDark,
                                 testTag = "ai_chip_translate"
                             ) {
-                                controller.submitPrompt(
-                                    FluffyAiEngine.buildPresetPrompt(AiPresetAction.TRANSLATE, noteContextText, isArabic),
-                                    isArabic
-                                )
+                                runWithQuota {
+                                    controller.submitPrompt(
+                                        FluffyAiEngine.buildPresetPrompt(AiPresetAction.TRANSLATE, noteContextText, isArabic),
+                                        isArabic
+                                    )
+                                }
                             }
                             AiActionChip(
                                 label = tr("💡 شرح مبسّط", "Simplifier", "Explain Simply", "Ssefhem"),
@@ -310,10 +366,12 @@ fun AiAssistantSheet(
                                 isDark = isDark,
                                 testTag = "ai_chip_explain"
                             ) {
-                                controller.submitPrompt(
-                                    FluffyAiEngine.buildPresetPrompt(AiPresetAction.EXPLAIN_SIMPLY, noteContextText, isArabic),
-                                    isArabic
-                                )
+                                runWithQuota {
+                                    controller.submitPrompt(
+                                        FluffyAiEngine.buildPresetPrompt(AiPresetAction.EXPLAIN_SIMPLY, noteContextText, isArabic),
+                                        isArabic
+                                    )
+                                }
                             }
                         } else {
                             AiActionChip(
@@ -322,11 +380,13 @@ fun AiAssistantSheet(
                                 isDark = isDark,
                                 testTag = "ai_chip_daily_plan"
                             ) {
-                                controller.submitPrompt(
-                                    if (isArabic) "اقترح عليّ قالب خطة يومية عملية ومنظمة لرفع الإنتاجية."
-                                    else "Create a crisp, practical daily productivity plan template.",
-                                    isArabic
-                                )
+                                runWithQuota {
+                                    controller.submitPrompt(
+                                        if (isArabic) "اقترح عليّ قالب خطة يومية عملية ومنظمة لرفع الإنتاجية."
+                                        else "Create a crisp, practical daily productivity plan template.",
+                                        isArabic
+                                    )
+                                }
                             }
                             AiActionChip(
                                 label = tr("🧠 أفكار جديدة", "Idées", "Brainstorm", "Tiktiwin"),
@@ -334,11 +394,13 @@ fun AiAssistantSheet(
                                 isDark = isDark,
                                 testTag = "ai_chip_brainstorm"
                             ) {
-                                controller.submitPrompt(
-                                    if (isArabic) "اعطني 5 تقنيات ذكية لتنظيم الملاحظات والدراسة الفعّالة."
-                                    else "Share 5 smart techniques for organizing study and project notes.",
-                                    isArabic
-                                )
+                                runWithQuota {
+                                    controller.submitPrompt(
+                                        if (isArabic) "اعطني 5 تقنيات ذكية لتنظيم الملاحظات والدراسة الفعّالة."
+                                        else "Share 5 smart techniques for organizing study and project notes.",
+                                        isArabic
+                                    )
+                                }
                             }
                             AiActionChip(
                                 label = tr("✉ صياغة رسالة", "Rédiger e-mail", "Draft Email", "Aru izen"),
@@ -346,11 +408,13 @@ fun AiAssistantSheet(
                                 isDark = isDark,
                                 testTag = "ai_chip_draft_email"
                             ) {
-                                controller.submitPrompt(
-                                    if (isArabic) "ساعدني في كتابة رسالة بريدية احترافية ومختصرة."
-                                    else "Help me draft a concise, professional email template.",
-                                    isArabic
-                                )
+                                runWithQuota {
+                                    controller.submitPrompt(
+                                        if (isArabic) "ساعدني في كتابة رسالة بريدية احترافية ومختصرة."
+                                        else "Help me draft a concise, professional email template.",
+                                        isArabic
+                                    )
+                                }
                             }
                         }
                     }

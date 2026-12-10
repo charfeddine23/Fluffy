@@ -184,6 +184,7 @@ import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
+import com.example.data.model.PremiumPolicy
 import com.example.ui.components.PomodoroFocusBar
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.LocalColoredContainerBorders
@@ -201,6 +202,10 @@ fun PdfReaderScreen(
     scannerViewModel: ScannerViewModel,
     progressStore: PdfReadingProgressStore,
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    remainingFreeAiQuota: Int = PremiumPolicy.FREE_DAILY_AI_LIMIT,
+    onConsumeAiQuota: () -> Boolean = { true },
+    onRequestPremiumUpgrade: () -> Unit = {},
     onBackToLibrary: () -> Unit
 ) {
     val context = LocalContext.current
@@ -2264,6 +2269,10 @@ fun PdfReaderScreen(
         isArabic = isArabic,
         contextTitle = "${pdfEntry.title} (${if (isArabic) "ص ${currentPage + 1}" else "p.${currentPage + 1}"})",
         noteContextText = extractedOcrText,
+        isPremium = isPremium,
+        remainingFreeAiQuota = remainingFreeAiQuota,
+        onConsumeAiQuota = onConsumeAiQuota,
+        onRequestPremiumUpgrade = onRequestPremiumUpgrade,
         onDismiss = { showAiFromOcr = false }
     )
 }

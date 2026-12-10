@@ -1,21 +1,36 @@
 package com.example
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FluffyDatabase
+import com.example.data.model.AiDailyQuotaTracker
 import com.example.data.model.ChecklistItem
 import com.example.data.model.FolderTreeHelper
 import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteEntity
 import com.example.data.model.NoteFolderEntity
 import com.example.data.model.NoteVersionEntity
+import com.example.data.model.PremiumPolicy
 import com.example.ui.components.FlashcardDeckParser
 import com.example.ui.components.GraphNodeKind
 import com.example.ui.components.KnowledgeGraphBuilder
+import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.AppThemeRegistry
+import com.example.ui.theme.FluffyTheme
 import com.example.utils.IncomingSharePayload
 import com.example.utils.ShareIntentParser
 import com.example.viewmodel.FluffyViewModel
@@ -27,14 +42,19 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NewFeaturesIntegrationTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
 
     private lateinit var app: Application
     private lateinit var db: FluffyDatabase
@@ -42,6 +62,10 @@ class NewFeaturesIntegrationTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
+        app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         db = Room.inMemoryDatabaseBuilder(app, FluffyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -242,5 +266,142 @@ class NewFeaturesIntegrationTest {
             putExtra(Intent.EXTRA_STREAM, Uri.parse("https://evil.example.com/a.png"))
         }
         assertNull(ShareIntentParser.parse(untrustedIntent))
+    }
+
+    @Test
+    fun `premium policy enforces free limits for folders subfolders versions checkpoints and daily ai quota`() {
+        // Free folder limits: 2 top-level allowed, 3rd blocked, subfolders blocked
+        assertTrue(PremiumPolicy.canCreateFolder(isPremium = false, currentFolderCount = 0, parentFolderId = null))
+        assertTrue(PremiumPolicy.canCreateFolder(isPremium = false, currentFolderCount = 1, parentFolderId = null))
+        assertFalse(PremiumPolicy.canCreateFolder(isPremium = false, currentFolderCount = 2, parentFolderId = null))
+        assertFalse(PremiumPolicy.canCreateFolder(isPremium = false, currentFolderCount = 0, parentFolderId = 5L))
+        assertTrue(PremiumPolicy.canCreateFolder(isPremium = true, currentFolderCount = 25, parentFolderId = 5L))
+
+        // Manual checkpoints & subfolders are Premium-only
+        assertFalse(PremiumPolicy.canCreateSubfolder(isPremium = false))
+        assertTrue(PremiumPolicy.canCreateSubfolder(isPremium = true))
+        assertFalse(PremiumPolicy.canSaveManualCheckpoint(isPremium = false))
+        assertTrue(PremiumPolicy.canSaveManualCheckpoint(isPremium = true))
+
+        // Version history shows latest 3 snapshots for Free, all 20 for Premium
+        val versions = (1..10).map { i ->
+            NoteVersionEntity(noteSyncId = "s1", noteId = 1L, title = "V$i", content = "B$i", createdAt = i.toLong())
+        }
+        assertEquals(3, PremiumPolicy.visibleVersions(versions, isPremium = false).size)
+        assertEquals(7, PremiumPolicy.lockedOlderVersionsCount(versions.size, isPremium = false))
+        assertEquals(10, PremiumPolicy.visibleVersions(versions, isPremium = true).size)
+        assertEquals(0, PremiumPolicy.lockedOlderVersionsCount(versions.size, isPremium = true))
+
+        // 50 free themes + 10 signature luxury themes = 60 total
+        val premiumThemesCount = AppThemeRegistry.allThemes.count { it.isPremium }
+        val freeThemesCount = AppThemeRegistry.allThemes.count { !it.isPremium }
+        assertEquals(10, premiumThemesCount)
+        assertEquals(50, freeThemesCount)
+        assertFalse(AppThemeRegistry.defaultDark.isPremium)
+        assertFalse(AppThemeRegistry.defaultLight.isPremium)
+
+        // Daily AI quota allows 8 Free requests per day, blocks 9th, and stays unlimited in Premium
+        val prefs = app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+        val dayOneMs = 1_700_000_000_000L
+        assertEquals(8, AiDailyQuotaTracker.getRemainingToday(prefs, isPremium = false, nowMs = dayOneMs))
+        repeat(8) {
+            assertTrue(AiDailyQuotaTracker.tryConsumeAiRequest(prefs, isPremium = false, nowMs = dayOneMs))
+        }
+        assertEquals(0, AiDailyQuotaTracker.getRemainingToday(prefs, isPremium = false, nowMs = dayOneMs))
+        assertFalse(AiDailyQuotaTracker.tryConsumeAiRequest(prefs, isPremium = false, nowMs = dayOneMs))
+        assertEquals(Int.MAX_VALUE, AiDailyQuotaTracker.getRemainingToday(prefs, isPremium = true, nowMs = dayOneMs))
+        assertTrue(AiDailyQuotaTracker.tryConsumeAiRequest(prefs, isPremium = true, nowMs = dayOneMs))
+    }
+
+    @Test
+    fun `viewModel gates premium themes checkpoints and ai quota until vip code unlocks premium`() {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertFalse(vm.isPremium.value)
+        assertEquals(PremiumPolicy.FREE_DAILY_AI_LIMIT, vm.remainingFreeAiQuota.value)
+
+        // Selecting a Premium theme when Free opens the upgrade dialog instead of applying it
+        val luxuryTheme = AppThemeRegistry.allThemes.first { it.isPremium }
+        val previousThemeId = vm.selectedThemeId.value
+        vm.selectTheme(luxuryTheme)
+        assertEquals(previousThemeId, vm.selectedThemeId.value)
+        assertTrue(vm.showPremiumUpgradeDialog.value)
+        vm.closePremiumUpgradeDialog()
+
+        // Saving a manual version checkpoint when Free opens the upgrade dialog
+        vm.saveManualVersionCheckpoint(
+            note = NoteEntity(id = 1L, syncId = "n1", title = "Note", content = "Body"),
+            currentTitle = "Note",
+            currentContent = "Body",
+            currentPagesJson = "",
+            currentChecklist = emptyList(),
+            currentCategory = "General"
+        )
+        assertTrue(vm.showPremiumUpgradeDialog.value)
+        vm.closePremiumUpgradeDialog()
+
+        // Consume all 8 daily Free AI requests; 9th triggers upgrade dialog
+        repeat(PremiumPolicy.FREE_DAILY_AI_LIMIT) {
+            assertTrue(vm.consumeAiQuotaIfAllowed())
+        }
+        assertEquals(0, vm.remainingFreeAiQuota.value)
+        assertFalse(vm.consumeAiQuotaIfAllowed())
+        assertTrue(vm.showPremiumUpgradeDialog.value)
+        vm.closePremiumUpgradeDialog()
+
+        // Invalid VIP key does not unlock; Charfeddine23a unlocks everything
+        assertFalse(vm.redeemPremiumCode("WRONG-KEY"))
+        assertFalse(vm.isPremium.value)
+
+        assertTrue(vm.redeemPremiumCode("Charfeddine23a"))
+        assertTrue(vm.isPremium.value)
+        assertEquals(Int.MAX_VALUE, vm.remainingFreeAiQuota.value)
+
+        // Now luxury themes and unlimited AI calls work seamlessly
+        vm.selectTheme(luxuryTheme)
+        assertEquals(luxuryTheme.id, vm.selectedThemeId.value)
+        assertTrue(vm.consumeAiQuotaIfAllowed())
+    }
+
+    @Test
+    fun `luxury premium profile card activates vip mode interactively with redeem key`() {
+        composeRule.mainClock.autoAdvance = false
+        var premiumState by mutableStateOf(false)
+        var detailsOpened = false
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                LuxuryPremiumProfileCard(
+                    isPremium = premiumState,
+                    isDark = true,
+                    isArabic = false,
+                    onRedeemCode = { code ->
+                        val ok = code.trim().equals("Charfeddine23a", ignoreCase = true)
+                        if (ok) premiumState = true
+                        ok
+                    },
+                    onOpenFullDetails = { detailsOpened = true }
+                )
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("luxury_premium_profile_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_premium_toggle_key_btn").performClick()
+        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+
+        composeRule.onNodeWithTag("profile_premium_code_input").performTextInput("Charfeddine23a")
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithTag("profile_premium_redeem_btn").performClick()
+        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+
+        assertTrue(premiumState)
+        composeRule.onNodeWithText("VIP ✓").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("profile_premium_details_btn").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertTrue(detailsOpened)
     }
 }

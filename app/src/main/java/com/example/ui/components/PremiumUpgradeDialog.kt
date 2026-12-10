@@ -434,58 +434,43 @@ fun PremiumUpgradeDialog(
                                 .background(goldAccent.copy(alpha = if (effectiveDark) 0.10f else 0.08f))
                                 .border(1.dp, goldAccent.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Wallpaper,
-                                    contentDescription = null,
-                                    tint = goldBright,
-                                    modifier = Modifier.size(16.dp)
+                            val perkRows = if (isArabic) {
+                                listOf(
+                                    Icons.Default.AutoAwesome to "المساعد الذكي AI + OCR + بطاقات المراجعة بدون حد يومي",
+                                    Icons.Default.CheckCircle to "100 صفحة للمسودة + مجلدات متداخلة غير محدودة",
+                                    Icons.Default.CheckCircle to "سجل 20 نسخة احتياطية + نقاط استعادة يدوية",
+                                    Icons.Default.CheckCircle to "خريطة المعرفة التفاعلية الكاملة والماسح الاحترافي (PDF/توقيع)",
+                                    Icons.Default.Wallpaper to "فتح 20 خلفية فاخرة + ثيمات حصرية + الشارة الذهبية"
                                 )
-                                Text(
-                                    text = if (isArabic) "فتح 20 خلفية فاخرة جديدة للمستندات" else "Unlock 20 new luxury document backgrounds",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = titleColor
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = goldBright,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (isArabic) "إطار وشارة Premium الذهبية في ملفك الشخصي" else "Exclusive Golden Premium badge on your profile",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = titleColor
+                            } else {
+                                listOf(
+                                    Icons.Default.AutoAwesome to "Unlimited Free AI Assistant, OCR AI & Smart Flashcards",
+                                    Icons.Default.CheckCircle to "Up to 100 pages per note + unlimited nested folders",
+                                    Icons.Default.CheckCircle to "Full 20-version history & manual checkpoints",
+                                    Icons.Default.CheckCircle to "Interactive Knowledge Graph & Scanner Pro (E-Sign / OCR PDF)",
+                                    Icons.Default.Wallpaper to "20 Luxury Backgrounds, Signature Themes & Gold VIP Badge"
                                 )
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = goldBright,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (isArabic) "إضافة حتى 100 صفحة في المسودة الواحدة (بدل 5)" else "Add up to 100 pages per draft (instead of 5)",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = titleColor
-                                )
+                            perkRows.forEach { (icon, labelText) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = goldBright,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = labelText,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = titleColor
+                                    )
+                                }
                             }
                         }
 

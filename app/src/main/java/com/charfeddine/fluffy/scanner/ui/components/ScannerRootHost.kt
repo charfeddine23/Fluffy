@@ -51,10 +51,15 @@ import com.charfeddine.fluffy.scanner.ui.screens.ScannerHubScreen
 import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.scannerGlassSurface
 import com.charfeddine.fluffy.scanner.utils.MlKitDocumentScannerHelper
+import com.example.data.model.PremiumPolicy
 
 @Composable
 fun ScannerRootHost(
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    remainingFreeAiQuota: Int = PremiumPolicy.FREE_DAILY_AI_LIMIT,
+    onConsumeAiQuota: () -> Boolean = { true },
+    onRequestPremiumUpgrade: () -> Unit = {},
     onTriggerBiometricPrompt: (title: String, subtitle: String, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit,
     onSaveQrAsFluffyNote: (title: String, content: String) -> Unit,
     onExitScanner: () -> Unit,
@@ -185,6 +190,10 @@ fun ScannerRootHost(
                         scannerViewModel = scannerViewModel,
                         documentId = current.documentId,
                         isArabic = isArabic,
+                        isPremium = isPremium,
+                        remainingFreeAiQuota = remainingFreeAiQuota,
+                        onConsumeAiQuota = onConsumeAiQuota,
+                        onRequestPremiumUpgrade = onRequestPremiumUpgrade,
                         onAddMorePages = {
                             launchGoogleScanner(appendToDocId = current.documentId)
                         },
@@ -214,6 +223,10 @@ fun ScannerRootHost(
                         scannerViewModel = scannerViewModel,
                         progressStore = scannerViewModel.pdfProgressStore,
                         isArabic = isArabic,
+                        isPremium = isPremium,
+                        remainingFreeAiQuota = remainingFreeAiQuota,
+                        onConsumeAiQuota = onConsumeAiQuota,
+                        onRequestPremiumUpgrade = onRequestPremiumUpgrade,
                         onBackToLibrary = { scannerViewModel.openPdfLibrary() }
                     )
                 }

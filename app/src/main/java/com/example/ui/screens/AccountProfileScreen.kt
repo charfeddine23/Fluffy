@@ -87,6 +87,7 @@ import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseUserInfo
 import com.example.ui.components.AccountTierBadge
 import com.example.ui.components.AvatarPickerSheet
+import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
@@ -111,6 +112,7 @@ fun AccountProfileScreen(
     isArabic: Boolean,
     isPremium: Boolean = false,
     onOpenPremiumUpgrade: () -> Unit = {},
+    onRedeemPremiumCode: (String) -> Boolean = { false },
     onUpdateProfileName: (firstName: String, lastName: String) -> Unit,
     onToggleUseGoogleAccountName: (Boolean) -> Unit,
     onSelectCustomPhoto: (android.net.Uri) -> Unit,
@@ -558,6 +560,26 @@ fun AccountProfileScreen(
                                 }
                             }
                         }
+                    }
+
+                    // 1B. ROYAL LUXURY PREMIUM ACTIVATION CARD
+                    AnimatedVisibility(
+                        visible = contentVisible,
+                        enter = fadeIn(tween(470, delayMillis = 50)) + slideInVertically(
+                            initialOffsetY = { 30 },
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
+                        )
+                    ) {
+                        LuxuryPremiumProfileCard(
+                            isPremium = isPremium,
+                            isDark = isDark,
+                            isArabic = isArabic,
+                            onRedeemCode = onRedeemPremiumCode,
+                            onOpenFullDetails = onOpenPremiumUpgrade,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 520.dp)
+                        )
                     }
 
                     // 2. CLOUD SYNC & LINK CARD (Clean — without "حساب Google و Firebase" title)

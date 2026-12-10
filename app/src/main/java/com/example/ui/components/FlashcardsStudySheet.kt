@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,6 +68,7 @@ import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.PremiumPolicy
 import com.example.data.model.RichTextCodec
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
@@ -226,6 +228,10 @@ fun FlashcardsStudySheet(
     note: NoteEntity?,
     isDark: Boolean,
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    remainingFreeAiQuota: Int = PremiumPolicy.FREE_DAILY_AI_LIMIT,
+    onConsumeAiQuota: () -> Boolean = { true },
+    onRequestPremiumUpgrade: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     if (!visible || note == null) return
@@ -290,6 +296,10 @@ fun FlashcardsStudySheet(
         val sourceText = FlashcardDeckParser.buildSourceTextForAi(note)
         if (sourceText.isBlank()) {
             aiError = emptyNoteErrMsg
+            return
+        }
+        if (!isPremium && (remainingFreeAiQuota <= 0 || !onConsumeAiQuota())) {
+            onRequestPremiumUpgrade()
             return
         }
         aiError = null
@@ -643,23 +653,57 @@ fun FlashcardsStudySheet(
                         )
                     }
 
-                    // Free AI Card Generator Footer Button
+                    // AI Card Generator Footer Button (Free daily quota or Unlimited Premium)
+                    val quotaExhausted = !isPremium && remainingFreeAiQuota <= 0
+                    val aiAccent = if (quotaExhausted) Color(0xFFF59E0B) else preset.primary
                     OutlinedButton(
-                        onClick = { generateWithFreeAi() },
+                        onClick = {
+                            if (quotaExhausted) onRequestPremiumUpgrade() else generateWithFreeAi()
+                        },
                         enabled = !isGeneratingAi,
                         shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            width = 1.2.dp,
+                            color = aiAccent.copy(alpha = 0.65f)
+                        ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 46.dp)
                             .testTag("flashcard_generate_ai_btn")
                     ) {
-                        Icon(Icons.Default.AutoAwesome, null, tint = preset.primary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = if (quotaExhausted) Icons.Default.WorkspacePremium else Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = aiAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = tr("توليد بطاقات بالـ AI المجاني", "Générer avec IA gratuite", "Generate Flashcards with Free AI", "Xdem s AI baṭel"),
+                            text = when {
+                                isPremium -> tr(
+                                    "توليد بطاقات بالـ AI (غير محدود 👑)",
+                                    "Générer avec IA (Illimité 👑)",
+                                    "Generate Flashcards with AI (Unlimited 👑)",
+                                    "Xdem s AI (War tilisa 👑)"
+                                )
+                                quotaExhausted -> tr(
+                                    "انتهت الحصة المجانية (8/8) — ترقية 👑",
+                                    "Quota atteint (8/8) — Passer à Premium 👑",
+                                    "Daily Free AI Limit Reached — Upgrade 👑",
+                                    "Tfuk tazmert n wass — Rnu Premium 👑"
+                                )
+                                else -> tr(
+                                    "توليد بطاقات بالـ AI (متبقي $remainingFreeAiQuota/${PremiumPolicy.FREE_DAILY_AI_LIMIT})",
+                                    "Générer avec IA ($remainingFreeAiQuota/${PremiumPolicy.FREE_DAILY_AI_LIMIT} restants)",
+                                    "Generate with AI ($remainingFreeAiQuota/${PremiumPolicy.FREE_DAILY_AI_LIMIT} left)",
+                                    "Xdem s AI ($remainingFreeAiQuota/${PremiumPolicy.FREE_DAILY_AI_LIMIT})"
+                                )
+                            },
                             fontWeight = FontWeight.SemiBold,
-                            color = preset.primary
+                            color = aiAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

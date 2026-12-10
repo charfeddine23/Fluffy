@@ -27,7 +27,8 @@ data class AppThemePreset(
     val orb1: Color,
     val orb2: Color,
     val orb3: Color,
-    val pairedThemeId: String? = null
+    val pairedThemeId: String? = null,
+    val isPremium: Boolean = false
 ) {
     val isGlassStyle: Boolean
         get() = group == AppThemeGroup.LIQUID_GLASS
@@ -58,7 +59,8 @@ object AppThemeRegistry {
         onBg: Long = 0xFFF8FAFC,
         onSurface: Long = 0xFFF1F5F9,
         onVariant: Long = 0xFF94A3B8,
-        pairedId: String? = null
+        pairedId: String? = null,
+        isPremium: Boolean = false
     ): AppThemePreset {
         val p = Color(primary)
         val s = Color(secondary)
@@ -80,7 +82,8 @@ object AppThemeRegistry {
             orb1 = p.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.34f else 0.20f),
             orb2 = s.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.32f else 0.18f),
             orb3 = t.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.28f else 0.15f),
-            pairedThemeId = pairedId
+            pairedThemeId = pairedId,
+            isPremium = isPremium
         )
     }
 
@@ -97,7 +100,8 @@ object AppThemeRegistry {
         onBg: Long = 0xFF0F172A,
         onSurface: Long = 0xFF1E293B,
         onVariant: Long = 0xFF64748B,
-        pairedId: String? = null
+        pairedId: String? = null,
+        isPremium: Boolean = false
     ): AppThemePreset {
         val p = Color(primary)
         val s = Color(secondary)
@@ -119,7 +123,8 @@ object AppThemeRegistry {
             orb1 = p.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.32f else 0.16f),
             orb2 = s.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.28f else 0.14f),
             orb3 = t.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.24f else 0.12f),
-            pairedThemeId = pairedId
+            pairedThemeId = pairedId,
+            isPremium = isPremium
         )
     }
 
@@ -731,7 +736,8 @@ object AppThemeRegistry {
             variant = 0xFF231347,
             primary = 0xFF00F5D4,
             secondary = 0xFFFF2A85,
-            tertiary = 0xFFFEE440
+            tertiary = 0xFFFEE440,
+            isPremium = true
         ),
         darkTheme(
             id = "smoked_quartz_glass",
@@ -742,7 +748,8 @@ object AppThemeRegistry {
             variant = 0xFF342E34,
             primary = 0xFFE2C290,
             secondary = 0xFFB8A9C9,
-            tertiary = 0xFFD4A373
+            tertiary = 0xFFD4A373,
+            isPremium = true
         ),
         darkTheme(
             id = "midnight_velvet_glass",
@@ -753,7 +760,8 @@ object AppThemeRegistry {
             variant = 0xFF261C4A,
             primary = 0xFFC084FC,
             secondary = 0xFFF472B6,
-            tertiary = 0xFF60A5FA
+            tertiary = 0xFF60A5FA,
+            isPremium = true
         ),
         darkTheme(
             id = "aurora_borealis_glass",
@@ -764,7 +772,8 @@ object AppThemeRegistry {
             variant = 0xFF123642,
             primary = 0xFF34D399,
             secondary = 0xFF22D3EE,
-            tertiary = 0xFFA78BFA
+            tertiary = 0xFFA78BFA,
+            isPremium = true
         ),
         lightTheme(
             id = "crystal_prism_liquid",
@@ -797,7 +806,8 @@ object AppThemeRegistry {
             variant = 0xFF382714,
             primary = 0xFFFBBF24,
             secondary = 0xFFFB923C,
-            tertiary = 0xFFFDE68A
+            tertiary = 0xFFFDE68A,
+            isPremium = true
         ),
         lightTheme(
             id = "titanium_mist_glass",
@@ -819,7 +829,8 @@ object AppThemeRegistry {
             variant = 0xFF292E52,
             primary = 0xFFF472B6,
             secondary = 0xFF38BDF8,
-            tertiary = 0xFFA78BFA
+            tertiary = 0xFFA78BFA,
+            isPremium = true
         ),
         darkTheme(
             id = "carbon_blur_glass",
@@ -852,7 +863,8 @@ object AppThemeRegistry {
             variant = 0xFF311659,
             primary = 0xFFA855F7,
             secondary = 0xFFE879F9,
-            tertiary = 0xFF6366F1
+            tertiary = 0xFF6366F1,
+            isPremium = true
         ),
         darkTheme(
             id = "sapphire_liquid_glass",
@@ -870,7 +882,7 @@ object AppThemeRegistry {
             name = "Pearlescent Dark Glass",
             group = AppThemeGroup.LIQUID_GLASS,
             bg = 0xFF111319,
-            surface = 0xFF1E222D,
+            surface = 0xFF1D222D,
             variant = 0xFF2B3040,
             primary = 0xFFE2E8F0,
             secondary = 0xFFF0ABFC,
@@ -885,7 +897,8 @@ object AppThemeRegistry {
             variant = 0xFF471222,
             primary = 0xFFFB7185,
             secondary = 0xFFF43F5E,
-            tertiary = 0xFFFDA4AF
+            tertiary = 0xFFFDA4AF,
+            isPremium = true
         ),
         darkTheme(
             id = "chromatic_aberration_glass",
@@ -896,7 +909,8 @@ object AppThemeRegistry {
             variant = 0xFF212138,
             primary = 0xFFFF3366,
             secondary = 0xFF00F0FF,
-            tertiary = 0xFFFFE600
+            tertiary = 0xFFFFE600,
+            isPremium = true
         ),
         darkTheme(
             id = "liquid_mercury_dark",
@@ -918,7 +932,8 @@ object AppThemeRegistry {
             variant = 0xFF0C3644,
             primary = 0xFF22D3EE,
             secondary = 0xFF4ADE80,
-            tertiary = 0xFF818CF8
+            tertiary = 0xFF818CF8,
+            isPremium = true
         )
     )
 

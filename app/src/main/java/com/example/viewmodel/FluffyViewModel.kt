@@ -209,6 +209,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val showAuthDialog = MutableStateFlow(false)
     val showPremiumUpgradeDialog = MutableStateFlow(false)
     val isPremium = MutableStateFlow(prefs.getBoolean("is_premium", false))
+    val remainingFreeAiQuota = MutableStateFlow(
+        com.example.data.model.AiDailyQuotaTracker.getRemainingToday(prefs, isPremium.value)
+    )
     val snackbarMessage = MutableStateFlow<String?>(null)
 
     // In-App OTA Update State
@@ -750,6 +753,19 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectTheme(preset: AppThemePreset) {
+        if (preset.isPremium && !isPremium.value) {
+            openPremiumUpgradeDialog()
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "ثيم \"${preset.name}\" حصري لوضع Premium 👑",
+                    fr = "Le thème « ${preset.name} » est réservé à Premium 👑",
+                    en = "\"${preset.name}\" is a Premium signature theme 👑",
+                    tzm = "Asentel \"${preset.name}\" d Premium 👑"
+                )
+            )
+            return
+        }
         selectedThemeId.value = preset.id
         isDarkMode.value = preset.isDark
         val updatedMode = when {
@@ -1437,6 +1453,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         selectedCategory.value = s.selectedCategory
         selectedThemeId.value = resolvedTheme.id
         isPremium.value = resolvedPremium
+        remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(prefs, resolvedPremium)
         fabMenuStyle.value = resolvedFabStyle
         lastCustomFabMenuStyle = resolvedCustomFabStyle
         selectedFontId.value = resolvedFont.id
@@ -1564,6 +1581,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             return false
         }
         isPremium.value = true
+        remainingFreeAiQuota.value = Int.MAX_VALUE
         commitPrefs { putBoolean("is_premium", true) }
         persistSettingsSnapshot(syncToCloud = true)
         showSnackbar(
@@ -1571,6 +1589,24 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             else "Account upgraded to Premium successfully 👑✨"
         )
         return true
+    }
+
+    fun consumeAiQuotaIfAllowed(): Boolean {
+        val allowed = com.example.data.model.AiDailyQuotaTracker.tryConsumeAiRequest(prefs, isPremium.value)
+        remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(prefs, isPremium.value)
+        if (!allowed) {
+            openPremiumUpgradeDialog()
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "استنفدت رصيد AI المجاني اليوم (${com.example.data.model.PremiumPolicy.FREE_DAILY_AI_LIMIT}/${com.example.data.model.PremiumPolicy.FREE_DAILY_AI_LIMIT}) — فعّل Premium للذكاء بلا حدود 👑",
+                    fr = "Quota IA quotidien épuisé — passez à Premium 👑",
+                    en = "Daily free AI quota reached — upgrade to Premium for unlimited AI 👑",
+                    tzm = "Yekfa AI n wass-a — sermed Premium 👑"
+                )
+            )
+        }
+        return allowed
     }
 
     fun openNewNote(initialCategory: String = "أفكار", startWithChecklist: Boolean = false) {
@@ -3632,6 +3668,24 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
+            val existingCount = withContext(Dispatchers.IO) { noteFolderDao.getAllFoldersOnce().size }
+            if (!com.example.data.model.PremiumPolicy.canCreateFolder(isPremium.value, existingCount, parentFolderId)) {
+                openPremiumUpgradeDialog()
+                showSnackbar(
+                    translateText(
+                        appLanguage.value,
+                        ar = if (parentFolderId != null) {
+                            "المجلدات الفرعية المتداخلة ميزة Premium 👑"
+                        } else {
+                            "الحد المجاني ${com.example.data.model.PremiumPolicy.FREE_MAX_FOLDERS} مجلدات — فعّل Premium لمجلدات غير محدودة 👑"
+                        },
+                        fr = "Dossiers imbriqués et illimités réservés à Premium 👑",
+                        en = "Nested & unlimited folders require Premium 👑",
+                        tzm = "Ikaramen ur nesɛi tilisa d Premium 👑"
+                    )
+                )
+                return@launch
+            }
             val createdId = withContext(Dispatchers.IO) {
                 val now = System.currentTimeMillis()
                 noteFolderDao.insertFolder(
@@ -3852,6 +3906,19 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         currentChecklist: List<ChecklistItem> = ChecklistItem.jsonToList(note.checklistJson),
         currentCategory: String = note.category
     ) {
+        if (!com.example.data.model.PremiumPolicy.canSaveManualCheckpoint(isPremium.value)) {
+            openPremiumUpgradeDialog()
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "حفظ نقاط الاستعادة اليدوية وسجل الـ 20 نسخة ميزة Premium 👑",
+                    fr = "Les instantanés manuels sont réservés à Premium 👑",
+                    en = "Manual checkpoints & 20-version history require Premium 👑",
+                    tzm = "Tiqsiḍin s ufus d Premium 👑"
+                )
+            )
+            return
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 val snapshotSource = note.copy(

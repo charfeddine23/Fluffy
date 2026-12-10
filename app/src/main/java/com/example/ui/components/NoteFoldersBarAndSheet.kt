@@ -65,6 +65,7 @@ import com.example.data.model.FolderTreeHelper
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
 import com.example.data.model.NoteFolderEntity
+import com.example.data.model.PremiumPolicy
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
@@ -293,6 +294,8 @@ fun FolderManagerAndPickerDialog(
     currentFolderId: Long?,
     isPickerMode: Boolean,
     isDark: Boolean,
+    isPremium: Boolean = false,
+    onRequestPremiumUpgrade: () -> Unit = {},
     onDismiss: () -> Unit,
     onCreateFolder: (name: String, parentFolderId: Long?, colorArgb: Long) -> Unit,
     onRenameFolder: (NoteFolderEntity, String, Long) -> Unit,
@@ -378,6 +381,22 @@ fun FolderManagerAndPickerDialog(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = preset.onSurface
                             )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isPremium) Color(0xFFF59E0B).copy(alpha = 0.22f)
+                                        else preset.primary.copy(alpha = 0.14f)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = if (isPremium) "∞ 👑" else "${folders.size}/${PremiumPolicy.FREE_MAX_FOLDERS}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPremium) Color(0xFFF59E0B) else preset.primary
+                                )
+                            }
                         }
                         IconButton(
                             onClick = onDismiss,
@@ -429,13 +448,21 @@ fun FolderManagerAndPickerDialog(
                             )
                             Button(
                                 onClick = {
-                                    if (newFolderName.isNotBlank()) {
+                                    if (!PremiumPolicy.canCreateFolder(isPremium, folders.size, newParentId)) {
+                                        onRequestPremiumUpgrade()
+                                    } else if (newFolderName.isNotBlank()) {
                                         onCreateFolder(newFolderName, newParentId, newColorArgb)
                                         newFolderName = ""
                                     }
                                 },
-                                enabled = newFolderName.isNotBlank(),
-                                colors = ButtonDefaults.buttonColors(containerColor = preset.primary),
+                                enabled = newFolderName.isNotBlank() || (!isPremium && folders.size >= PremiumPolicy.FREE_MAX_FOLDERS),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (!PremiumPolicy.canCreateFolder(isPremium, folders.size, newParentId)) {
+                                        Color(0xFFF59E0B)
+                                    } else {
+                                        preset.primary
+                                    }
+                                ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
@@ -478,6 +505,24 @@ fun FolderManagerAndPickerDialog(
                                     )
                                 }
                             }
+                        }
+
+                        if (!isPremium && folders.size >= PremiumPolicy.FREE_MAX_FOLDERS) {
+                            Text(
+                                text = tr(
+                                    "وصلت للحد المجاني (${PremiumPolicy.FREE_MAX_FOLDERS} مجلدات) — اضغط للترقية إلى مجلدات متداخلة بلا حدود 👑",
+                                    "Limite gratuite atteinte (${PremiumPolicy.FREE_MAX_FOLDERS}) — Passer à Premium 👑",
+                                    "Free limit reached (${PremiumPolicy.FREE_MAX_FOLDERS} folders) — Upgrade for unlimited nested folders 👑",
+                                    "Tewweḍeḍ ɣer tilist (${PremiumPolicy.FREE_MAX_FOLDERS}) — Sermed Premium 👑"
+                                ),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFF59E0B),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onRequestPremiumUpgrade() }
+                                    .padding(vertical = 2.dp)
+                            )
                         }
                     }
 
@@ -584,13 +629,19 @@ fun FolderManagerAndPickerDialog(
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
-                                    onClick = { newParentId = folder.id },
+                                    onClick = {
+                                        if (PremiumPolicy.canCreateSubfolder(isPremium)) {
+                                            newParentId = folder.id
+                                        } else {
+                                            onRequestPremiumUpgrade()
+                                        }
+                                    },
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.CreateNewFolder,
                                         contentDescription = tr("مجلد فرعي", "Sous-dossier", "Add subfolder", "Rnu daw-akaram"),
-                                        tint = preset.primary,
+                                        tint = if (PremiumPolicy.canCreateSubfolder(isPremium)) preset.primary else Color(0xFFF59E0B),
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }

@@ -184,6 +184,7 @@ import com.charfeddine.fluffy.scanner.ui.theme.ScannerDarkLiquidBackdrop
 import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.charfeddine.fluffy.scanner.ui.theme.scannerGlassSurface
+import com.example.data.model.PremiumPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -200,6 +201,10 @@ fun DocumentDetailEditorScreen(
     scannerViewModel: ScannerViewModel,
     documentId: String,
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    remainingFreeAiQuota: Int = PremiumPolicy.FREE_DAILY_AI_LIMIT,
+    onConsumeAiQuota: () -> Boolean = { true },
+    onRequestPremiumUpgrade: () -> Unit = {},
     onAddMorePages: () -> Unit,
     onBackToHub: () -> Unit,
     onRequestUnlockDoc: ((ScannedDocumentEntity, () -> Unit) -> Unit)? = null
@@ -934,10 +939,20 @@ fun DocumentDetailEditorScreen(
                             )
                             LiquidDockItem(
                                 icon = Icons.Default.Draw,
-                                label = if (isArabic) "توقيع" else "Sign",
+                                label = if (!isPremium) {
+                                    if (isArabic) "توقيع 👑" else "Sign 👑"
+                                } else {
+                                    if (isArabic) "توقيع" else "Sign"
+                                },
                                 active = showSignatureDialog,
                                 modifier = itemMod.testTag("doc_sign_btn"),
-                                onClick = { showSignatureDialog = true }
+                                onClick = {
+                                    if (isPremium) {
+                                        showSignatureDialog = true
+                                    } else {
+                                        onRequestPremiumUpgrade()
+                                    }
+                                }
                             )
                             LiquidDockItem(
                                 icon = Icons.Default.WaterDrop,
@@ -1277,6 +1292,10 @@ fun DocumentDetailEditorScreen(
         isArabic = isArabic,
         contextTitle = doc.title,
         noteContextText = ocrResultText,
+        isPremium = isPremium,
+        remainingFreeAiQuota = remainingFreeAiQuota,
+        onConsumeAiQuota = onConsumeAiQuota,
+        onRequestPremiumUpgrade = onRequestPremiumUpgrade,
         onDismiss = { showAiFromOcr = false }
     )
 
@@ -1285,9 +1304,11 @@ fun DocumentDetailEditorScreen(
         DocumentExportSheet(
             doc = doc,
             isArabic = isArabic,
+            isPremium = isPremium,
             initialAsImages = exportAsImages,
             initialPageSize = exportPageSize,
             initialSearchableOcr = exportSearchableOcr,
+            onRequestPremiumUpgrade = onRequestPremiumUpgrade,
             onAsImagesChange = { scannerViewModel.setPdfExportAsImages(it) },
             onPageSizeChange = { scannerViewModel.setPdfExportPageSize(it) },
             onSearchableOcrChange = { scannerViewModel.setPdfExportSearchableOcr(it) },
@@ -2342,9 +2363,11 @@ private fun InteractiveAnnotatedPageCanvas(
 private fun DocumentExportSheet(
     doc: ScannedDocumentEntity,
     isArabic: Boolean,
+    isPremium: Boolean = false,
     initialAsImages: Boolean,
     initialPageSize: PdfPageSizePreset,
     initialSearchableOcr: Boolean,
+    onRequestPremiumUpgrade: () -> Unit = {},
     onAsImagesChange: (Boolean) -> Unit,
     onPageSizeChange: (PdfPageSizePreset) -> Unit,
     onSearchableOcrChange: (Boolean) -> Unit,
@@ -2354,8 +2377,10 @@ private fun DocumentExportSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var asImages by remember { mutableStateOf(initialAsImages) }
     var pageSize by remember { mutableStateOf(initialPageSize) }
-    var searchableOcr by remember { mutableStateOf(initialSearchableOcr) }
-    var usePassword by remember { mutableStateOf(false) }
+    var searchableOcr by remember(isPremium, initialSearchableOcr) {
+        mutableStateOf(if (isPremium) initialSearchableOcr else false)
+    }
+    var usePassword by remember(isPremium) { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
 
     val exportCorner = 28.dp
@@ -2436,38 +2461,76 @@ private fun DocumentExportSheet(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isPremium) { onRequestPremiumUpgrade() },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (isArabic) "PDF قابل للبحث (دمج نص OCR)" else "Searchable PDF (Embed OCR Text)",
-                        color = ScannerGlassPalette.TextPrimary,
-                        fontSize = 13.sp
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "PDF قابل للبحث (دمج نص OCR)" else "Searchable PDF (Embed OCR Text)",
+                            color = ScannerGlassPalette.TextPrimary,
+                            fontSize = 13.sp
+                        )
+                        if (!isPremium) {
+                            Text(
+                                text = "PRO 👑",
+                                color = Color(0xFFF59E0B),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                     Switch(
-                        checked = searchableOcr,
+                        checked = if (isPremium) searchableOcr else false,
                         onCheckedChange = {
-                            searchableOcr = it
-                            onSearchableOcrChange(it)
+                            if (isPremium) {
+                                searchableOcr = it
+                                onSearchableOcrChange(it)
+                            } else {
+                                onRequestPremiumUpgrade()
+                            }
                         },
                         colors = SwitchDefaults.colors(checkedTrackColor = ScannerGlassPalette.CyanGlow)
                     )
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isPremium) { onRequestPremiumUpgrade() },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (isArabic) "حماية ملف PDF بكلمة مرور" else "Password-Protect Exported PDF",
-                        color = ScannerGlassPalette.TextPrimary,
-                        fontSize = 13.sp
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (isArabic) "حماية ملف PDF بكلمة مرور" else "Password-Protect Exported PDF",
+                            color = ScannerGlassPalette.TextPrimary,
+                            fontSize = 13.sp
+                        )
+                        if (!isPremium) {
+                            Text(
+                                text = "PRO 👑",
+                                color = Color(0xFFF59E0B),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                     Switch(
-                        checked = usePassword,
-                        onCheckedChange = { usePassword = it },
+                        checked = if (isPremium) usePassword else false,
+                        onCheckedChange = {
+                            if (isPremium) usePassword = it else onRequestPremiumUpgrade()
+                        },
                         colors = SwitchDefaults.colors(checkedTrackColor = ScannerGlassPalette.AmberGlow)
                     )
                 }

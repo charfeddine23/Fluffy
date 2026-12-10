@@ -206,6 +206,7 @@ class MainActivity : FragmentActivity() {
             val showAuthDialog by viewModel.showAuthDialog.collectAsState()
             val showPremiumUpgradeDialog by viewModel.showPremiumUpgradeDialog.collectAsState()
             val isPremium by viewModel.isPremium.collectAsState()
+            val remainingFreeAiQuota by viewModel.remainingFreeAiQuota.collectAsState()
             val profileFirstName by viewModel.profileFirstName.collectAsState()
             val profileLastName by viewModel.profileLastName.collectAsState()
             val profileAvatarChoice by viewModel.profileAvatarChoice.collectAsState()
@@ -538,6 +539,8 @@ class MainActivity : FragmentActivity() {
                                                 selectedThemeId = selectedThemeId,
                                                 isDark = effectiveIsDark,
                                                 isArabic = isArabic,
+                                                isPremium = isPremium,
+                                                onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                                 onSelectTheme = { preset ->
                                                     viewModel.selectTheme(preset)
                                                 },
@@ -585,6 +588,7 @@ class MainActivity : FragmentActivity() {
                                                 isArabic = isArabic,
                                                 isPremium = isPremium,
                                                 onOpenPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
+                                                onRedeemPremiumCode = { code -> viewModel.redeemPremiumCode(code) },
                                                 onUpdateProfileName = { first, last ->
                                                     viewModel.updateProfileName(first, last)
                                                 },
@@ -623,6 +627,10 @@ class MainActivity : FragmentActivity() {
                                         FluffyScreenState.ScannerHub -> {
                                             ScannerRootHost(
                                                 isArabic = isArabic,
+                                                isPremium = isPremium,
+                                                remainingFreeAiQuota = remainingFreeAiQuota,
+                                                onConsumeAiQuota = { viewModel.consumeAiQuotaIfAllowed() },
+                                                onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                                 onTriggerBiometricPrompt = { title, subtitle, onSuccess, onError ->
                                                     val availability = biometricAuthManager.checkAvailability()
                                                     if (availability == BiometricAvailability.NO_HARDWARE) {
@@ -1088,6 +1096,8 @@ class MainActivity : FragmentActivity() {
                                         versions = versions,
                                         isDark = effectiveIsDark,
                                         isArabic = isArabic,
+                                        isPremium = isPremium,
+                                        onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                         onSaveCheckpoint = {
                                             viewModel.saveManualVersionCheckpoint(
                                                 note = verNote,
@@ -1114,6 +1124,8 @@ class MainActivity : FragmentActivity() {
                                     currentFolderId = currentEditor?.folderId,
                                     isPickerMode = true,
                                     isDark = effectiveIsDark,
+                                    isPremium = isPremium,
+                                    onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                     onDismiss = { showEditorFolderPicker = false },
                                     onCreateFolder = { name, parentId, colorArgb ->
                                         viewModel.createFolder(name, parentId, colorArgb)
@@ -1130,7 +1142,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                 )
 
-                                // Free AI Assistant Sheet (General + Editor Note Context)
+                                // AI Assistant Sheet (General + Editor Note Context)
                                 val currentAiTarget = aiLaunchTarget
                                 if (currentAiTarget != null) {
                                     val noteCtx = (currentAiTarget as? AiLaunchTarget.NoteContext)?.note
@@ -1150,6 +1162,10 @@ class MainActivity : FragmentActivity() {
                                         isArabic = isArabic,
                                         contextTitle = noteCtx?.title.orEmpty(),
                                         noteContextText = noteContextBody,
+                                        isPremium = isPremium,
+                                        remainingFreeAiQuota = remainingFreeAiQuota,
+                                        onConsumeAiQuota = { viewModel.consumeAiQuotaIfAllowed() },
+                                        onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                         onDismiss = { aiLaunchTarget = null },
                                         onInsertToNote = if (noteCtx != null) { aiText ->
                                             viewModel.applyAiTextToEditingNote(aiText, replaceExisting = false)
@@ -1175,6 +1191,10 @@ class MainActivity : FragmentActivity() {
                                     note = flashcardsTargetNote,
                                     isDark = effectiveIsDark,
                                     isArabic = isArabic,
+                                    isPremium = isPremium,
+                                    remainingFreeAiQuota = remainingFreeAiQuota,
+                                    onConsumeAiQuota = { viewModel.consumeAiQuotaIfAllowed() },
+                                    onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                     onDismiss = { flashcardsTargetNote = null }
                                 )
 
@@ -1184,6 +1204,8 @@ class MainActivity : FragmentActivity() {
                                     notes = allActiveNotes,
                                     isDark = effectiveIsDark,
                                     isArabic = isArabic,
+                                    isPremium = isPremium,
+                                    onRequestPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                     onOpenNote = { targetNote ->
                                         viewModel.requestOpenNote(targetNote)
                                     },

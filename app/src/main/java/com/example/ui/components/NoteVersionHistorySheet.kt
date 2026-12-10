@@ -52,6 +52,7 @@ import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.NoteVersionEntity
+import com.example.data.model.PremiumPolicy
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
@@ -65,12 +66,20 @@ fun NoteVersionHistorySheet(
     versions: List<NoteVersionEntity>,
     isDark: Boolean,
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    onRequestPremiumUpgrade: () -> Unit = {},
     onSaveCheckpoint: () -> Unit,
     onRestoreVersion: (NoteVersionEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     if (!visible) return
     val preset = LocalAppThemePreset.current
+    val visibleVersions = remember(versions, isPremium) {
+        PremiumPolicy.visibleVersions(versions, isPremium)
+    }
+    val lockedOlderCount = remember(versions.size, isPremium) {
+        PremiumPolicy.lockedOlderVersionsCount(versions.size, isPremium)
+    }
     var previewVersion by remember(versions) { mutableStateOf<NoteVersionEntity?>(null) }
     val dateFmt = remember(isArabic) {
         SimpleDateFormat("dd MMM • HH:mm:ss", if (isArabic) Locale("ar") else Locale.ENGLISH)
@@ -132,8 +141,17 @@ fun NoteVersionHistorySheet(
                     }
 
                     Button(
-                        onClick = onSaveCheckpoint,
-                        colors = ButtonDefaults.buttonColors(containerColor = preset.primary),
+                        onClick = {
+                            if (PremiumPolicy.canSaveManualCheckpoint(isPremium)) {
+                                onSaveCheckpoint()
+                            } else {
+                                onRequestPremiumUpgrade()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isPremium) preset.primary else Color(0xFFF59E0B),
+                            contentColor = if (isPremium) Color.White else Color(0xFF1F1200)
+                        ),
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                         modifier = Modifier
@@ -144,7 +162,11 @@ fun NoteVersionHistorySheet(
                         Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(8.dp))
                         Text(
-                            text = tr("حفظ نقطة استعادة الآن", "Créer un instantané", "Save Checkpoint Now", "Ḥfeḍ tazmilt tura"),
+                            text = if (isPremium) {
+                                tr("حفظ نقطة استعادة الآن", "Créer un instantané", "Save Checkpoint Now", "Ḥfeḍ tazmilt tura")
+                            } else {
+                                tr("حفظ نقطة استعادة الآن (PRO 👑)", "Instantané manuel (PRO 👑)", "Save Manual Checkpoint (PRO 👑)", "Ḥfeḍ s ufus (PRO 👑)")
+                            },
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -255,7 +277,7 @@ fun NoteVersionHistorySheet(
                                 .heightIn(max = 320.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(versions, key = { it.id }) { ver ->
+                            items(visibleVersions, key = { it.id }) { ver ->
                                 val preview = remember(ver, savedSnapshotLabel) {
                                     NotePagesCodec.plainTextSnippet(ver.content)
                                         .ifBlank { ver.title }
@@ -333,6 +355,35 @@ fun NoteVersionHistorySheet(
                                         tint = preset.primary,
                                         modifier = Modifier.size(19.dp)
                                     )
+                                }
+                            }
+                            if (lockedOlderCount > 0) {
+                                item(key = "locked_versions_upsell") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color(0xFFF59E0B).copy(alpha = if (isDark) 0.16f else 0.12f))
+                                            .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                            .clickable { onRequestPremiumUpgrade() }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                                            .testTag("version_locked_upsell"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = tr(
+                                                "يوجد $lockedOlderCount نسخ أقدم محفوظة — فعّل Premium لعرض 20 نسخة 👑",
+                                                "$lockedOlderCount versions plus anciennes — Passez à Premium 👑",
+                                                "$lockedOlderCount older snapshots locked — Unlock 20 with Premium 👑",
+                                                "$lockedOlderCount n tmeddurin — Sermed Premium 👑"
+                                            ),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFF59E0B),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }

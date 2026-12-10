@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -264,6 +265,8 @@ fun KnowledgeGraphSheet(
     notes: List<NoteEntity>,
     isDark: Boolean,
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    onRequestPremiumUpgrade: () -> Unit = {},
     onOpenNote: (NoteEntity) -> Unit,
     onFilterByTag: (String) -> Unit,
     onDismiss: () -> Unit
@@ -382,48 +385,85 @@ fun KnowledgeGraphSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = searchText,
-                        onValueChange = { searchText = it },
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp)) },
-                        placeholder = {
-                            Text(tr("ابحث عن ملاحظة أو #وسم...", "Rechercher note ou #tag...", "Filter node or #tag...", "Nadi..."), fontSize = 12.5.sp)
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = preset.primary,
-                            unfocusedBorderColor = preset.onSurfaceVariant.copy(alpha = 0.42f),
-                            focusedTextColor = preset.onBackground,
-                            unfocusedTextColor = preset.onBackground
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("knowledge_graph_search")
-                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        OutlinedTextField(
+                            value = searchText,
+                            onValueChange = {
+                                if (isPremium) searchText = it else onRequestPremiumUpgrade()
+                            },
+                            readOnly = !isPremium,
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Default.Search, null, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = if (!isPremium) {
+                                {
+                                    Icon(
+                                        Icons.Default.WorkspacePremium,
+                                        contentDescription = null,
+                                        tint = Color(0xFFF59E0B),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else null,
+                            placeholder = {
+                                Text(tr("ابحث عن ملاحظة أو #وسم...", "Rechercher note ou #tag...", "Filter node or #tag...", "Nadi..."), fontSize = 12.5.sp)
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = preset.primary,
+                                unfocusedBorderColor = preset.onSurfaceVariant.copy(alpha = 0.42f),
+                                focusedTextColor = preset.onBackground,
+                                unfocusedTextColor = preset.onBackground
+                            ),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("knowledge_graph_search")
+                        )
+                        if (!isPremium) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .clickable { onRequestPremiumUpgrade() }
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (onlyConnected) preset.primary.copy(alpha = 0.22f)
+                                if (onlyConnected && isPremium) preset.primary.copy(alpha = 0.22f)
                                 else preset.surfaceVariant.copy(alpha = 0.48f)
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (onlyConnected) preset.primary else preset.onSurfaceVariant.copy(alpha = 0.35f),
+                                color = if (onlyConnected && isPremium) preset.primary else preset.onSurfaceVariant.copy(alpha = 0.35f),
                                 shape = RoundedCornerShape(14.dp)
                             )
-                            .clickable { onlyConnected = !onlyConnected }
+                            .clickable {
+                                if (isPremium) onlyConnected = !onlyConnected else onRequestPremiumUpgrade()
+                            }
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = tr("المترابطة", "Connectés", "Linked", "Ycudden"),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (onlyConnected) preset.primary else preset.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!isPremium) {
+                                Icon(
+                                    Icons.Default.Lock,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF59E0B),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(
+                                text = tr("المترابطة", "Connectés", "Linked", "Ycudden"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (onlyConnected && isPremium) preset.primary else preset.onSurface
+                            )
+                        }
                     }
                 }
 
@@ -462,8 +502,12 @@ fun KnowledgeGraphSheet(
                                         panOffset += pan
                                     }
                                 }
-                                .pointerInput(filteredNodes, zoomScale, panOffset, canvasSize) {
+                                .pointerInput(filteredNodes, zoomScale, panOffset, canvasSize, isPremium) {
                                     detectTapGestures { tapOffset ->
+                                        if (!isPremium) {
+                                            onRequestPremiumUpgrade()
+                                            return@detectTapGestures
+                                        }
                                         val w = canvasSize.width.toFloat().coerceAtLeast(1f)
                                         val h = canvasSize.height.toFloat().coerceAtLeast(1f)
                                         val center = Offset(w / 2f, h / 2f)
@@ -588,8 +632,75 @@ fun KnowledgeGraphSheet(
                     }
                 }
 
-                // Selected Node Preview Action Card
-                if (selectedNode != null) {
+                // Selected Node Preview Action Card (Premium) or Preview Upgrade Banner (Free)
+                if (!isPremium) {
+                    LiquidGlassCard(
+                        isDark = isDark,
+                        tint = GlassTint.AMBER,
+                        shape = RoundedCornerShape(20.dp),
+                        borderWidth = 1.3.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("knowledge_graph_premium_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WorkspacePremium,
+                                contentDescription = null,
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = tr(
+                                        "معاينة خريطة المعرفة • وضع Premium",
+                                        "Aperçu du graphe • Mode Premium",
+                                        "Knowledge Graph Preview • Premium",
+                                        "Taskant n tmussni • Premium"
+                                    ),
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = preset.onSurface
+                                )
+                                Text(
+                                    text = tr(
+                                        "افتح البحث الفوري، فحص العقد والانتقال المباشر للملاحظات والوسوم.",
+                                        "Débloquez la recherche, l'inspection et l'ouverture directe.",
+                                        "Unlock live search, node inspection & one-tap navigation.",
+                                        "Ldi anadi d tulya srid n tezmimin."
+                                    ),
+                                    fontSize = 11.5.sp,
+                                    color = preset.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = onRequestPremiumUpgrade,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFF59E0B),
+                                    contentColor = Color(0xFF1A1200)
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .testTag("knowledge_graph_upgrade_btn")
+                            ) {
+                                Text(
+                                    text = tr("ترقية 👑", "Débloquer 👑", "Unlock 👑", "Rnu 👑"),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.5.sp
+                                )
+                            }
+                        }
+                    }
+                } else if (selectedNode != null) {
                     LiquidGlassCard(
                         isDark = isDark,
                         tint = GlassTint.FROST,

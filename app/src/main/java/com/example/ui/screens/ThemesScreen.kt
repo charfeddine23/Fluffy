@@ -77,6 +77,8 @@ fun ThemesScreen(
     selectedThemeId: String,
     isDark: Boolean,
     isArabic: Boolean,
+    isPremium: Boolean = false,
+    onRequestPremiumUpgrade: () -> Unit = {},
     onSelectTheme: (AppThemePreset) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -295,12 +297,20 @@ fun ThemesScreen(
             ) {
                 items(filteredThemes, key = { it.id }) { preset ->
                     val isSelected = preset.id == selectedThemeId
+                    val isLockedPremium = preset.isPremium && !isPremium
                     ThemePreviewCard(
                         preset = preset,
                         isSelected = isSelected,
+                        isLockedPremium = isLockedPremium,
                         isDarkApp = isDark,
                         isArabic = isArabic,
-                        onClick = { onSelectTheme(preset) }
+                        onClick = {
+                            if (isLockedPremium) {
+                                onRequestPremiumUpgrade()
+                            } else {
+                                onSelectTheme(preset)
+                            }
+                        }
                     )
                 }
             }
@@ -349,6 +359,7 @@ private fun ThemeTabPill(
 private fun ThemePreviewCard(
     preset: AppThemePreset,
     isSelected: Boolean,
+    isLockedPremium: Boolean = false,
     isDarkApp: Boolean,
     isArabic: Boolean,
     onClick: () -> Unit
@@ -434,6 +445,27 @@ private fun ThemePreviewCard(
                                 tint = preset.primary,
                                 modifier = Modifier.size(16.dp)
                             )
+                        } else if (isLockedPremium) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                Color(0xFFFDE68A),
+                                                Color(0xFFD4AF37)
+                                            )
+                                        )
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "PRO 👑",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF1A1200)
+                                )
+                            }
                         }
                     }
 

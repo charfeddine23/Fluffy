@@ -233,6 +233,7 @@ fun SettingsDrawer(
     useGoogleAccountName: Boolean = false,
     onOpenProfile: () -> Unit = {},
     onOpenPremiumUpgrade: () -> Unit = {},
+    onRedeemPremiumCode: (String) -> Boolean = { false },
     onUpdateProfileName: (firstName: String, lastName: String) -> Unit = { _, _ -> },
     onToggleUseGoogleAccountName: (Boolean) -> Unit = {},
     onSelectCustomPhoto: (Uri) -> Unit = {},
@@ -1350,6 +1351,17 @@ fun SettingsDrawer(
                                             }
                                         }
                                     }
+
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    // 1B. Royal Obsidian & Gold Luxury Premium Activation Card
+                                    LuxuryPremiumProfileCard(
+                                        isPremium = isPremium,
+                                        isDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        onRedeemCode = onRedeemPremiumCode,
+                                        onOpenFullDetails = onOpenPremiumUpgrade
+                                    )
 
                                     Spacer(modifier = Modifier.height(14.dp))
 
