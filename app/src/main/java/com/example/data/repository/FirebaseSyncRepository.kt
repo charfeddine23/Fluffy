@@ -28,7 +28,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
-import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -36,8 +36,18 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+
+enum class OperationType(val value: String) {
+    CREATE("create"),
+    UPDATE("update"),
+    DELETE("delete"),
+    LIST("list"),
+    GET("get"),
+    WRITE("write"),
+}
 
 data class FirebaseUserInfo(
     val uid: String,
@@ -125,11 +135,11 @@ object FirebaseSyncRepository {
         if (!isFirebaseAvailable(context)) return null
         return runCatching {
             val dbId = resolveStringResourceByName(context, "firestore_database_id")
-            if (dbId.isNotEmpty() && dbId != "(default)") {
-                FirebaseFirestore.getInstance(FirebaseApp.getInstance(), dbId)
-            } else {
-                Firebase.firestore
+                .ifBlank { context.getString(com.example.R.string.firestore_database_id).trim() }
+            require(dbId.isNotEmpty() && dbId != "(default)") {
+                "Named firestore_database_id resource is missing"
             }
+            FirebaseFirestore.getInstance(FirebaseApp.getInstance(), dbId)
         }.getOrNull()
     }
 
@@ -241,6 +251,7 @@ object FirebaseSyncRepository {
     // --- Cloud Firestore Notes Sync (users/{userId}/notes) ---
 
     suspend fun upsertNote(context: Context, userId: String, note: NoteEntity) {
+        if (userId.isBlank()) return
         // Rule: Notes (content + attached images) exceeding 900 KB are saved locally only and MUST NOT sync to cloud.
         if (!NoteImageStorageManager.canSyncNoteToCloud(note)) return
 
@@ -295,14 +306,15 @@ object FirebaseSyncRepository {
                 .set(data, SetOptions.merge())
                 .await()
         } catch (e: Exception) {
-            handleFirestoreError(e, "WRITE", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.WRITE, path)
             throw e
         }
     }
 
     suspend fun deleteNote(context: Context, userId: String, syncId: String) {
+        if (userId.isBlank() || syncId.isBlank()) return
         val db = getFirestoreOrNull(context) ?: return
-        if (syncId.isBlank()) return
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_NOTES/$syncId"
         try {
             db.collection(COLLECTION_USERS)
@@ -312,12 +324,14 @@ object FirebaseSyncRepository {
                 .delete()
                 .await()
         } catch (e: Exception) {
-            handleFirestoreError(e, "DELETE", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.DELETE, path)
             throw e
         }
     }
 
     suspend fun fetchNotesOnce(context: Context, userId: String): List<NoteEntity> {
+        if (userId.isBlank()) return emptyList()
         val db = getFirestoreOrNull(context) ?: return emptyList()
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_NOTES"
         return try {
@@ -328,12 +342,14 @@ object FirebaseSyncRepository {
                 .await()
             snap.documents.mapNotNull { it.toNoteEntityOrNull() }
         } catch (e: Exception) {
-            handleFirestoreError(e, "LIST", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.LIST, path)
             throw e
         }
     }
 
     fun observeNotes(context: Context, userId: String): Flow<RemoteNotesSnapshot> {
+        if (userId.isBlank()) return flowOf()
         val db = getFirestoreOrNull(context) ?: return flowOf()
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_NOTES"
         return callbackFlow {
@@ -342,7 +358,7 @@ object FirebaseSyncRepository {
                 .collection(COLLECTION_NOTES)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
-                        handleFirestoreError(error, "LISTEN", path, userId)
+                        handleFirestoreError(error, OperationType.LIST, path)
                         close(error)
                         return@addSnapshotListener
                     }
@@ -385,6 +401,7 @@ object FirebaseSyncRepository {
         settings: FluffySettingsSnapshot,
         updatedAt: Long = System.currentTimeMillis()
     ) {
+        if (userId.isBlank()) return
         val db = getFirestoreOrNull(context) ?: return
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_SETTINGS/$DOC_PREFERENCES"
         val data = hashMapOf(
@@ -438,12 +455,14 @@ object FirebaseSyncRepository {
                 .set(data, SetOptions.merge())
                 .await()
         } catch (e: Exception) {
-            handleFirestoreError(e, "WRITE", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.WRITE, path)
             throw e
         }
     }
 
     suspend fun fetchSettingsOnce(context: Context, userId: String): RemoteSettingsPayload? {
+        if (userId.isBlank()) return null
         val db = getFirestoreOrNull(context) ?: return null
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_SETTINGS/$DOC_PREFERENCES"
         return try {
@@ -455,12 +474,14 @@ object FirebaseSyncRepository {
                 .await()
             if (!doc.exists()) null else doc.toSettingsPayloadOrNull()
         } catch (e: Exception) {
-            handleFirestoreError(e, "GET", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.GET, path)
             null
         }
     }
 
     fun observeSettings(context: Context, userId: String): Flow<RemoteSettingsPayload?> {
+        if (userId.isBlank()) return flowOf()
         val db = getFirestoreOrNull(context) ?: return flowOf()
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_SETTINGS/$DOC_PREFERENCES"
         return callbackFlow {
@@ -470,7 +491,7 @@ object FirebaseSyncRepository {
                 .document(DOC_PREFERENCES)
                 .addSnapshotListener { doc, error ->
                     if (error != null) {
-                        handleFirestoreError(error, "LISTEN", path, userId)
+                        handleFirestoreError(error, OperationType.GET, path)
                         return@addSnapshotListener
                     }
                     if (doc != null && doc.exists() && !doc.metadata.hasPendingWrites()) {
@@ -484,6 +505,7 @@ object FirebaseSyncRepository {
     // --- Cloud Firestore Immutable Vault Sync (users/{userId}/vault/{vaultId}) ---
 
     suspend fun upsertVaultItemIfAbsent(context: Context, userId: String, item: VaultItemEntity) {
+        if (userId.isBlank() || item.id.isBlank()) return
         val plainItem = LocalDeviceStorageManager.decryptVaultItemFromStorage(context, item)
         // Rule: Audio recordings exceeding 900 MB MUST NOT be stored in the cloud.
         if (!AudioCloudPolicy.canStoreVaultItemInCloud(plainItem)) return
@@ -532,7 +554,8 @@ object FirebaseSyncRepository {
             )
             ref.set(data).await()
         } catch (e: Exception) {
-            handleFirestoreError(e, "WRITE", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.WRITE, path)
         }
     }
 
@@ -541,6 +564,7 @@ object FirebaseSyncRepository {
      * Note: Scanner files are strictly excluded from cloud sync per ScannerLocalStoragePolicy.
      */
     suspend fun upsertVaultItem(context: Context, userId: String, item: VaultItemEntity) {
+        if (userId.isBlank() || item.id.isBlank()) return
         val plainItem = LocalDeviceStorageManager.decryptVaultItemFromStorage(context, item)
         if (!AudioCloudPolicy.canStoreVaultItemInCloud(plainItem)) return
         val vaultMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(context, plainItem.id)
@@ -585,11 +609,13 @@ object FirebaseSyncRepository {
             )
             ref.set(data, SetOptions.merge()).await()
         } catch (e: Exception) {
-            handleFirestoreError(e, "WRITE", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.WRITE, path)
         }
     }
 
     suspend fun fetchVaultItemsOnce(context: Context, userId: String): List<RemoteVaultItemPayload> {
+        if (userId.isBlank()) return emptyList()
         val db = getFirestoreOrNull(context) ?: return emptyList()
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT"
         return try {
@@ -600,12 +626,14 @@ object FirebaseSyncRepository {
                 .await()
             snap.documents.mapNotNull { it.toVaultItemPayloadOrNull() }
         } catch (e: Exception) {
-            handleFirestoreError(e, "LIST", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.LIST, path)
             emptyList()
         }
     }
 
     fun observeVaultItems(context: Context, userId: String): Flow<List<RemoteVaultItemPayload>> {
+        if (userId.isBlank()) return flowOf()
         val db = getFirestoreOrNull(context) ?: return flowOf()
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT"
         return callbackFlow {
@@ -614,7 +642,7 @@ object FirebaseSyncRepository {
                 .collection(COLLECTION_VAULT)
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
-                        handleFirestoreError(error, "LISTEN", path, userId)
+                        handleFirestoreError(error, OperationType.LIST, path)
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
@@ -630,6 +658,7 @@ object FirebaseSyncRepository {
     }
 
     suspend fun deleteVaultItem(context: Context, userId: String, itemId: String) {
+        if (userId.isBlank() || itemId.isBlank()) return
         val db = getFirestoreOrNull(context) ?: return
         val path = "$COLLECTION_USERS/$userId/$COLLECTION_VAULT/$itemId"
         try {
@@ -640,7 +669,8 @@ object FirebaseSyncRepository {
                 .delete()
                 .await()
         } catch (e: Exception) {
-            handleFirestoreError(e, "DELETE", path, userId)
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.DELETE, path)
         }
     }
 
@@ -751,20 +781,49 @@ object FirebaseSyncRepository {
         return RemoteVaultItemPayload(item = item, rawFileBase64 = b64, noteMetaJson = noteMeta)
     }
 
-    private fun handleFirestoreError(
-        error: Throwable,
-        operationType: String,
-        path: String,
-        userId: String
-    ) {
-        val code = (error as? FirebaseFirestoreException)?.code?.name ?: "UNKNOWN"
-        val errJson = JSONObject().apply {
-            put("error", error.message ?: "Firestore error")
-            put("code", code)
-            put("operationType", operationType)
-            put("path", path)
-            put("userId", userId)
+    fun buildFirestoreErrorJson(
+        exception: Throwable,
+        operationType: OperationType,
+        path: String?,
+        currentUser: FirebaseUser? = null
+    ): String {
+        val causes = generateSequence(exception) { it.cause }
+        val rootError = causes.firstOrNull { it is FirebaseFirestoreException }
+            ?: causes.firstOrNull { it !is CancellationException }
+            ?: exception
+
+        val providerInfoList = currentUser?.providerData?.map { provider ->
+            JSONObject().apply {
+                put("providerId", provider.providerId)
+                put("email", provider.email)
+            }
+        } ?: emptyList()
+
+        val authInfoJson = JSONObject().apply {
+            put("userId", currentUser?.uid)
+            put("email", currentUser?.email)
+            put("emailVerified", currentUser?.isEmailVerified)
+            put("tenantId", currentUser?.tenantId)
+            put("providerInfo", JSONArray(providerInfoList))
         }
-        Log.e(TAG, "Firestore failure: $errJson", error)
+
+        val errorInfoJson = JSONObject().apply {
+            put("error", rootError.message ?: rootError.toString())
+            put("operationType", operationType.value)
+            put("path", path)
+            put("authInfo", authInfoJson)
+        }
+        return errorInfoJson.toString()
+    }
+
+    fun handleFirestoreError(
+        exception: Throwable,
+        operationType: OperationType,
+        path: String?
+    ): String {
+        val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
+        val jsonString = buildFirestoreErrorJson(exception, operationType, path, currentUser)
+        Log.e("FirestoreError", "Firestore Error: $jsonString")
+        return jsonString
     }
 }

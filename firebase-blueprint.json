@@ -1,0 +1,290 @@
+{
+  "entities": {
+    "UserNote": {
+      "title": "UserNote",
+      "description": "Cloud-synced note document scoped under a signed-in user's notes subcollection.",
+      "type": "object",
+      "properties": {
+        "syncId": {
+          "type": "string",
+          "description": "Stable client-generated UUID matching the Firestore document ID."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the note owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Note title."
+        },
+        "content": {
+          "type": "string",
+          "description": "Plain or markdown note body."
+        },
+        "pagesJson": {
+          "type": "string",
+          "description": "Serialized multi-page note payload."
+        },
+        "category": {
+          "type": "string",
+          "description": "Note category label."
+        },
+        "colorPreset": {
+          "type": "string",
+          "description": "Card color preset key."
+        },
+        "backgroundId": {
+          "type": "string",
+          "description": "Note background preset key."
+        },
+        "customColorArgb": {
+          "type": "integer",
+          "description": "Optional custom ARGB color value."
+        },
+        "isPinned": {
+          "type": "boolean",
+          "description": "Pinned status."
+        },
+        "isFavorite": {
+          "type": "boolean",
+          "description": "Favorite status."
+        },
+        "isArchived": {
+          "type": "boolean",
+          "description": "Archived status."
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Soft-deleted trash status."
+        },
+        "deletedAt": {
+          "type": "integer",
+          "description": "Trash deletion timestamp in epoch milliseconds."
+        },
+        "reminderAt": {
+          "type": "integer",
+          "description": "Scheduled reminder timestamp in epoch milliseconds."
+        },
+        "folderId": {
+          "type": "integer",
+          "description": "Nullable local folder identifier."
+        },
+        "isLocked": {
+          "type": "boolean",
+          "description": "Per-note lock flag."
+        },
+        "checklistJson": {
+          "type": "string",
+          "description": "Serialized checklist items."
+        },
+        "audioDurationSec": {
+          "type": "integer",
+          "description": "Audio attachment duration in seconds."
+        },
+        "audioByteSize": {
+          "type": "integer",
+          "description": "Audio attachment byte size."
+        },
+        "audioExcludedOverLimit": {
+          "type": "boolean",
+          "description": "Whether audio metadata was excluded from cloud due to size policy."
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Immutable client creation timestamp in epoch milliseconds."
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Last modification timestamp in epoch milliseconds."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "User manual sort order."
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "syncId",
+        "userId",
+        "title",
+        "content",
+        "pagesJson",
+        "category",
+        "colorPreset",
+        "backgroundId",
+        "customColorArgb",
+        "isPinned",
+        "isFavorite",
+        "isArchived",
+        "isDeleted",
+        "deletedAt",
+        "reminderAt",
+        "isLocked",
+        "checklistJson",
+        "audioDurationSec",
+        "audioByteSize",
+        "audioExcludedOverLimit",
+        "createdAt",
+        "updatedAt",
+        "sortOrder",
+        "serverUpdatedAt"
+      ]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user application appearance, editor, and sync preferences snapshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "isDarkMode": { "type": "boolean" },
+        "isArabic": { "type": "boolean" },
+        "isGridView": { "type": "boolean" },
+        "notesViewMode": { "type": "string" },
+        "isBiometricEnabled": { "type": "boolean" },
+        "selectedCategory": { "type": "string" },
+        "cloudSyncEnabled": { "type": "boolean" },
+        "selectedThemeId": { "type": "string" },
+        "appLanguageCode": { "type": "string" },
+        "nonScreenshotEnabled": { "type": "boolean" },
+        "coloredContainerBorders": { "type": "boolean" },
+        "isPremium": { "type": "boolean" },
+        "fabMenuStyle": { "type": "string" },
+        "selectedFontId": { "type": "string" },
+        "vaultViewMode": { "type": "string" },
+        "lastCustomFabMenuStyle": { "type": "string" },
+        "isVaultLockEnabled": { "type": "boolean" },
+        "editorFontSizeSp": { "type": "number" },
+        "editorTextAlign": { "type": "string" },
+        "useGoogleAccountName": { "type": "boolean" },
+        "profileFirstName": { "type": "string" },
+        "profileLastName": { "type": "string" },
+        "profileAvatarChoice": { "type": "string" },
+        "floatingGlassDockEnabled": { "type": "boolean" },
+        "themeMode": { "type": "string" },
+        "appFontScale": { "type": "number" },
+        "lineHeightMultiplier": { "type": "number" },
+        "cardCornerStyle": { "type": "string" },
+        "backdropOrbMode": { "type": "string" },
+        "wallpaperDimAlpha": { "type": "number" },
+        "wallpaperBlurEnabled": { "type": "boolean" },
+        "cardPreviewDensity": { "type": "string" },
+        "cardShowImagePreview": { "type": "boolean" },
+        "cardShowChecklistPreview": { "type": "boolean" },
+        "cardShowDateFooter": { "type": "boolean" },
+        "useDynamicColor": { "type": "boolean" },
+        "customAccentArgb": { "type": "integer" },
+        "reduceMotionEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "integer" },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "isDarkMode",
+        "isArabic",
+        "isGridView",
+        "notesViewMode",
+        "isBiometricEnabled",
+        "selectedCategory",
+        "cloudSyncEnabled",
+        "selectedThemeId",
+        "appLanguageCode",
+        "nonScreenshotEnabled",
+        "coloredContainerBorders",
+        "isPremium",
+        "fabMenuStyle",
+        "selectedFontId",
+        "vaultViewMode",
+        "lastCustomFabMenuStyle",
+        "isVaultLockEnabled",
+        "editorFontSizeSp",
+        "editorTextAlign",
+        "useGoogleAccountName",
+        "profileFirstName",
+        "profileLastName",
+        "profileAvatarChoice",
+        "floatingGlassDockEnabled",
+        "themeMode",
+        "appFontScale",
+        "lineHeightMultiplier",
+        "cardCornerStyle",
+        "backdropOrbMode",
+        "wallpaperDimAlpha",
+        "wallpaperBlurEnabled",
+        "cardPreviewDensity",
+        "cardShowImagePreview",
+        "cardShowChecklistPreview",
+        "cardShowDateFooter",
+        "useDynamicColor",
+        "customAccentArgb",
+        "reduceMotionEnabled",
+        "updatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "UserVaultItem": {
+      "title": "UserVaultItem",
+      "description": "Immutable or user-owned encrypted vault item synchronized for the signed-in owner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "literalContent": { "type": "string" },
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "byteSize": { "type": "integer" },
+        "sha256": { "type": "string" },
+        "createdAt": { "type": "integer" },
+        "isImmutable": { "type": "boolean" },
+        "rawFileBase64": { "type": "string" },
+        "noteMetaJson": { "type": "string" },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated on initial creation via FieldValue.serverTimestamp()."
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "title",
+        "literalContent",
+        "fileName",
+        "mimeType",
+        "byteSize",
+        "sha256",
+        "createdAt",
+        "isImmutable",
+        "rawFileBase64",
+        "noteMetaJson"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/UserNote" },
+      "description": "Per-user synchronized notes isolated strictly by authenticated userId."
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user synchronized preferences document ('preferences')."
+    },
+    "/users/{userId}/vault/{vaultId}": {
+      "schema": { "$ref": "#/entities/UserVaultItem" },
+      "description": "Per-user synchronized vault entries isolated strictly by authenticated userId."
+    }
+  }
+}

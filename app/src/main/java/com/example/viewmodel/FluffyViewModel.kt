@@ -44,10 +44,13 @@ import com.example.update.AppUpdateManager
 import com.example.update.ReleaseUpdateInfo
 import com.example.update.UpdateUiState
 import com.example.widget.FluffyWidgetCache
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -334,7 +337,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 FirebaseSyncRepository.observeAuthState(getApplication()).collect { user ->
                     val previousUid = currentUser.value?.uid
                     currentUser.value = user
-                    if (user != null) {
+                    if (user != null && user.uid.isNotBlank()) {
                         syncProfileNameFromUser(user.displayName, forceIfGoogleNaming = useGoogleAccountName.value)
                         if (isGuestMode.value) {
                             isGuestMode.value = false
@@ -439,27 +442,61 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun toFriendlySyncError(error: Throwable, isInitial: Boolean): CloudSyncStatus.Error {
+        val fsEx = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        val msg = fsEx?.message ?: error.message.orEmpty()
+        return when {
+            fsEx?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                msg.contains("PERMISSION_DENIED", ignoreCase = true) -> {
+                CloudSyncStatus.Error(
+                    messageAr = "تعذر الوصول إلى المزامنة السحابية: يرجى التأكد من تسجيل الدخول بحساب Google ثم إعادة المحاولة.",
+                    messageEn = "Cloud sync access denied. Please verify your Google sign-in session and tap Sync Now."
+                )
+            }
+            msg.contains("Quota exceeded", ignoreCase = true) ||
+                fsEx?.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> {
+                CloudSyncStatus.Error(
+                    messageAr = "تم تجاوز الحد اليومي للمزامنة السحابية اليوم، ستعود المزامنة تلقائياً غداً.",
+                    messageEn = "Daily cloud sync quota reached. Quota resets tomorrow; notes remain saved locally."
+                )
+            }
+            fsEx?.code == FirebaseFirestoreException.Code.UNAVAILABLE -> {
+                CloudSyncStatus.Error(
+                    messageAr = "الاتصال بالسحابة غير متاح حالياً، ملاحظاتك محفوظة محلياً.",
+                    messageEn = "Cloud service temporarily unavailable. Your notes are safely saved locally."
+                )
+            }
+            else -> {
+                val detail = error.localizedMessage?.take(120) ?: if (isArabic.value) "خطأ غير متوقع" else "Unexpected error"
+                CloudSyncStatus.Error(
+                    messageAr = if (isInitial) "تعذر المزامنة الأولية: $detail" else "توقفت المزامنة الفورية: $detail",
+                    messageEn = if (isInitial) "Initial sync failed: $detail" else "Realtime sync interrupted: $detail"
+                )
+            }
+        }
+    }
+
     private fun startRealTimeCloudSync(uid: String) {
+        if (uid.isBlank()) return
         cloudSyncJob?.cancel()
         cloudSyncJob = viewModelScope.launch {
             cloudSyncStatus.value = CloudSyncStatus.Syncing
             try {
                 reconcileLocalAndCloud(uid)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                cloudSyncStatus.value = CloudSyncStatus.Error(
-                    messageAr = "تعذر المزامنة الأولية: ${e.localizedMessage ?: "خطأ"}",
-                    messageEn = "Initial sync failed: ${e.localizedMessage ?: "Error"}"
-                )
+                cloudSyncStatus.value = toFriendlySyncError(e, isInitial = true)
             }
 
             // 1) Real-time listener for users/{userId}/notes
             launch {
                 FirebaseSyncRepository.observeNotes(getApplication(), uid)
                     .catch { e ->
-                        cloudSyncStatus.value = CloudSyncStatus.Error(
-                            messageAr = "توقفت المزامنة الفورية: ${e.localizedMessage ?: "خطأ"}",
-                            messageEn = "Realtime sync error: ${e.localizedMessage ?: "Error"}"
-                        )
+                        if (e is CancellationException) throw e
+                        cloudSyncStatus.value = toFriendlySyncError(e, isInitial = false)
                     }
                     .collect { remoteSnapshot ->
                         withContext(Dispatchers.IO) {
@@ -2712,7 +2749,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun syncCloudNow() {
         val uid = currentUser.value?.uid
-        if (uid == null) {
+        if (uid.isNullOrBlank()) {
             showAuthDialog.value = true
             return
         }
@@ -2720,24 +2757,28 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             cloudSyncStatus.value = CloudSyncStatus.Syncing
             try {
                 reconcileLocalAndCloud(uid)
+                if (cloudSyncJob == null || cloudSyncJob?.isActive != true) {
+                    startRealTimeCloudSync(uid)
+                }
                 showSnackbar(
                     if (isArabic.value) "تمت المزامنة السحابية الفورية بنجاح ☁️✨"
                     else "Cloud Firestore sync complete ☁️✨"
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                cloudSyncStatus.value = CloudSyncStatus.Error(
-                    messageAr = "تعذر المزامنة: ${e.localizedMessage ?: "خطأ"}",
-                    messageEn = "Sync failed: ${e.localizedMessage ?: "Error"}"
-                )
+                cloudSyncStatus.value = toFriendlySyncError(e, isInitial = false)
             }
         }
     }
 
     fun signOutFirebase() {
         viewModelScope.launch {
-            cloudSyncJob?.cancel()
-            cloudSyncJob = null
-            FirebaseSyncRepository.signOut(getApplication())
+            withContext(NonCancellable) {
+                runCatching { cloudSyncJob?.cancelAndJoin() }
+                cloudSyncJob = null
+                FirebaseSyncRepository.signOut(getApplication())
+            }
             currentUser.value = null
             isGuestMode.value = false
             commitPrefs { putBoolean("is_guest_mode", false) }

@@ -4,15 +4,21 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FluffyDatabase
@@ -24,9 +30,12 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.NoteFolderEntity
 import com.example.data.model.NoteVersionEntity
 import com.example.data.model.PremiumPolicy
+import com.example.data.repository.FirebaseSyncRepository
+import com.example.data.repository.OperationType
 import com.example.ui.components.FlashcardDeckParser
 import com.example.ui.components.GraphNodeKind
 import com.example.ui.components.KnowledgeGraphBuilder
+import com.example.ui.components.KnowledgeGraphSheet
 import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemeRegistry
@@ -34,7 +43,9 @@ import com.example.ui.theme.FluffyTheme
 import com.example.utils.IncomingSharePayload
 import com.example.utils.ShareIntentParser
 import com.example.viewmodel.FluffyViewModel
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -403,5 +414,76 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("profile_premium_details_btn").performClick()
         composeRule.mainClock.advanceTimeByFrame()
         assertTrue(detailsOpened)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-mdpi")
+    fun `redesigned knowledge graph fits compact 320dp phone screen without horizontal overflow`() {
+        val sampleNotes = listOf(
+            NoteEntity(id = 1L, syncId = "g1", title = "Project Alpha", content = "#design [[Roadmap]]"),
+            NoteEntity(id = 2L, syncId = "g2", title = "Roadmap", content = "#planning #design")
+        )
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                Box(modifier = Modifier.width(320.dp).height(640.dp)) {
+                    KnowledgeGraphSheet(
+                        visible = true,
+                        notes = sampleNotes,
+                        isDark = true,
+                        isArabic = false,
+                        isPremium = false,
+                        onRequestPremiumUpgrade = {},
+                        onOpenNote = {},
+                        onFilterByTag = {},
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        val dialogBounds = composeRule.onNodeWithTag("knowledge_graph_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val closeBounds = composeRule.onNodeWithTag("knowledge_graph_close_btn")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val searchBounds = composeRule.onNodeWithTag("knowledge_graph_search")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val canvasBounds = composeRule.onNodeWithTag("knowledge_graph_canvas")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bannerBounds = composeRule.onNodeWithTag("knowledge_graph_premium_banner")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("knowledge_graph_upgrade_btn").assertIsDisplayed()
+
+        assertTrue("Dialog left >= 0dp", dialogBounds.left >= 0.dp)
+        assertTrue("Dialog right <= 320dp (${dialogBounds.right})", dialogBounds.right <= 320.dp)
+        assertTrue("Close button inside 320dp (${closeBounds.right})", closeBounds.right <= 320.dp)
+        assertTrue("Search bar inside 320dp (${searchBounds.right})", searchBounds.right <= 320.dp)
+        assertTrue("Canvas inside 320dp (${canvasBounds.right})", canvasBounds.right <= 320.dp)
+        assertTrue("Banner inside 320dp (${bannerBounds.right})", bannerBounds.right <= 320.dp)
+    }
+
+    @Test
+    fun `firestore error logger builds structured OperationType json safely`() {
+        val fsError = FirebaseFirestoreException(
+            "Missing or insufficient permissions.",
+            FirebaseFirestoreException.Code.PERMISSION_DENIED
+        )
+        val rawJson = FirebaseSyncRepository.handleFirestoreError(
+            exception = fsError,
+            operationType = OperationType.LIST,
+            path = "users/test_uid/notes"
+        )
+        val obj = JSONObject(rawJson)
+        assertEquals("list", obj.getString("operationType"))
+        assertEquals("users/test_uid/notes", obj.getString("path"))
+        assertTrue(obj.getString("error").contains("Missing or insufficient permissions"))
+        assertTrue(obj.has("authInfo"))
+        assertTrue(obj.getJSONObject("authInfo").has("providerInfo"))
     }
 }

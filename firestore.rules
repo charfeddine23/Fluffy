@@ -2,6 +2,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Global safety net: deny everything unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -10,29 +23,232 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidNote(data) {
+      return data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() <= 50000 &&
+             data.content is string && data.content.size() <= 1048576 &&
+             data.pagesJson is string && data.pagesJson.size() <= 1048576 &&
+             data.category is string && data.category.size() <= 120 &&
+             data.colorPreset is string && data.colorPreset.size() <= 64 &&
+             data.backgroundId is string && data.backgroundId.size() <= 64 &&
+             data.customColorArgb is int &&
+             data.isPinned is bool &&
+             data.isFavorite is bool &&
+             data.isArchived is bool &&
+             data.isDeleted is bool &&
+             data.deletedAt is int && data.deletedAt >= 0 &&
+             data.reminderAt is int && data.reminderAt >= 0 &&
+             (!('folderId' in data) || data.folderId == null || (data.folderId is int && data.folderId >= 0)) &&
+             data.isLocked is bool &&
+             data.checklistJson is string && data.checklistJson.size() <= 524288 &&
+             data.audioDurationSec is int && data.audioDurationSec >= 0 &&
+             data.audioByteSize is int && data.audioByteSize >= 0 &&
+             data.audioExcludedOverLimit is bool &&
+             data.createdAt is int && data.createdAt >= 0 &&
+             data.updatedAt is int && data.updatedAt >= 0 &&
+             data.sortOrder is int &&
+             data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time;
+    }
+
+    function isValidSettings(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.isDarkMode is bool &&
+             data.isArabic is bool &&
+             data.isGridView is bool &&
+             data.notesViewMode is string && data.notesViewMode.size() <= 32 &&
+             data.isBiometricEnabled is bool &&
+             data.selectedCategory is string && data.selectedCategory.size() <= 120 &&
+             data.cloudSyncEnabled is bool &&
+             data.selectedThemeId is string && data.selectedThemeId.size() <= 64 &&
+             data.appLanguageCode is string && data.appLanguageCode.size() <= 16 &&
+             data.nonScreenshotEnabled is bool &&
+             data.coloredContainerBorders is bool &&
+             data.isPremium is bool &&
+             data.fabMenuStyle is string && data.fabMenuStyle.size() <= 48 &&
+             data.selectedFontId is string && data.selectedFontId.size() <= 48 &&
+             data.vaultViewMode is string && data.vaultViewMode.size() <= 32 &&
+             data.lastCustomFabMenuStyle is string && data.lastCustomFabMenuStyle.size() <= 48 &&
+             data.isVaultLockEnabled is bool &&
+             data.editorFontSizeSp is number && data.editorFontSizeSp >= 8 && data.editorFontSizeSp <= 48 &&
+             data.editorTextAlign is string && data.editorTextAlign.size() <= 24 &&
+             data.useGoogleAccountName is bool &&
+             data.profileFirstName is string && data.profileFirstName.size() <= 80 &&
+             data.profileLastName is string && data.profileLastName.size() <= 80 &&
+             data.profileAvatarChoice is string && data.profileAvatarChoice.size() <= 128 &&
+             data.floatingGlassDockEnabled is bool &&
+             data.themeMode is string && data.themeMode.size() <= 24 &&
+             data.appFontScale is number && data.appFontScale >= 0.5 && data.appFontScale <= 2.0 &&
+             data.lineHeightMultiplier is number && data.lineHeightMultiplier >= 0.7 && data.lineHeightMultiplier <= 2.5 &&
+             data.cardCornerStyle is string && data.cardCornerStyle.size() <= 32 &&
+             data.backdropOrbMode is string && data.backdropOrbMode.size() <= 32 &&
+             data.wallpaperDimAlpha is number && data.wallpaperDimAlpha >= 0.0 && data.wallpaperDimAlpha <= 1.0 &&
+             data.wallpaperBlurEnabled is bool &&
+             data.cardPreviewDensity is string && data.cardPreviewDensity.size() <= 32 &&
+             data.cardShowImagePreview is bool &&
+             data.cardShowChecklistPreview is bool &&
+             data.cardShowDateFooter is bool &&
+             data.useDynamicColor is bool &&
+             data.customAccentArgb is int &&
+             data.reduceMotionEnabled is bool &&
+             data.updatedAt is int && data.updatedAt >= 0 &&
+             data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time;
+    }
+
+    function isValidVaultItem(data) {
+      return data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() <= 50000 &&
+             data.literalContent is string && data.literalContent.size() <= 1048576 &&
+             data.fileName is string && data.fileName.size() <= 512 &&
+             data.mimeType is string && data.mimeType.size() <= 256 &&
+             data.byteSize is int && data.byteSize >= 0 &&
+             data.sha256 is string && data.sha256.size() <= 128 &&
+             data.createdAt is int && data.createdAt >= 0 &&
+             data.isImmutable is bool &&
+             data.rawFileBase64 is string && data.rawFileBase64.size() <= 1048576 &&
+             data.noteMetaJson is string && data.noteMetaJson.size() <= 1048576 &&
+             (
+               ('serverCreatedAt' in data && data.serverCreatedAt is timestamp && data.serverCreatedAt <= request.time) ||
+               ('serverUpdatedAt' in data && data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time)
+             ) &&
+             (!('serverCreatedAt' in data) || (data.serverCreatedAt is timestamp && data.serverCreatedAt <= request.time)) &&
+             (!('serverUpdatedAt' in data) || (data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time));
+    }
+
     // Per-user Notes synced from Fluffy
     match /users/{userId}/notes/{noteId} {
-      allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.title is string
-        && request.resource.data.content is string
-        && request.resource.data.updatedAt is int;
+      allow get: if isOwner(userId) && isValidId(noteId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       incoming().syncId == noteId &&
+                       incoming().keys().hasAll([
+                         'syncId', 'userId', 'title', 'content', 'pagesJson', 'category',
+                         'colorPreset', 'backgroundId', 'customColorArgb', 'isPinned',
+                         'isFavorite', 'isArchived', 'isDeleted', 'deletedAt', 'reminderAt',
+                         'isLocked', 'checklistJson', 'audioDurationSec', 'audioByteSize',
+                         'audioExcludedOverLimit', 'createdAt', 'updatedAt', 'sortOrder',
+                         'serverUpdatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'syncId', 'userId', 'title', 'content', 'pagesJson', 'category',
+                         'colorPreset', 'backgroundId', 'customColorArgb', 'isPinned',
+                         'isFavorite', 'isArchived', 'isDeleted', 'deletedAt', 'reminderAt',
+                         'folderId', 'isLocked', 'checklistJson', 'audioDurationSec', 'audioByteSize',
+                         'audioExcludedOverLimit', 'createdAt', 'updatedAt', 'sortOrder',
+                         'serverUpdatedAt'
+                       ]) &&
+                       isValidNote(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       isValidNote(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().syncId == existing().syncId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'content', 'pagesJson', 'category', 'colorPreset',
+                         'backgroundId', 'customColorArgb', 'isPinned', 'isFavorite',
+                         'isArchived', 'isDeleted', 'deletedAt', 'reminderAt', 'folderId',
+                         'isLocked', 'checklistJson', 'audioDurationSec', 'audioByteSize',
+                         'audioExcludedOverLimit', 'updatedAt', 'sortOrder', 'serverUpdatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(noteId);
     }
 
     // Per-user App Settings Snapshot
     match /users/{userId}/settings/{docId} {
-      allow read: if isOwner(userId);
-      allow create, update: if isOwner(userId)
-        && request.resource.data.userId == request.auth.uid;
-      allow delete: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(docId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(docId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'isDarkMode', 'isArabic', 'isGridView', 'notesViewMode',
+                         'isBiometricEnabled', 'selectedCategory', 'cloudSyncEnabled',
+                         'selectedThemeId', 'appLanguageCode', 'nonScreenshotEnabled',
+                         'coloredContainerBorders', 'isPremium', 'fabMenuStyle', 'selectedFontId',
+                         'vaultViewMode', 'lastCustomFabMenuStyle', 'isVaultLockEnabled',
+                         'editorFontSizeSp', 'editorTextAlign', 'useGoogleAccountName',
+                         'profileFirstName', 'profileLastName', 'profileAvatarChoice',
+                         'floatingGlassDockEnabled', 'themeMode', 'appFontScale',
+                         'lineHeightMultiplier', 'cardCornerStyle', 'backdropOrbMode',
+                         'wallpaperDimAlpha', 'wallpaperBlurEnabled', 'cardPreviewDensity',
+                         'cardShowImagePreview', 'cardShowChecklistPreview', 'cardShowDateFooter',
+                         'useDynamicColor', 'customAccentArgb', 'reduceMotionEnabled',
+                         'updatedAt', 'serverUpdatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'isDarkMode', 'isArabic', 'isGridView', 'notesViewMode',
+                         'isBiometricEnabled', 'selectedCategory', 'cloudSyncEnabled',
+                         'selectedThemeId', 'appLanguageCode', 'nonScreenshotEnabled',
+                         'coloredContainerBorders', 'isPremium', 'fabMenuStyle', 'selectedFontId',
+                         'vaultViewMode', 'lastCustomFabMenuStyle', 'isVaultLockEnabled',
+                         'editorFontSizeSp', 'editorTextAlign', 'useGoogleAccountName',
+                         'profileFirstName', 'profileLastName', 'profileAvatarChoice',
+                         'floatingGlassDockEnabled', 'themeMode', 'appFontScale',
+                         'lineHeightMultiplier', 'cardCornerStyle', 'backdropOrbMode',
+                         'wallpaperDimAlpha', 'wallpaperBlurEnabled', 'cardPreviewDensity',
+                         'cardShowImagePreview', 'cardShowChecklistPreview', 'cardShowDateFooter',
+                         'useDynamicColor', 'customAccentArgb', 'reduceMotionEnabled',
+                         'updatedAt', 'serverUpdatedAt'
+                       ]) &&
+                       isValidSettings(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(docId) &&
+                       isValidSettings(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'isDarkMode', 'isArabic', 'isGridView', 'notesViewMode',
+                         'isBiometricEnabled', 'selectedCategory', 'cloudSyncEnabled',
+                         'selectedThemeId', 'appLanguageCode', 'nonScreenshotEnabled',
+                         'coloredContainerBorders', 'isPremium', 'fabMenuStyle', 'selectedFontId',
+                         'vaultViewMode', 'lastCustomFabMenuStyle', 'isVaultLockEnabled',
+                         'editorFontSizeSp', 'editorTextAlign', 'useGoogleAccountName',
+                         'profileFirstName', 'profileLastName', 'profileAvatarChoice',
+                         'floatingGlassDockEnabled', 'themeMode', 'appFontScale',
+                         'lineHeightMultiplier', 'cardCornerStyle', 'backdropOrbMode',
+                         'wallpaperDimAlpha', 'wallpaperBlurEnabled', 'cardPreviewDensity',
+                         'cardShowImagePreview', 'cardShowChecklistPreview', 'cardShowDateFooter',
+                         'useDynamicColor', 'customAccentArgb', 'reduceMotionEnabled',
+                         'updatedAt', 'serverUpdatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(docId);
     }
 
     // Per-user Vault Items (Readable, creatable, editable, and deletable strictly by owner)
     match /users/{userId}/vault/{vaultId} {
-      allow read, delete: if isOwner(userId);
-      allow create, update: if isOwner(userId)
-        && request.resource.data.userId == request.auth.uid;
+      allow get: if isOwner(userId) && isValidId(vaultId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(vaultId) &&
+                       incoming().id == vaultId &&
+                       incoming().keys().hasAll([
+                         'id', 'userId', 'title', 'literalContent', 'fileName', 'mimeType',
+                         'byteSize', 'sha256', 'createdAt', 'isImmutable',
+                         'rawFileBase64', 'noteMetaJson'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'id', 'userId', 'title', 'literalContent', 'fileName', 'mimeType',
+                         'byteSize', 'sha256', 'createdAt', 'isImmutable',
+                         'rawFileBase64', 'noteMetaJson', 'serverCreatedAt', 'serverUpdatedAt'
+                       ]) &&
+                       isValidVaultItem(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(vaultId) &&
+                       isValidVaultItem(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().id == existing().id &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'literalContent', 'fileName', 'mimeType', 'byteSize',
+                         'sha256', 'isImmutable', 'rawFileBase64', 'noteMetaJson',
+                         'serverUpdatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(vaultId);
     }
 
     // Scanner Local-Only Policy:

@@ -19,3 +19,5 @@ debug.keystore
 .build-outputs/
 *.jks
 *.apk
+*-debug.log
+
