@@ -82,10 +82,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.GlassTint
+import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseUserInfo
 import com.example.ui.components.AccountTierBadge
+import com.example.ui.components.AdminPremiumRequestsCard
 import com.example.ui.components.AvatarPickerSheet
 import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.components.ProfileAvatar
@@ -111,8 +114,14 @@ fun AccountProfileScreen(
     isDark: Boolean,
     isArabic: Boolean,
     isPremium: Boolean = false,
+    ownPremiumRequest: PremiumRequestItem? = null,
+    isSubmittingPremiumRequest: Boolean = false,
+    isAdminUser: Boolean = AdminAccountPolicy.isAdminEmail(currentUser?.email),
+    adminPremiumRequests: List<PremiumRequestItem> = emptyList(),
+    reviewingRequestUserId: String? = null,
     onOpenPremiumUpgrade: () -> Unit = {},
-    onRedeemPremiumCode: (String) -> Boolean = { false },
+    onSubmitPremiumRequest: (String) -> Unit = {},
+    onReviewPremiumRequest: (targetUserId: String, approve: Boolean) -> Unit = { _, _ -> },
     onUpdateProfileName: (firstName: String, lastName: String) -> Unit,
     onToggleUseGoogleAccountName: (Boolean) -> Unit,
     onSelectCustomPhoto: (android.net.Uri) -> Unit,
@@ -574,12 +583,38 @@ fun AccountProfileScreen(
                             isPremium = isPremium,
                             isDark = isDark,
                             isArabic = isArabic,
-                            onRedeemCode = onRedeemPremiumCode,
+                            isCloudLinked = isLinked,
+                            ownRequest = ownPremiumRequest,
+                            isSubmittingRequest = isSubmittingPremiumRequest,
+                            onRequestAuth = onOpenAuthDialog,
+                            onSubmitActivationRequest = onSubmitPremiumRequest,
                             onOpenFullDetails = onOpenPremiumUpgrade,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 520.dp)
                         )
+                    }
+
+                    val showAdminConsole = isAdminUser || AdminAccountPolicy.isAdminEmail(currentUser?.email)
+                    if (showAdminConsole) {
+                        AnimatedVisibility(
+                            visible = contentVisible,
+                            enter = fadeIn(tween(500, delayMillis = 70)) + slideInVertically(
+                                initialOffsetY = { 40 },
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
+                            )
+                        ) {
+                            AdminPremiumRequestsCard(
+                                requests = adminPremiumRequests,
+                                reviewingUserId = reviewingRequestUserId,
+                                isDark = isDark,
+                                isArabic = isArabic,
+                                onReviewRequest = onReviewPremiumRequest,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 520.dp)
+                            )
+                        }
                     }
 
                     // 2. CLOUD SYNC & LINK CARD (Clean — without "حساب Google و Firebase" title)

@@ -81,13 +81,11 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.NotesViewMode
 import com.example.ui.components.AppearanceCallbacks
 import com.example.ui.components.CalendarAgendaView
-import com.example.ui.components.CategoryChips
 import com.example.ui.components.FluffyBottomBar
 import com.example.ui.components.FloatingGlassDock
 import com.example.ui.components.FocusDeckView
 import com.example.ui.components.CompactNoteCard
 import com.example.ui.components.FluffyTopBar
-import com.example.ui.components.FolderBreadcrumbStrip
 import com.example.ui.components.FolderManagerAndPickerDialog
 import com.example.ui.components.GalleryNoteCard
 import com.example.ui.components.KanbanBoardView
@@ -496,7 +494,19 @@ fun FluffyHomeScreen(
                         totalNotesCount = displayedNotes.size,
                         sortOrder = notesSortOrder,
                         onSelectSortOrder = { viewModel.setNotesSortOrder(it) },
-                        onOpenSpotlight = { showSpotlightSheet = true },
+                        selectedCategory = selectedCategory,
+                        onSelectCategory = { cat ->
+                            if (cat == "ALL" && selectedCategory == "ALL" && selectedFolderId != null) {
+                                viewModel.selectFolder(null)
+                            }
+                            viewModel.selectCategory(cat)
+                        },
+                        discoveredTags = discoveredTags,
+                        folders = folders,
+                        folderNotes = allActiveNotes,
+                        selectedFolderId = selectedFolderId,
+                        onSelectFolder = { viewModel.selectFolder(it) },
+                        onOpenFolderManager = { showFolderManagerDialog = true },
                         onOpenKnowledgeGraph = onOpenKnowledgeGraph,
                         onClearSelection = { selectedNoteIds = emptySet() },
                         onSelectAll = {
@@ -571,25 +581,6 @@ fun FluffyHomeScreen(
                             selectedNoteIds = emptySet()
                             viewModel.deleteNotesBatch(targets)
                         }
-                    )
-
-                    // Category Chips
-                    CategoryChips(
-                        isDark = isDark,
-                        isArabic = isArabic,
-                        selectedCategory = selectedCategory,
-                        discoveredTags = discoveredTags,
-                        onSelectCategory = { viewModel.selectCategory(it) }
-                    )
-
-                    FolderBreadcrumbStrip(
-                        folders = folders,
-                        notes = allActiveNotes,
-                        selectedFolderId = selectedFolderId,
-                        isDark = isDark,
-                        onSelectFolder = { viewModel.selectFolder(it) },
-                        onOpenFolderManager = { showFolderManagerDialog = true },
-                        modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
                     )
                 }
             }
@@ -1507,6 +1498,12 @@ fun FluffyHomeScreen(
                 edgeWidthDp = twoMmEdgeDp
             )
 
+            val ownPremiumRequest by viewModel.ownPremiumRequest.collectAsState()
+            val isSubmittingPremiumRequest by viewModel.isSubmittingPremiumRequest.collectAsState()
+            val isAdminUser by viewModel.isAdminUser.collectAsState()
+            val adminPremiumRequests by viewModel.adminPremiumRequests.collectAsState()
+            val reviewingRequestUserId by viewModel.reviewingRequestUserId.collectAsState()
+
             // Settings Drawer (Opened via left/right half-screen swipe or menu icon)
             SettingsDrawer(
                 isOpen = isSettingsDrawerOpen,
@@ -1537,6 +1534,7 @@ fun FluffyHomeScreen(
                 archivedCount = archivedNotes.size,
                 onOpenTrash = { viewModel.openTrashScreen(fromSettings = true) },
                 onOpenArchive = { viewModel.openArchiveScreen(fromSettings = true) },
+                onOpenStats = { viewModel.showStatsSheet.value = true },
                 isScreenshotProtectionEnabled = isScreenshotProtectionEnabled,
                 onToggleScreenshotProtection = { viewModel.setScreenshotProtectionEnabled(it) },
                 isVaultLockEnabled = isVaultLockEnabled,
@@ -1551,6 +1549,11 @@ fun FluffyHomeScreen(
                 isCloudSignedIn = currentUser != null,
                 isGuestMode = isGuestMode,
                 isPremium = isPremium,
+                ownPremiumRequest = ownPremiumRequest,
+                isSubmittingPremiumRequest = isSubmittingPremiumRequest,
+                isAdminUser = isAdminUser,
+                adminPremiumRequests = adminPremiumRequests,
+                reviewingRequestUserId = reviewingRequestUserId,
                 cloudSyncStatus = cloudSyncStatus,
                 profileDisplayName = currentUser?.displayName,
                 profileEmail = currentUser?.email,
@@ -1561,7 +1564,8 @@ fun FluffyHomeScreen(
                 useGoogleAccountName = useGoogleAccountName,
                 onOpenProfile = { viewModel.openAccountScreen() },
                 onOpenPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
-                onRedeemPremiumCode = { code -> viewModel.redeemPremiumCode(code) },
+                onSubmitPremiumRequest = { note -> viewModel.submitPremiumActivationRequest(note) },
+                onReviewPremiumRequest = { uid, approve -> viewModel.reviewPremiumRequest(uid, approve) },
                 onUpdateProfileName = { first, last -> viewModel.updateProfileName(first, last) },
                 onToggleUseGoogleAccountName = { enabled -> viewModel.setUseGoogleAccountName(enabled) },
                 onSelectCustomPhoto = { uri -> viewModel.selectCustomProfilePhoto(uri) },

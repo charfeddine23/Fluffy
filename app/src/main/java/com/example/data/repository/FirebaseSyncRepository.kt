@@ -7,8 +7,11 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.PremiumRequestItem
+import com.example.data.model.PremiumRequestStatus
 import com.example.data.model.VaultItemEntity
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.FluffySettingsSnapshot
@@ -27,6 +30,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +92,7 @@ object FirebaseSyncRepository {
     private const val COLLECTION_SETTINGS = "settings"
     private const val DOC_PREFERENCES = "preferences"
     private const val COLLECTION_VAULT = "vault"
+    private const val COLLECTION_PREMIUM_REQUESTS = "premium_requests"
 
     // Keep inline file base64 strictly below Firestore's 1 MiB document size limit
     private const val MAX_FIRESTORE_INLINE_BYTES = 520 * 1024L
@@ -672,6 +677,179 @@ object FirebaseSyncRepository {
             if (e is CancellationException) throw e
             handleFirestoreError(e, OperationType.DELETE, path)
         }
+    }
+
+    // --- Cloud Firestore Premium Activation Requests (premium_requests/{userId}) ---
+
+    suspend fun submitPremiumActivationRequest(
+        context: Context,
+        user: FirebaseUserInfo,
+        note: String = ""
+    ): Result<PremiumRequestItem> = withContext(Dispatchers.IO) {
+        val uid = user.uid.trim()
+        val authUser = getAuthOrNull(context)?.currentUser
+        val cleanEmail = (authUser?.email ?: user.email).orEmpty().trim().take(320)
+        if (uid.isBlank() || cleanEmail.length < 3) {
+            return@withContext Result.failure(
+                IllegalStateException("Google account email is required to send a Premium activation request")
+            )
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_PREMIUM_REQUESTS/$uid"
+        try {
+            val ref = db.collection(COLLECTION_PREMIUM_REQUESTS).document(uid)
+            val existing = ref.get().await()
+            if (existing.exists() && existing.getString("status") == PremiumRequestStatus.APPROVED.id) {
+                val approvedItem = existing.toPremiumRequestItemOrNull()
+                if (approvedItem != null) {
+                    return@withContext Result.success(approvedItem)
+                }
+            }
+            val now = System.currentTimeMillis()
+            val createdAt = existing.getLong("createdAt")?.takeIf { it >= 0L } ?: now
+            val cleanDisplayName = (user.displayName ?: authUser?.displayName).orEmpty().trim().take(120)
+            val cleanNote = note.trim().take(500)
+            val payload = hashMapOf(
+                "userId" to uid,
+                "userEmail" to cleanEmail,
+                "displayName" to cleanDisplayName,
+                "note" to cleanNote,
+                "status" to PremiumRequestStatus.PENDING.id,
+                "reviewedByEmail" to "",
+                "createdAt" to createdAt,
+                "updatedAt" to now,
+                "serverUpdatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).await()
+            Result.success(
+                PremiumRequestItem(
+                    userId = uid,
+                    userEmail = cleanEmail,
+                    displayName = cleanDisplayName,
+                    note = cleanNote,
+                    status = PremiumRequestStatus.PENDING.id,
+                    reviewedByEmail = "",
+                    createdAt = createdAt,
+                    updatedAt = now
+                )
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeOwnPremiumRequest(context: Context, userId: String): Flow<PremiumRequestItem?> {
+        if (userId.isBlank()) return flowOf(null)
+        val db = getFirestoreOrNull(context) ?: return flowOf(null)
+        val path = "$COLLECTION_PREMIUM_REQUESTS/$userId"
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_PREMIUM_REQUESTS)
+                .document(userId)
+                .addSnapshotListener { doc, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.GET, path)
+                        return@addSnapshotListener
+                    }
+                    if (doc != null && doc.exists()) {
+                        trySend(doc.toPremiumRequestItemOrNull())
+                    } else {
+                        trySend(null)
+                    }
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    fun observeAllPremiumRequestsForAdmin(
+        context: Context,
+        adminEmail: String?
+    ): Flow<List<PremiumRequestItem>> {
+        if (!AdminAccountPolicy.isAdminEmail(adminEmail)) return flowOf(emptyList())
+        val db = getFirestoreOrNull(context) ?: return flowOf(emptyList())
+        val path = COLLECTION_PREMIUM_REQUESTS
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_PREMIUM_REQUESTS)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, path)
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    val items = snapshot.documents
+                        .mapNotNull { it.toPremiumRequestItemOrNull() }
+                        .sortedWith(
+                            compareBy<PremiumRequestItem> {
+                                when (it.parsedStatus) {
+                                    PremiumRequestStatus.PENDING -> 0
+                                    PremiumRequestStatus.REJECTED -> 1
+                                    PremiumRequestStatus.APPROVED -> 2
+                                    PremiumRequestStatus.NONE -> 3
+                                }
+                            }.thenByDescending { it.updatedAt }
+                        )
+                    trySend(items)
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    suspend fun reviewPremiumRequest(
+        context: Context,
+        adminEmail: String?,
+        targetUserId: String,
+        approve: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!AdminAccountPolicy.isAdminEmail(adminEmail)) {
+            return@withContext Result.failure(SecurityException("Admin account required"))
+        }
+        val uid = targetUserId.trim()
+        if (uid.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Target user ID is blank"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_PREMIUM_REQUESTS/$uid"
+        try {
+            val nextStatus = if (approve) {
+                PremiumRequestStatus.APPROVED.id
+            } else {
+                PremiumRequestStatus.REJECTED.id
+            }
+            val updates = hashMapOf<String, Any>(
+                "status" to nextStatus,
+                "reviewedByEmail" to (adminEmail?.trim()?.lowercase() ?: AdminAccountPolicy.ADMIN_EMAIL),
+                "updatedAt" to System.currentTimeMillis(),
+                "serverUpdatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection(COLLECTION_PREMIUM_REQUESTS)
+                .document(uid)
+                .update(updates)
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun DocumentSnapshot.toPremiumRequestItemOrNull(): PremiumRequestItem? {
+        if (!exists()) return null
+        val uid = getString("userId")?.takeIf { it.isNotBlank() } ?: id
+        return PremiumRequestItem(
+            userId = uid,
+            userEmail = getString("userEmail") ?: "",
+            displayName = getString("displayName") ?: "",
+            note = getString("note") ?: "",
+            status = getString("status") ?: PremiumRequestStatus.PENDING.id,
+            reviewedByEmail = getString("reviewedByEmail") ?: "",
+            createdAt = getLong("createdAt") ?: 0L,
+            updatedAt = getLong("updatedAt") ?: 0L
+        )
     }
 
     private fun DocumentSnapshot.toNoteEntityOrNull(): NoteEntity? {

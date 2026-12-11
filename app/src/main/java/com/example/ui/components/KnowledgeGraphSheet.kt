@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
@@ -45,6 +46,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -353,6 +355,11 @@ fun KnowledgeGraphSheet(
         if (selectedNodeId == null) emptyList()
         else filteredNodes.filter { it.id != selectedNodeId && it.id in neighborIds }
     }
+    val topHubNodes = remember(filteredNodes) {
+        filteredNodes
+            .sortedByDescending { it.degree }
+            .take(6)
+    }
 
     val backdropTop = if (effectiveDark) preset.background else preset.background
     val canvasSurfaceBg = if (effectiveDark) {
@@ -365,7 +372,7 @@ fun KnowledgeGraphSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
+            decorFitsSystemWindows = true
         )
     ) {
         BoxWithConstraints(
@@ -386,15 +393,16 @@ fun KnowledgeGraphSheet(
             val isCompactPhone = maxWidth < 380.dp
             val isWidePane = maxWidth >= 720.dp
             val outerPad = if (isCompactPhone) 10.dp else 16.dp
+            val portraitCanvasHeight = (maxHeight * 0.32f).coerceIn(180.dp, 280.dp)
 
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxSize()
                     .widthIn(max = if (isWidePane) 1080.dp else 620.dp)
-                    .padding(horizontal = outerPad, vertical = 8.dp)
+                    .padding(horizontal = outerPad, vertical = 6.dp)
                     .testTag("knowledge_graph_dialog"),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // 1. Responsive Top Header Bar (never overflows horizontally)
                 Row(
@@ -409,8 +417,8 @@ fun KnowledgeGraphSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     Brush.linearGradient(
                                         colors = listOf(
@@ -419,14 +427,14 @@ fun KnowledgeGraphSheet(
                                         )
                                     )
                                 )
-                                .border(1.dp, preset.primary.copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                                .border(1.dp, preset.primary.copy(alpha = 0.45f), RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Hub,
                                 contentDescription = null,
                                 tint = preset.primary,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
@@ -501,20 +509,20 @@ fun KnowledgeGraphSheet(
                 // 2. Full-Width Glass Search Bar + Horizontally Scrollable Filter Chips (zero phone width overflow)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 46.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .defaultMinSize(minHeight = 42.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(preset.surfaceVariant.copy(alpha = if (effectiveDark) 0.52f else 0.72f))
                             .border(
                                 width = 1.dp,
                                 color = preset.onSurfaceVariant.copy(alpha = 0.28f),
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(14.dp)
                             )
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -724,10 +732,16 @@ fun KnowledgeGraphSheet(
                                 isCompactPhone = false,
                                 selectedNode = selectedNode,
                                 neighborNodes = neighborNodes,
+                                topHubNodes = topHubNodes,
                                 notesCount = notesCount,
                                 tagsCount = tagsCount,
                                 edgesCount = filteredEdges.size,
                                 onSelectNode = { selectedNodeId = it },
+                                onClearSelection = { selectedNodeId = null },
+                                onResetView = {
+                                    zoomScale = 1f
+                                    panOffset = Offset.Zero
+                                },
                                 onOpenNote = { n ->
                                     onDismiss()
                                     onOpenNote(n)
@@ -741,66 +755,81 @@ fun KnowledgeGraphSheet(
                         }
                     }
                 } else {
-                    GraphConstellationCanvasCard(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        filteredNodes = filteredNodes,
-                        filteredEdges = filteredEdges,
-                        selectedNodeId = selectedNodeId,
-                        neighborIds = neighborIds,
-                        hasLockedNotes = hasLockedNotes,
-                        zoomScale = zoomScale,
-                        panOffset = panOffset,
-                        canvasSize = canvasSize,
-                        isDark = effectiveDark,
-                        isArabic = isArabic,
-                        isPremium = isPremium,
-                        canvasSurfaceBg = canvasSurfaceBg,
-                        textMeasurer = textMeasurer,
-                        onCanvasSizeChange = { canvasSize = it },
-                        onTransform = { pan, zoom ->
-                            zoomScale = (zoomScale * zoom).coerceIn(0.6f, 3.2f)
-                            panOffset += pan
-                        },
-                        onZoomStep = { delta ->
-                            zoomScale = (zoomScale + delta).coerceIn(0.6f, 3.2f)
-                        },
-                        onResetView = {
-                            zoomScale = 1f
-                            panOffset = Offset.Zero
-                        },
-                        onNodeTap = { id ->
-                            selectedNodeId = if (id == selectedNodeId) null else id
-                        },
-                        onResetFilters = {
-                            searchText = ""
-                            filterMode = GraphFilterMode.ALL
-                        },
-                        onRequestPremiumUpgrade = onRequestPremiumUpgrade
-                    )
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GraphConstellationCanvasCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(portraitCanvasHeight),
+                            filteredNodes = filteredNodes,
+                            filteredEdges = filteredEdges,
+                            selectedNodeId = selectedNodeId,
+                            neighborIds = neighborIds,
+                            hasLockedNotes = hasLockedNotes,
+                            zoomScale = zoomScale,
+                            panOffset = panOffset,
+                            canvasSize = canvasSize,
+                            isDark = effectiveDark,
+                            isArabic = isArabic,
+                            isPremium = isPremium,
+                            canvasSurfaceBg = canvasSurfaceBg,
+                            textMeasurer = textMeasurer,
+                            onCanvasSizeChange = { canvasSize = it },
+                            onTransform = { pan, zoom ->
+                                zoomScale = (zoomScale * zoom).coerceIn(0.6f, 3.2f)
+                                panOffset += pan
+                            },
+                            onZoomStep = { delta ->
+                                zoomScale = (zoomScale + delta).coerceIn(0.6f, 3.2f)
+                            },
+                            onResetView = {
+                                zoomScale = 1f
+                                panOffset = Offset.Zero
+                            },
+                            onNodeTap = { id ->
+                                selectedNodeId = if (id == selectedNodeId) null else id
+                            },
+                            onResetFilters = {
+                                searchText = ""
+                                filterMode = GraphFilterMode.ALL
+                            },
+                            onRequestPremiumUpgrade = onRequestPremiumUpgrade
+                        )
 
-                    GraphInspectorPanel(
-                        isPremium = isPremium,
-                        isDark = effectiveDark,
-                        isArabic = isArabic,
-                        isCompactPhone = isCompactPhone,
-                        selectedNode = selectedNode,
-                        neighborNodes = neighborNodes,
-                        notesCount = notesCount,
-                        tagsCount = tagsCount,
-                        edgesCount = filteredEdges.size,
-                        onSelectNode = { selectedNodeId = it },
-                        onOpenNote = { n ->
-                            onDismiss()
-                            onOpenNote(n)
-                        },
-                        onFilterByTag = { t ->
-                            onDismiss()
-                            onFilterByTag(t)
-                        },
-                        onRequestPremiumUpgrade = onRequestPremiumUpgrade
-                    )
+                        GraphInspectorPanel(
+                            isPremium = isPremium,
+                            isDark = effectiveDark,
+                            isArabic = isArabic,
+                            isCompactPhone = isCompactPhone,
+                            selectedNode = selectedNode,
+                            neighborNodes = neighborNodes,
+                            topHubNodes = topHubNodes,
+                            notesCount = notesCount,
+                            tagsCount = tagsCount,
+                            edgesCount = filteredEdges.size,
+                            onSelectNode = { selectedNodeId = it },
+                            onClearSelection = { selectedNodeId = null },
+                            onResetView = {
+                                zoomScale = 1f
+                                panOffset = Offset.Zero
+                            },
+                            onOpenNote = { n ->
+                                onDismiss()
+                                onOpenNote(n)
+                            },
+                            onFilterByTag = { t ->
+                                onDismiss()
+                                onFilterByTag(t)
+                            },
+                            onRequestPremiumUpgrade = onRequestPremiumUpgrade
+                        )
+                    }
                 }
             }
         }
@@ -1012,7 +1041,7 @@ private fun GraphConstellationCanvasCard(
                     )
                     val path = Path().apply {
                         moveTo(p1.x, p1.y)
-                        quadraticBezierTo(ctrl.x, ctrl.y, p2.x, p2.y)
+                        quadraticTo(ctrl.x, ctrl.y, p2.x, p2.y)
                     }
 
                     if (highlighted && selectedNodeId != null) {
@@ -1198,10 +1227,13 @@ private fun GraphInspectorPanel(
     isCompactPhone: Boolean,
     selectedNode: GraphNode?,
     neighborNodes: List<GraphNode>,
+    topHubNodes: List<GraphNode>,
     notesCount: Int,
     tagsCount: Int,
     edgesCount: Int,
     onSelectNode: (String) -> Unit,
+    onClearSelection: () -> Unit,
+    onResetView: () -> Unit,
     onOpenNote: (NoteEntity) -> Unit,
     onFilterByTag: (String) -> Unit,
     onRequestPremiumUpgrade: () -> Unit
@@ -1214,15 +1246,14 @@ private fun GraphInspectorPanel(
             tint = GlassTint.AMBER,
             shape = RoundedCornerShape(20.dp),
             borderWidth = 1.3.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("knowledge_graph_premium_banner")
+            testTag = "knowledge_graph_premium_banner",
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1321,15 +1352,14 @@ private fun GraphInspectorPanel(
             tint = GlassTint.FROST,
             shape = RoundedCornerShape(20.dp),
             borderWidth = 1.2.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("knowledge_graph_selected_card")
+            testTag = "knowledge_graph_selected_card",
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (val kind = selectedNode.kind) {
                     is GraphNodeKind.Note -> {
@@ -1374,6 +1404,17 @@ private fun GraphInspectorPanel(
                                     color = preset.onSurfaceVariant,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = onClearSelection,
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = tr("إلغاء التحديد", "Désélectionner", "Clear selection", "Sfeḍ"),
+                                    tint = preset.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1433,6 +1474,17 @@ private fun GraphInspectorPanel(
                                     color = preset.onSurfaceVariant
                                 )
                             }
+                            IconButton(
+                                onClick = onClearSelection,
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = tr("إلغاء التحديد", "Désélectionner", "Clear selection", "Sfeḍ"),
+                                    tint = preset.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                         if (neighborNodes.isNotEmpty()) {
                             NeighborChipsStrip(
@@ -1459,41 +1511,101 @@ private fun GraphInspectorPanel(
         LiquidGlassCard(
             isDark = isDark,
             tint = GlassTint.FROST,
-            shape = RoundedCornerShape(18.dp),
-            borderWidth = 1.dp,
+            shape = RoundedCornerShape(20.dp),
+            borderWidth = 1.1.dp,
+            testTag = "knowledge_graph_summary_card",
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = tr(
+                            "ملاحظات: $notesCount  •  وسوم: $tagsCount  •  روابط: $edgesCount",
+                            "Notes : $notesCount  •  Tags : $tagsCount  •  Liens : $edgesCount",
+                            "Notes: $notesCount  •  Tags: $tagsCount  •  Links: $edgesCount",
+                            "Tizmimin: $notesCount  •  Tags: $tagsCount  •  Iseɣwan: $edgesCount"
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = preset.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 Text(
                     text = tr(
-                        "ملاحظات: $notesCount  •  وسوم: $tagsCount  •  روابط: $edgesCount",
-                        "Notes : $notesCount  •  Tags : $tagsCount  •  Liens : $edgesCount",
-                        "Notes: $notesCount  •  Tags: $tagsCount  •  Links: $edgesCount",
-                        "Tizmimin: $notesCount  •  Tags: $tagsCount  •  Iseɣwan: $edgesCount"
-                    ),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = preset.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = tr(
-                        "اسحب للتحريك، قرّب للتكبير، واضغط على أي عقدة لفحص روابطها.",
-                        "Glissez, pincez et touchez un nœud pour l'inspecter.",
-                        "Pan, pinch to zoom, and tap any node to inspect links.",
-                        "Senned ɣef yal takerrist akken ad twaliḍ iseɣwan-is."
+                        "اضغط على أي عقدة في الخريطة أو اختر من العقد السريعة أدناه:",
+                        "Touchez un nœud ou sélectionnez-en un ci-dessous :",
+                        "Tap any node on the map or pick a quick node below:",
+                        "Senned ɣef yiwet n tkerrist:"
                     ),
                     fontSize = 11.sp,
                     color = preset.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (topHubNodes.isNotEmpty()) {
+                    NeighborChipsStrip(
+                        neighborNodes = topHubNodes,
+                        accent = preset.primary,
+                        onSelectNode = onSelectNode
+                    )
+                }
+                val primaryHub = topHubNodes.firstOrNull()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onResetView,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 44.dp)
+                            .testTag("knowledge_graph_reset_btn")
+                    ) {
+                        Icon(Icons.Default.CenterFocusStrong, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = tr("إعادة التمركز", "Recentrer", "Reset View", "Err-d"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (primaryHub != null) {
+                        Button(
+                            onClick = { onSelectNode(primaryHub.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = preset.primary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag("knowledge_graph_inspect_top_btn")
+                        ) {
+                            Icon(Icons.Default.Hub, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = tr("فحص أبرز عقدة", "Inspecter", "Inspect Top", "Sfeqd"),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }

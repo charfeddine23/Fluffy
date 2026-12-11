@@ -271,6 +271,40 @@
         "rawFileBase64",
         "noteMetaJson"
       ]
+    },
+    "PremiumRequest": {
+      "title": "PremiumRequest",
+      "description": "User-submitted request for Fluffy Premium activation reviewed and approved/rejected by admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "displayName": { "type": "string" },
+        "note": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "reviewedByEmail": { "type": "string" },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "displayName",
+        "note",
+        "status",
+        "reviewedByEmail",
+        "createdAt",
+        "updatedAt",
+        "serverUpdatedAt"
+      ]
     }
   },
   "firestore": {
@@ -285,6 +319,10 @@
     "/users/{userId}/vault/{vaultId}": {
       "schema": { "$ref": "#/entities/UserVaultItem" },
       "description": "Per-user synchronized vault entries isolated strictly by authenticated userId."
+    },
+    "/premium_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PremiumRequest" },
+      "description": "Premium activation requests keyed by requester UID, readable/reviewable by admin charfeddine23aa@gmail.com."
     }
   }
 }

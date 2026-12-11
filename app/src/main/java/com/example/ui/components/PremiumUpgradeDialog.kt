@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -22,20 +21,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.WorkspacePremium
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,9 +67,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.example.ui.glass.FluffyButton
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.GlassTint
+import com.example.data.model.PremiumRequestItem
+import com.example.data.model.PremiumRequestStatus
+import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
 
@@ -216,8 +222,8 @@ fun AccountTierBadge(
 }
 
 /**
- * Interactive Premium Upgrade & Redeem Code Modal Dialog.
- * Accepts exact code "Charfeddine23a" to unlock all 20 Premium backgrounds & golden account badge.
+ * Interactive Premium Upgrade Request Dialog.
+ * Allows users to send an activation request that is reviewed and approved by Admin.
  */
 @Composable
 fun PremiumUpgradeDialog(
@@ -225,7 +231,11 @@ fun PremiumUpgradeDialog(
     isPremium: Boolean,
     isDark: Boolean,
     isArabic: Boolean,
-    onRedeemCode: (String) -> Boolean,
+    isCloudLinked: Boolean = true,
+    ownRequest: PremiumRequestItem? = null,
+    isSubmittingRequest: Boolean = false,
+    onRequestAuth: () -> Unit = {},
+    onSubmitActivationRequest: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     if (!visible) return
@@ -235,8 +245,8 @@ fun PremiumUpgradeDialog(
     val titleColor = if (effectiveDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
     val bodyColor = if (effectiveDark) Color(0xFFCBD5E1) else Color(0xFF475569)
 
-    var codeInput by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var noteInput by remember(ownRequest?.note) { mutableStateOf(ownRequest?.note.orEmpty()) }
+    val requestStatus = ownRequest?.parsedStatus ?: PremiumRequestStatus.NONE
 
     val goldAccent = Color(0xFFF59E0B)
     val goldBright = Color(0xFFFFD54F)
@@ -248,26 +258,6 @@ fun PremiumUpgradeDialog(
             goldBright.copy(alpha = 0.85f)
         )
     )
-
-    fun submitCode() {
-        val trimmed = codeInput.trim()
-        if (trimmed.isEmpty()) {
-            errorMessage = if (isArabic) "يرجى إدخال كود الترقية أولاً" else "Please enter a redeem code"
-            return
-        }
-        val accepted = onRedeemCode(trimmed)
-        if (accepted) {
-            errorMessage = null
-            codeInput = ""
-            onDismiss()
-        } else {
-            errorMessage = if (isArabic) {
-                "كود الترقية غير صحيح، يرجى التحقق والمحاولة مرة أخرى"
-            } else {
-                "Invalid redeem code. Please check and try again."
-            }
-        }
-    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -293,11 +283,11 @@ fun PremiumUpgradeDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 22.dp, vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Top Bar with Close button
                     Box(modifier = Modifier.fillMaxWidth()) {
                         IconButton(
                             onClick = onDismiss,
@@ -314,7 +304,6 @@ fun PremiumUpgradeDialog(
                             )
                         }
 
-                        // Crown Icon Hero
                         Box(
                             modifier = Modifier
                                 .align(Alignment.Center)
@@ -416,9 +405,9 @@ fun PremiumUpgradeDialog(
 
                         Text(
                             text = if (isArabic) {
-                                "أدخل كود الترقية (Redeem Code) لفتح جميع الخلفيات الـ 20 الحصرية والحصول على إطار Premium الفاخر."
+                                "أرسل طلب تفعيل وضع Premium ليقوم الـ Admin بمراجعته والموافقة عليه وفتح جميع المزايا والخلفيات الـ 20."
                             } else {
-                                "Enter your Redeem Code to unlock all 20 exclusive backgrounds and the luxury Premium badge."
+                                "Send a Premium activation request. Once approved by the Admin, all 20 luxury themes and features unlock automatically."
                             },
                             fontSize = 13.sp,
                             color = bodyColor,
@@ -474,90 +463,85 @@ fun PremiumUpgradeDialog(
                             }
                         }
 
-                        // Redeem Code Input Field
-                        OutlinedTextField(
-                            value = codeInput,
-                            onValueChange = {
-                                codeInput = it
-                                if (errorMessage != null) errorMessage = null
-                            },
-                            singleLine = true,
-                            label = {
-                                Text(
-                                    text = if (isArabic) "كود الترقية (Redeem Code)" else "Redeem Code",
-                                    fontSize = 12.5.sp
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    text = if (isArabic) "أدخل كود التفعيل هنا..." else "Enter redeem code...",
-                                    fontSize = 13.sp,
-                                    color = bodyColor.copy(alpha = 0.6f)
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Key,
-                                    contentDescription = null,
-                                    tint = goldAccent,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            isError = errorMessage != null,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { submitCode() }),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = goldAccent,
-                                unfocusedBorderColor = bodyColor.copy(alpha = 0.35f),
-                                errorBorderColor = Color(0xFFEF4444),
-                                focusedLabelColor = goldAccent,
-                                unfocusedLabelColor = bodyColor,
-                                cursorColor = goldAccent,
-                                focusedTextColor = titleColor,
-                                unfocusedTextColor = titleColor
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("premium_redeem_code_input")
-                        )
-
-                        AnimatedVisibility(visible = errorMessage != null) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFF87171),
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = onDismiss,
-                                modifier = Modifier
-                                    .weight(0.38f)
-                                    .height(48.dp)
+                        if (!isCloudLinked) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                TextButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier
+                                        .weight(0.38f)
+                                        .height(48.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "إلغاء" else "Cancel",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = bodyColor
+                                    )
+                                }
+                                FluffyButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onRequestAuth()
+                                    },
+                                    modifier = Modifier
+                                        .weight(0.62f)
+                                        .height(48.dp)
+                                        .testTag("premium_dialog_link_google_btn"),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = goldAccent,
+                                        contentColor = Color(0xFF1F1200)
+                                    ),
+                                    accentTint = goldAccent
+                                ) {
+                                    Icon(Icons.Default.Login, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isArabic) "ربط حساب Google" else "Link Google",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        } else if (requestStatus == PremiumRequestStatus.PENDING) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(goldAccent.copy(alpha = 0.14f))
+                                    .border(1.dp, goldAccent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .testTag("premium_dialog_pending_badge"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.HourglassTop,
+                                    contentDescription = null,
+                                    tint = goldBright,
+                                    modifier = Modifier.size(20.dp)
+                                )
                                 Text(
-                                    text = if (isArabic) "إلغاء" else "Cancel",
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = bodyColor
+                                    text = if (isArabic) {
+                                        "تم إرسال طلبك بنجاح — سيتم التفعيل تلقائياً فور موافقة الـ Admin ✨"
+                                    } else {
+                                        "Request sent — Premium activates automatically upon Admin approval ✨"
+                                    },
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = titleColor
                                 )
                             }
 
                             FluffyButton(
-                                onClick = { submitCode() },
+                                onClick = onDismiss,
                                 modifier = Modifier
-                                    .weight(0.62f)
-                                    .height(48.dp)
-                                    .testTag("premium_redeem_submit_button"),
+                                    .fillMaxWidth()
+                                    .height(48.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = goldAccent,
@@ -565,17 +549,129 @@ fun PremiumUpgradeDialog(
                                 ),
                                 accentTint = goldAccent
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (isArabic) "تفعيل الترقية" else "Redeem Code",
-                                    fontSize = 13.5.sp,
+                                    text = if (isArabic) "حسناً" else "Got It",
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
+                            }
+                        } else {
+                            if (requestStatus == PremiumRequestStatus.REJECTED) {
+                                Text(
+                                    text = if (isArabic) {
+                                        "لم يتم قبول الطلب السابق — يمكنك إرسال طلب جديد"
+                                    } else {
+                                        "Previous request declined — you can send a new request"
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFF87171),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            OutlinedTextField(
+                                value = noteInput,
+                                onValueChange = { if (it.length <= 500) noteInput = it },
+                                maxLines = 2,
+                                label = {
+                                    Text(
+                                        text = if (isArabic) "رسالة للمشرف (اختياري)" else "Note for Admin (Optional)",
+                                        fontSize = 12.5.sp
+                                    )
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = if (isArabic) "أضف ملاحظة قصيرة مع طلبك..." else "Optional message for approval...",
+                                        fontSize = 13.sp,
+                                        color = bodyColor.copy(alpha = 0.6f)
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.EditNote,
+                                        contentDescription = null,
+                                        tint = goldAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (!isSubmittingRequest) {
+                                            onSubmitActivationRequest(noteInput)
+                                        }
+                                    }
+                                ),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = goldAccent,
+                                    unfocusedBorderColor = bodyColor.copy(alpha = 0.35f),
+                                    focusedLabelColor = goldAccent,
+                                    unfocusedLabelColor = bodyColor,
+                                    cursorColor = goldAccent,
+                                    focusedTextColor = titleColor,
+                                    unfocusedTextColor = titleColor
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("premium_request_note_input")
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier
+                                        .weight(0.36f)
+                                        .height(48.dp)
+                                ) {
+                                    Text(
+                                        text = if (isArabic) "إلغاء" else "Cancel",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = bodyColor
+                                    )
+                                }
+
+                                FluffyButton(
+                                    onClick = { onSubmitActivationRequest(noteInput) },
+                                    enabled = !isSubmittingRequest,
+                                    modifier = Modifier
+                                        .weight(0.64f)
+                                        .height(48.dp)
+                                        .testTag("premium_request_submit_button"),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = goldAccent,
+                                        contentColor = Color(0xFF1F1200)
+                                    ),
+                                    accentTint = goldAccent
+                                ) {
+                                    if (isSubmittingRequest) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(17.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color(0xFF1F1200)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isArabic) "إرسال طلب التفعيل" else "Send Request",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
                             }
                         }
                     }

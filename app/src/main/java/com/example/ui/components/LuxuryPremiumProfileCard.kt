@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -38,19 +37,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Diamond
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Hub
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -78,35 +84,60 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
+import com.example.data.model.PremiumRequestItem
+import com.example.data.model.PremiumRequestStatus
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Royal Obsidian & Champagne Gold activation card embedded directly inside
- * Settings -> Profile and AccountProfileScreen so users can unlock Premium inline
- * with a luxurious VIP key ceremony or compare all perks.
+ * Account & Cloud (SettingsDrawer and AccountProfileScreen).
+ * Users submit a Premium activation request that must be approved by Admin.
  */
 @Composable
 fun LuxuryPremiumProfileCard(
     isPremium: Boolean,
     isDark: Boolean,
     isArabic: Boolean,
-    onRedeemCode: (String) -> Boolean,
+    isCloudLinked: Boolean = true,
+    ownRequest: PremiumRequestItem? = null,
+    isSubmittingRequest: Boolean = false,
+    onRequestAuth: () -> Unit = {},
+    onSubmitActivationRequest: (String) -> Unit = {},
     onOpenFullDetails: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activePreset = LocalAppThemePreset.current
     val effectiveDark = activePreset.isDark || isDark
 
-    var isKeyDrawerOpen by remember { mutableStateOf(false) }
-    var codeInput by remember { mutableStateOf("") }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isRequestDrawerOpen by remember { mutableStateOf(false) }
+    var noteInput by remember(ownRequest?.note) { mutableStateOf(ownRequest?.note.orEmpty()) }
     var justUnlockedBurst by remember { mutableStateOf(false) }
+
+    val requestStatus = ownRequest?.parsedStatus ?: PremiumRequestStatus.NONE
+
+    LaunchedEffect(isPremium) {
+        if (isPremium) {
+            isRequestDrawerOpen = false
+            justUnlockedBurst = true
+        }
+    }
+
+    LaunchedEffect(justUnlockedBurst) {
+        if (justUnlockedBurst) {
+            kotlinx.coroutines.delay(900)
+            justUnlockedBurst = false
+        }
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "luxury_vip_card")
     val shimmerShift by infiniteTransition.animateFloat(
@@ -133,16 +164,10 @@ fun LuxuryPremiumProfileCard(
         label = "unlock_burst_scale"
     )
 
-    LaunchedEffect(justUnlockedBurst) {
-        if (justUnlockedBurst) {
-            kotlinx.coroutines.delay(900)
-            justUnlockedBurst = false
-        }
-    }
-
     val goldBright = Color(0xFFFFE082)
     val goldRich = Color(0xFFF59E0B)
     val goldDeep = Color(0xFFB45309)
+    val roseTint = if (effectiveDark) Color(0xFFFDA4AF) else Color(0xFFBE123C)
     val titleColor = if (effectiveDark) Color(0xFFFFFBEB) else Color(0xFF451A03)
     val bodyColor = if (effectiveDark) Color(0xFFE7D3A3) else Color(0xFF78350F)
 
@@ -162,36 +187,6 @@ fun LuxuryPremiumProfileCard(
         Color(0xFF1A1306).copy(alpha = 0.90f)
     } else {
         Color(0xFFFFFBEB).copy(alpha = 0.95f)
-    }
-
-    val missingCodeErr = tr(
-        "أدخل مفتاح الترقية الذهبي أولاً",
-        "Entrez votre clé VIP d'abord",
-        "Enter your VIP activation key first",
-        "Sekcem tasarut n Premium"
-    )
-    val invalidCodeErr = tr(
-        "مفتاح الترقية غير صحيح — تحقق وحاول مجدداً",
-        "Clé VIP invalide — veuillez réessayer",
-        "Invalid activation key — please check and try again",
-        "Tasarut ur telli ara d tameɣtut"
-    )
-
-    fun submitActivation() {
-        val clean = codeInput.trim()
-        if (clean.isEmpty()) {
-            errorMessage = missingCodeErr
-            return
-        }
-        val accepted = onRedeemCode(clean)
-        if (accepted) {
-            errorMessage = null
-            codeInput = ""
-            isKeyDrawerOpen = false
-            justUnlockedBurst = true
-        } else {
-            errorMessage = invalidCodeErr
-        }
     }
 
     Box(
@@ -221,7 +216,6 @@ fun LuxuryPremiumProfileCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                // Subtle diagonal golden holographic sheen
                 Canvas(modifier = Modifier.matchParentSize()) {
                     drawRect(
                         brush = Brush.linearGradient(
@@ -294,21 +288,16 @@ fun LuxuryPremiumProfileCard(
                         }
 
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = if (isPremium) {
-                                        tr("عضوية Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP")
-                                    } else {
-                                        tr("ترقية إلى Fluffy Premium", "Passer à Fluffy Premium", "Unlock Fluffy Premium", "Rmed Fluffy Premium")
-                                    },
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = titleColor
-                                )
-                            }
+                            Text(
+                                text = if (isPremium) {
+                                    tr("عضوية Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP")
+                                } else {
+                                    tr("ترقية إلى Fluffy Premium", "Passer à Fluffy Premium", "Unlock Fluffy Premium", "Rmed Fluffy Premium")
+                                },
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = titleColor
+                            )
                             Text(
                                 text = if (isPremium) {
                                     tr(
@@ -319,10 +308,10 @@ fun LuxuryPremiumProfileCard(
                                     )
                                 } else {
                                     tr(
-                                        "افتح الذكاء بلا حدود، المجلدات المتداخلة، خريطة المعرفة و20 خلفية",
-                                        "IA illimitée, dossiers imbriqués, graphe et 20 fonds",
-                                        "Unlimited AI, Nested Folders, Knowledge Graph & 20 Themes",
-                                        "Ldi AI war tilisa, ikaramen d yisental"
+                                        "اطلب التفعيل ليتم قبول انضمامك من قبل المشرف",
+                                        "Demandez l'activation pour validation par l'admin",
+                                        "Request activation — unlocked once approved by Admin",
+                                        "Suter asermed sɣur unebdad"
                                     )
                                 },
                                 fontSize = 11.5.sp,
@@ -331,7 +320,12 @@ fun LuxuryPremiumProfileCard(
                             )
                         }
 
-                        // VIP Seal Pill
+                        // Status Pill
+                        val sealLabel = when {
+                            isPremium -> "VIP ✓"
+                            requestStatus == PremiumRequestStatus.PENDING -> tr("قيد المراجعة", "En attente", "PENDING", "Yettṛaǧu")
+                            else -> "PRO"
+                        }
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -347,7 +341,7 @@ fun LuxuryPremiumProfileCard(
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (isPremium) "VIP ✓" else "PRO",
+                                text = sealLabel,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = if (isPremium) {
@@ -413,19 +407,19 @@ fun LuxuryPremiumProfileCard(
                                 )
                             }
                         }
-                    } else {
-                        // Luxury Inline VIP Key Activation Trigger + Expandable Ceremony
+                    } else if (!isCloudLinked) {
+                        // Must link Google account before sending an activation request
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             FluffyButton(
-                                onClick = { isKeyDrawerOpen = !isKeyDrawerOpen },
+                                onClick = onRequestAuth,
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 46.dp)
-                                    .testTag("profile_premium_toggle_key_btn"),
+                                    .testTag("profile_premium_link_google_btn"),
                                 shape = RoundedCornerShape(15.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = goldRich,
@@ -434,50 +428,171 @@ fun LuxuryPremiumProfileCard(
                                 accentTint = goldRich
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Key,
+                                    imageVector = Icons.Default.Login,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = tr("تفعيل بمفتاح VIP", "Clé d'activation VIP", "Activate with VIP Key", "Sermed s VIP"),
+                                    text = tr("ربط Google لطلب التفعيل", "Lier Google", "Link Google to Request", "Qqen Google"),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            PerksComparePill(
+                                effectiveDark = effectiveDark,
+                                goldRich = goldRich,
+                                goldBright = goldBright,
+                                goldDeep = goldDeep,
+                                onOpenFullDetails = onOpenFullDetails
+                            )
+                        }
+                    } else if (requestStatus == PremiumRequestStatus.PENDING) {
+                        // Pending Approval Banner
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(goldRich.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
+                                .border(1.dp, goldRich.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                .padding(12.dp)
+                                .testTag("profile_premium_pending_badge"),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.HourglassTop,
+                                    contentDescription = null,
+                                    tint = if (effectiveDark) goldBright else goldDeep,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = tr(
+                                        "تم إرسال طلب التفعيل — بانتظار موافقة المشرف",
+                                        "Demande envoyée — en attente de validation admin",
+                                        "Activation Request Sent — Pending Admin Approval",
+                                        "Asuter yettwazen — yettṛaǧu unebdad"
+                                    ),
                                     fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.Bold,
+                                    color = titleColor
+                                )
+                            }
+                            if (!ownRequest?.note.isNullOrBlank()) {
+                                Text(
+                                    text = "\"${ownRequest?.note}\"",
+                                    fontSize = 11.5.sp,
+                                    color = bodyColor
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                PerksComparePill(
+                                    effectiveDark = effectiveDark,
+                                    goldRich = goldRich,
+                                    goldBright = goldBright,
+                                    goldDeep = goldDeep,
+                                    onOpenFullDetails = onOpenFullDetails
+                                )
+                            }
+                        }
+                    } else {
+                        // Ready to send (or re-send after rejection) activation request
+                        if (requestStatus == PremiumRequestStatus.REJECTED) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(0xFFEF4444).copy(alpha = 0.14f))
+                                    .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.40f), RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                                    .testTag("profile_premium_rejected_badge"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = roseTint,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = tr(
+                                        "لم يتم قبول الطلب السابق — يمكنك إرسال طلب جديد",
+                                        "Demande précédente refusée — réessayez",
+                                        "Previous request was declined — you can submit again",
+                                        "Asuter aqbur yettwagi"
+                                    ),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = roseTint
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FluffyButton(
+                                onClick = { isRequestDrawerOpen = !isRequestDrawerOpen },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 46.dp)
+                                    .testTag("profile_premium_toggle_request_btn"),
+                                shape = RoundedCornerShape(15.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = goldRich,
+                                    contentColor = Color(0xFF1F1200)
+                                ),
+                                accentTint = goldRich
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = tr(
+                                        "إرسال طلب التفعيل",
+                                        "Demander Premium",
+                                        "Send Activation Request",
+                                        "Azen asuter n Premium"
+                                    ),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Icon(
-                                    imageVector = if (isKeyDrawerOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    imageVector = if (isRequestDrawerOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
 
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 46.dp)
-                                    .clip(RoundedCornerShape(15.dp))
-                                    .background(goldRich.copy(alpha = 0.14f))
-                                    .border(1.dp, goldRich.copy(alpha = 0.40f), RoundedCornerShape(15.dp))
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(bounded = true),
-                                        onClick = onOpenFullDetails
-                                    )
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("profile_premium_compare_btn"),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = tr("المزايا", "Avantages", "Perks", "Imennayen"),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (effectiveDark) goldBright else goldDeep
-                                )
-                            }
+                            PerksComparePill(
+                                effectiveDark = effectiveDark,
+                                goldRich = goldRich,
+                                goldBright = goldBright,
+                                goldDeep = goldDeep,
+                                onOpenFullDetails = onOpenFullDetails
+                            )
                         }
 
                         AnimatedVisibility(
-                            visible = isKeyDrawerOpen,
+                            visible = isRequestDrawerOpen,
                             enter = fadeIn(tween(220)) + expandVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy)),
                             exit = fadeOut(tween(160)) + shrinkVertically()
                         ) {
@@ -494,36 +609,38 @@ fun LuxuryPremiumProfileCard(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 OutlinedTextField(
-                                    value = codeInput,
-                                    onValueChange = {
-                                        codeInput = it
-                                        if (errorMessage != null) errorMessage = null
-                                    },
-                                    singleLine = true,
+                                    value = noteInput,
+                                    onValueChange = { if (it.length <= 500) noteInput = it },
+                                    maxLines = 3,
                                     label = {
                                         Text(
-                                            text = tr("مفتاح الترقية الذهبي (VIP Key)", "Clé VIP Premium", "Gold VIP Redeem Key", "Tasarut VIP"),
+                                            text = tr("ملاحظة للمشرف (اختياري)", "Message pour l'admin (optionnel)", "Note for Admin (Optional)", "Izen i unebdad"),
                                             fontSize = 12.sp
                                         )
                                     },
                                     placeholder = {
                                         Text(
-                                            text = tr("أدخل الكود لفتح الوضع الفاخر...", "Entrez le code ici...", "Enter code to unlock Premium...", "Aru tangalt..."),
+                                            text = tr("اكتب سبباً أو تعريفاً مختصراً...", "Expliquez votre demande...", "Optional note for approval...", "Aru izen..."),
                                             fontSize = 12.5.sp,
                                             color = bodyColor.copy(alpha = 0.65f)
                                         )
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Key, null, tint = goldRich, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.EditNote, null, tint = goldRich, modifier = Modifier.size(18.dp))
                                     },
-                                    isError = errorMessage != null,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(onDone = { submitActivation() }),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            if (!isSubmittingRequest) {
+                                                onSubmitActivationRequest(noteInput)
+                                                isRequestDrawerOpen = false
+                                            }
+                                        }
+                                    ),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = goldRich,
                                         unfocusedBorderColor = goldRich.copy(alpha = 0.40f),
-                                        errorBorderColor = Color(0xFFEF4444),
                                         focusedLabelColor = goldBright,
                                         unfocusedLabelColor = bodyColor,
                                         cursorColor = goldRich,
@@ -532,24 +649,19 @@ fun LuxuryPremiumProfileCard(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .testTag("profile_premium_code_input")
+                                        .testTag("profile_premium_note_input")
                                 )
 
-                                AnimatedVisibility(visible = errorMessage != null) {
-                                    Text(
-                                        text = errorMessage.orEmpty(),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFF87171)
-                                    )
-                                }
-
                                 FluffyButton(
-                                    onClick = { submitActivation() },
+                                    onClick = {
+                                        onSubmitActivationRequest(noteInput)
+                                        isRequestDrawerOpen = false
+                                    },
+                                    enabled = !isSubmittingRequest,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(46.dp)
-                                        .testTag("profile_premium_redeem_btn"),
+                                        .testTag("profile_premium_submit_request_btn"),
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = goldBright,
@@ -557,10 +669,18 @@ fun LuxuryPremiumProfileCard(
                                     ),
                                     accentTint = goldRich
                                 ) {
-                                    Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(17.dp))
+                                    if (isSubmittingRequest) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = Color(0xFF1F1200)
+                                        )
+                                    } else {
+                                        Icon(Icons.AutoMirrored.Filled.Send, null, modifier = Modifier.size(17.dp))
+                                    }
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = tr("فتح وضع Premium الذهبي 👑", "Activer Fluffy Premium 👑", "Unlock Luxury Premium 👑", "Ldi Premium 👑"),
+                                        text = tr("تأكيد إرسال طلب التفعيل 👑", "Envoyer la demande 👑", "Submit Activation Request 👑", "Azen asuter 👑"),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )
@@ -571,6 +691,372 @@ fun LuxuryPremiumProfileCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Admin Console Card displayed exclusively in Account & Cloud when signed in
+ * with charfeddine23aa@gmail.com to receive and Accept / Reject Premium requests.
+ */
+@Composable
+fun AdminPremiumRequestsCard(
+    requests: List<PremiumRequestItem>,
+    reviewingUserId: String?,
+    isDark: Boolean,
+    isArabic: Boolean,
+    onReviewRequest: (targetUserId: String, approve: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activePreset = LocalAppThemePreset.current
+    val effectiveDark = activePreset.isDark || isDark
+    val textColor = activePreset.onBackground
+    val metaColor = activePreset.onSurfaceVariant
+    val emerald = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val emeraldBase = if (effectiveDark) Color(0xFF10B981) else Color(0xFF059669)
+    val gold = Color(0xFFF59E0B)
+    val goldBright = Color(0xFFFFD54F)
+    val rose = if (effectiveDark) Color(0xFFF43F5E) else Color(0xFFBE123C)
+    val pendingCount = requests.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .border(
+                width = 1.4.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        emerald.copy(alpha = 0.70f),
+                        goldBright.copy(alpha = 0.50f),
+                        emeraldBase.copy(alpha = 0.65f)
+                    )
+                ),
+                shape = RoundedCornerShape(24.dp)
+            )
+            .testTag("admin_premium_requests_card")
+    ) {
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = GlassTint.EMERALD,
+            shape = RoundedCornerShape(24.dp),
+            borderWidth = 0.dp,
+            customFill = activePreset.surface.copy(alpha = if (effectiveDark) 0.84f else 0.94f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(emeraldBase.copy(alpha = 0.18f))
+                            .border(1.dp, emerald.copy(alpha = 0.45f), RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AdminPanelSettings,
+                            contentDescription = null,
+                            tint = emerald,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(
+                                "لوحة المشرف • طلبات Premium",
+                                "Console Admin • Demandes Premium",
+                                "Admin Console • Premium Requests",
+                                "Tanakaṭṭut n unebdad • Premium"
+                            ),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textColor
+                        )
+                        Text(
+                            text = tr(
+                                "استقبال وقبول طلبات الانضمام إلى الوضع الذهبي",
+                                "Accepter ou refuser les demandes Premium",
+                                "Review and approve incoming Premium requests",
+                                "Qbel neɣ agi isutaren n Premium"
+                            ),
+                            fontSize = 11.5.sp,
+                            color = metaColor
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(
+                                if (pendingCount > 0) gold.copy(alpha = 0.20f)
+                                else emeraldBase.copy(alpha = 0.16f)
+                            )
+                            .border(
+                                1.dp,
+                                if (pendingCount > 0) gold.copy(alpha = 0.55f)
+                                else emerald.copy(alpha = 0.45f),
+                                CircleShape
+                            )
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (pendingCount > 0) {
+                                if (isArabic) "$pendingCount معلق" else "$pendingCount Pending"
+                            } else {
+                                "${requests.size}"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (pendingCount > 0) (if (effectiveDark) goldBright else Color(0xFF92400E)) else emerald
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
+
+                if (requests.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(metaColor.copy(alpha = 0.08f))
+                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                            .testTag("admin_requests_empty_state"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MarkEmailUnread,
+                            contentDescription = null,
+                            tint = metaColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = tr(
+                                "لا توجد طلبات انضمام إلى Premium حالياً",
+                                "Aucune demande Premium pour le moment",
+                                "No Premium activation requests yet",
+                                "Ulac isutaren n Premium tura"
+                            ),
+                            fontSize = 12.sp,
+                            color = metaColor
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        requests.forEach { req ->
+                            val status = req.parsedStatus
+                            val isBusy = reviewingUserId == req.userId
+                            val timeLabel = remember(req.updatedAt) {
+                                if (req.updatedAt > 0L) {
+                                    SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(req.updatedAt))
+                                } else ""
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (effectiveDark) Color.Black.copy(alpha = 0.24f)
+                                        else Color.White.copy(alpha = 0.72f)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        when (status) {
+                                            PremiumRequestStatus.PENDING -> gold.copy(alpha = 0.42f)
+                                            PremiumRequestStatus.APPROVED -> emeraldBase.copy(alpha = 0.35f)
+                                            PremiumRequestStatus.REJECTED,
+                                            PremiumRequestStatus.NONE -> rose.copy(alpha = 0.30f)
+                                        },
+                                        RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(12.dp)
+                                    .testTag("admin_request_item_${req.userId}"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = req.displayName.ifBlank { req.userEmail.substringBefore('@') },
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = listOfNotNull(
+                                                req.userEmail.takeIf { it.isNotBlank() },
+                                                timeLabel.takeIf { it.isNotBlank() }
+                                            ).joinToString(" • "),
+                                            fontSize = 11.sp,
+                                            color = metaColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Spacer(Modifier.width(8.dp))
+
+                                    val (badgeText, badgeColor) = when (status) {
+                                        PremiumRequestStatus.PENDING -> tr("معلّق", "En attente", "Pending", "Yettṛaǧu") to gold
+                                        PremiumRequestStatus.APPROVED -> tr("مقبول ✓", "Approuvé ✓", "Approved ✓", "Yettwaqbel ✓") to emerald
+                                        PremiumRequestStatus.REJECTED,
+                                        PremiumRequestStatus.NONE -> tr("مرفوض", "Refusé", "Rejected", "Yettwagi") to rose
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(badgeColor.copy(alpha = 0.16f))
+                                            .border(1.dp, badgeColor.copy(alpha = 0.45f), CircleShape)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = badgeColor
+                                        )
+                                    }
+                                }
+
+                                if (req.note.isNotBlank()) {
+                                    Text(
+                                        text = req.note,
+                                        fontSize = 12.sp,
+                                        color = textColor.copy(alpha = 0.88f),
+                                        lineHeight = 16.sp
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (status != PremiumRequestStatus.APPROVED) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 42.dp)
+                                                .testTag("admin_approve_request_${req.userId}")
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(emeraldBase.copy(alpha = if (effectiveDark) 0.22f else 0.15f))
+                                                .border(1.dp, emerald.copy(alpha = 0.50f), RoundedCornerShape(12.dp))
+                                                .clickable(enabled = reviewingUserId == null) {
+                                                    onReviewRequest(req.userId, true)
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            if (isBusy) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(15.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = emerald
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = emerald,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = tr("قبول الطلب", "Accepter", "Approve", "Qbel"),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = emerald
+                                            )
+                                        }
+                                    }
+
+                                    if (status != PremiumRequestStatus.REJECTED) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(if (status == PremiumRequestStatus.APPROVED) 1f else 0.72f)
+                                                .defaultMinSize(minHeight = 42.dp)
+                                                .testTag("admin_reject_request_${req.userId}")
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(rose.copy(alpha = if (effectiveDark) 0.16f else 0.10f))
+                                                .border(1.dp, rose.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
+                                                .clickable(enabled = reviewingUserId == null) {
+                                                    onReviewRequest(req.userId, false)
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = null,
+                                                tint = rose,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = tr("رفض", "Refuser", "Reject", "Agi"),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = rose
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PerksComparePill(
+    effectiveDark: Boolean,
+    goldRich: Color,
+    goldBright: Color,
+    goldDeep: Color,
+    onOpenFullDetails: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .defaultMinSize(minHeight = 46.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(goldRich.copy(alpha = 0.14f))
+            .border(1.dp, goldRich.copy(alpha = 0.40f), RoundedCornerShape(15.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true),
+                onClick = onOpenFullDetails
+            )
+            .padding(horizontal = 12.dp)
+            .testTag("profile_premium_compare_btn"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = tr("المزايا", "Avantages", "Perks", "Imennayen"),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (effectiveDark) goldBright else goldDeep
+        )
     }
 }
 

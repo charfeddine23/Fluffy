@@ -75,6 +75,7 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
@@ -145,9 +146,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.BuildConfig
+import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
 import com.example.data.model.NotesViewMode
+import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
@@ -211,6 +214,7 @@ fun SettingsDrawer(
     archivedCount: Int = 0,
     onOpenTrash: () -> Unit = {},
     onOpenArchive: () -> Unit = {},
+    onOpenStats: () -> Unit = {},
     isScreenshotProtectionEnabled: Boolean = false,
     onToggleScreenshotProtection: (Boolean) -> Unit = {},
     isVaultLockEnabled: Boolean = false,
@@ -223,6 +227,11 @@ fun SettingsDrawer(
     isCloudSignedIn: Boolean = false,
     isGuestMode: Boolean = false,
     isPremium: Boolean = false,
+    ownPremiumRequest: PremiumRequestItem? = null,
+    isSubmittingPremiumRequest: Boolean = false,
+    isAdminUser: Boolean = false,
+    adminPremiumRequests: List<PremiumRequestItem> = emptyList(),
+    reviewingRequestUserId: String? = null,
     cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Disconnected,
     profileDisplayName: String? = null,
     profileEmail: String? = null,
@@ -233,7 +242,8 @@ fun SettingsDrawer(
     useGoogleAccountName: Boolean = false,
     onOpenProfile: () -> Unit = {},
     onOpenPremiumUpgrade: () -> Unit = {},
-    onRedeemPremiumCode: (String) -> Boolean = { false },
+    onSubmitPremiumRequest: (String) -> Unit = {},
+    onReviewPremiumRequest: (targetUserId: String, approve: Boolean) -> Unit = { _, _ -> },
     onUpdateProfileName: (firstName: String, lastName: String) -> Unit = { _, _ -> },
     onToggleUseGoogleAccountName: (Boolean) -> Unit = {},
     onSelectCustomPhoto: (Uri) -> Unit = {},
@@ -862,7 +872,7 @@ fun SettingsDrawer(
 
                                     Spacer(modifier = Modifier.height(18.dp))
 
-                                    // Secondary Utilities (Language)
+                                    // Secondary Utilities (Insights & Language)
                                     CalmSectionLabel(
                                         title = tr("المزيد", "Plus", "More", "Ugar"),
                                         color = subTextColor
@@ -877,17 +887,44 @@ fun SettingsDrawer(
                                         customFill = cardTileColor,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        CalmNavigationRow(
-                                            icon = Icons.Rounded.Language,
-                                            iconTint = primaryAccent,
-                                            title = tr("اللغة", "Langue", "Language", "Tutlayt"),
-                                            subtitle = currentLanguage.nativeName,
-                                            badgeCount = 0,
-                                            textColor = textColor,
-                                            subTextColor = subTextColor,
-                                            testTag = "settings_language_button",
-                                            onClick = { currentPage = SettingsPage.LANGUAGE }
-                                        )
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            CalmNavigationRow(
+                                                icon = Icons.Rounded.Insights,
+                                                iconTint = secondaryAccent,
+                                                title = "Insights",
+                                                subtitle = tr(
+                                                    "إحصائيات وتحليلات الملاحظات",
+                                                    "Statistiques et analyses",
+                                                    "Fluffy Insights & analytics",
+                                                    "Tidaddanin n tira"
+                                                ),
+                                                badgeCount = 0,
+                                                textColor = textColor,
+                                                subTextColor = subTextColor,
+                                                testTag = "settings_insights_button",
+                                                onClick = {
+                                                    onClose()
+                                                    onOpenStats()
+                                                }
+                                            )
+
+                                            HorizontalDivider(
+                                                color = dividerColor,
+                                                modifier = Modifier.padding(horizontal = 16.dp)
+                                            )
+
+                                            CalmNavigationRow(
+                                                icon = Icons.Rounded.Language,
+                                                iconTint = primaryAccent,
+                                                title = tr("اللغة", "Langue", "Language", "Tutlayt"),
+                                                subtitle = currentLanguage.nativeName,
+                                                badgeCount = 0,
+                                                textColor = textColor,
+                                                subTextColor = subTextColor,
+                                                testTag = "settings_language_button",
+                                                onClick = { currentPage = SettingsPage.LANGUAGE }
+                                            )
+                                        }
                                     }
 
                                     Spacer(modifier = Modifier.height(14.dp))
@@ -1354,14 +1391,32 @@ fun SettingsDrawer(
 
                                     Spacer(modifier = Modifier.height(14.dp))
 
-                                    // 1B. Royal Obsidian & Gold Luxury Premium Activation Card
+                                    // 1B. Royal Obsidian & Gold Luxury Premium Request Card
                                     LuxuryPremiumProfileCard(
                                         isPremium = isPremium,
                                         isDark = effectiveDark,
                                         isArabic = isArabic,
-                                        onRedeemCode = onRedeemPremiumCode,
+                                        isCloudLinked = isLinked,
+                                        ownRequest = ownPremiumRequest,
+                                        isSubmittingRequest = isSubmittingPremiumRequest,
+                                        onRequestAuth = {
+                                            onClose()
+                                            onOpenCloudAuth()
+                                        },
+                                        onSubmitActivationRequest = onSubmitPremiumRequest,
                                         onOpenFullDetails = onOpenPremiumUpgrade
                                     )
+
+                                    if (isAdminUser || AdminAccountPolicy.isAdminEmail(profileEmail)) {
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        AdminPremiumRequestsCard(
+                                            requests = adminPremiumRequests,
+                                            reviewingUserId = reviewingRequestUserId,
+                                            isDark = effectiveDark,
+                                            isArabic = isArabic,
+                                            onReviewRequest = onReviewPremiumRequest
+                                        )
+                                    }
 
                                     Spacer(modifier = Modifier.height(14.dp))
 

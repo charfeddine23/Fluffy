@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,11 +18,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FluffyDatabase
+import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.AiDailyQuotaTracker
 import com.example.data.model.ChecklistItem
 import com.example.data.model.FolderTreeHelper
@@ -29,17 +32,27 @@ import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteEntity
 import com.example.data.model.NoteFolderEntity
 import com.example.data.model.NoteVersionEntity
+import com.example.data.model.NotesSortOrder
 import com.example.data.model.PremiumPolicy
+import com.example.data.model.PremiumRequestItem
+import com.example.data.model.PremiumRequestStatus
+import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
+import com.example.data.repository.FirebaseUserInfo
 import com.example.data.repository.OperationType
 import com.example.ui.components.FlashcardDeckParser
+import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.GraphNodeKind
 import com.example.ui.components.KnowledgeGraphBuilder
 import com.example.ui.components.KnowledgeGraphSheet
 import com.example.ui.components.LuxuryPremiumProfileCard
+import com.example.ui.components.PremiumUpgradeDialog
+import com.example.ui.components.SettingsDrawer
+import com.example.ui.screens.AccountProfileScreen
 import com.example.ui.theme.AppLanguage
 import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.FluffyTheme
+import com.example.ui.theme.LocalAppLanguage
 import com.example.utils.IncomingSharePayload
 import com.example.utils.ShareIntentParser
 import com.example.viewmodel.FluffyViewModel
@@ -376,41 +389,69 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
-    fun `luxury premium profile card activates vip mode interactively with redeem key`() {
+    fun `luxury premium profile card submits activation request and transitions to pending then vip`() {
         composeRule.mainClock.autoAdvance = false
         var premiumState by mutableStateOf(false)
+        var linkedState by mutableStateOf(false)
+        var ownRequestState by mutableStateOf<PremiumRequestItem?>(null)
+        var authTriggered = false
         var detailsOpened = false
 
         composeRule.setContent {
             val preset = AppThemeRegistry.defaultDark
-            FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
-                LuxuryPremiumProfileCard(
-                    isPremium = premiumState,
-                    isDark = true,
-                    isArabic = false,
-                    onRedeemCode = { code ->
-                        val ok = code.trim().equals("Charfeddine23a", ignoreCase = true)
-                        if (ok) premiumState = true
-                        ok
-                    },
-                    onOpenFullDetails = { detailsOpened = true }
-                )
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    LuxuryPremiumProfileCard(
+                        isPremium = premiumState,
+                        isDark = true,
+                        isArabic = false,
+                        isCloudLinked = linkedState,
+                        ownRequest = ownRequestState,
+                        onRequestAuth = {
+                            authTriggered = true
+                            linkedState = true
+                        },
+                        onSubmitActivationRequest = { note ->
+                            ownRequestState = PremiumRequestItem(
+                                userId = "user_1",
+                                userEmail = "user@example.com",
+                                displayName = "Test User",
+                                note = note,
+                                status = PremiumRequestStatus.PENDING.id
+                            )
+                        },
+                        onOpenFullDetails = { detailsOpened = true }
+                    )
+                }
             }
         }
 
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onNodeWithTag("luxury_premium_profile_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile_premium_toggle_key_btn").performClick()
+
+        // Unlinked account prompts Google Sign-In first
+        composeRule.onNodeWithTag("profile_premium_link_google_btn").performClick()
+        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        assertTrue(authTriggered)
+
+        // Linked account opens request composer and submits activation request
+        composeRule.onNodeWithTag("profile_premium_toggle_request_btn").performClick()
         repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
 
-        composeRule.onNodeWithTag("profile_premium_code_input").performTextInput("Charfeddine23a")
+        composeRule.onNodeWithTag("profile_premium_note_input").performTextInput("Please activate my account")
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.onNodeWithTag("profile_premium_redeem_btn").performClick()
+        composeRule.onNodeWithTag("profile_premium_submit_request_btn").performClick()
         repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
 
-        assertTrue(premiumState)
-        composeRule.onNodeWithText("VIP ✓").assertIsDisplayed()
+        assertEquals(PremiumRequestStatus.PENDING, ownRequestState?.parsedStatus)
+        composeRule.onNodeWithTag("profile_premium_pending_badge").assertIsDisplayed()
 
+        // Simulate admin approval arriving from Firestore
+        ownRequestState = ownRequestState?.copy(status = PremiumRequestStatus.APPROVED.id)
+        premiumState = true
+        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+
+        composeRule.onNodeWithText("VIP ✓").assertIsDisplayed()
         composeRule.onNodeWithTag("profile_premium_details_btn").performClick()
         composeRule.mainClock.advanceTimeByFrame()
         assertTrue(detailsOpened)
@@ -466,6 +507,58 @@ class NewFeaturesIntegrationTest {
         assertTrue("Search bar inside 320dp (${searchBounds.right})", searchBounds.right <= 320.dp)
         assertTrue("Canvas inside 320dp (${canvasBounds.right})", canvasBounds.right <= 320.dp)
         assertTrue("Banner inside 320dp (${bannerBounds.right})", bannerBounds.right <= 320.dp)
+        assertTrue("Banner bottom inside 640dp (${bannerBounds.bottom})", bannerBounds.bottom <= 640.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-mdpi")
+    fun `knowledge graph keeps bottom action buttons visible inside viewport in premium mode`() {
+        val sampleNotes = listOf(
+            NoteEntity(id = 1L, syncId = "g1", title = "Project Alpha", content = "#design [[Roadmap]]"),
+            NoteEntity(id = 2L, syncId = "g2", title = "Roadmap", content = "#planning #design")
+        )
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    Box(modifier = Modifier.width(360.dp).height(640.dp)) {
+                        KnowledgeGraphSheet(
+                            visible = true,
+                            notes = sampleNotes,
+                            isDark = true,
+                            isArabic = false,
+                            isPremium = true,
+                            onRequestPremiumUpgrade = {},
+                            onOpenNote = {},
+                            onFilterByTag = {},
+                            onDismiss = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        val canvasBounds = composeRule.onNodeWithTag("knowledge_graph_canvas")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val summaryBounds = composeRule.onNodeWithTag("knowledge_graph_summary_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inspectBtnBounds = composeRule.onNodeWithTag("knowledge_graph_inspect_top_btn")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("Inspect Top").assertIsDisplayed()
+
+        assertTrue("Compact canvas height <= 300dp", (canvasBounds.bottom - canvasBounds.top) <= 305.dp)
+        assertTrue("Summary card fits inside 640dp (${summaryBounds.bottom})", summaryBounds.bottom <= 640.dp)
+        assertTrue("Inspect button fits inside 640dp (${inspectBtnBounds.bottom})", inspectBtnBounds.bottom <= 640.dp)
+
+        composeRule.onNodeWithTag("knowledge_graph_inspect_top_btn").performClick()
+        val selectedCardBounds = composeRule.onNodeWithTag("knowledge_graph_selected_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Selected card fits inside 640dp (${selectedCardBounds.bottom})", selectedCardBounds.bottom <= 640.dp)
     }
 
     @Test
@@ -485,5 +578,246 @@ class NewFeaturesIntegrationTest {
         assertTrue(obj.getString("error").contains("Missing or insufficient permissions"))
         assertTrue(obj.has("authInfo"))
         assertTrue(obj.getJSONObject("authInfo").has("providerInfo"))
+    }
+
+    @Test
+    fun `topbar merges category and folder filters into sort button and removes spotlight and stats icons`() {
+        val sampleFolders = listOf(
+            NoteFolderEntity(id = 10L, name = "WorkSpace", parentFolderId = null, colorArgb = 0xFF38BDF8L)
+        )
+        val sampleNotes = listOf(
+            NoteEntity(id = 1L, syncId = "n1", title = "Task 1", folderId = 10L)
+        )
+        var pickedCategory = "ALL"
+        var pickedFolder: Long? = null
+        var pickedSort = NotesSortOrder.CUSTOM
+        var managerOpened = false
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    FluffyTopBar(
+                        isDark = true,
+                        isArabic = false,
+                        isGridView = true,
+                        searchQuery = "",
+                        onSearchChange = {},
+                        onOpenProfile = {},
+                        onToggleViewMode = {},
+                        onOpenStats = {},
+                        onOpenSettings = {},
+                        sortOrder = pickedSort,
+                        onSelectSortOrder = { pickedSort = it },
+                        selectedCategory = pickedCategory,
+                        onSelectCategory = { pickedCategory = it },
+                        folders = sampleFolders,
+                        folderNotes = sampleNotes,
+                        selectedFolderId = pickedFolder,
+                        onSelectFolder = { pickedFolder = it },
+                        onOpenFolderManager = { managerOpened = true },
+                        onOpenSpotlight = {}
+                    )
+                }
+            }
+        }
+
+        // Insights & Spotlight next to cloud are permanently removed from FluffyTopBar
+        composeRule.onNodeWithTag("stats_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("spotlight_search_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_cloud_auth_button").assertIsDisplayed()
+
+        // Open merged Sort & Filter dropdown inside search container
+        composeRule.onNodeWithTag("notes_sort_toggle").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("category_chip_FAVORITES").performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.waitForIdle()
+        assertEquals("FAVORITES", pickedCategory)
+
+        composeRule.onNodeWithTag("notes_sort_toggle").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("folder_chip_10").performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.waitForIdle()
+        assertEquals(10L, pickedFolder)
+
+        composeRule.onNodeWithTag("notes_sort_toggle").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notes_sort_option_updated_desc").performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.waitForIdle()
+        assertEquals(NotesSortOrder.UPDATED_DESC, pickedSort)
+
+        composeRule.onNodeWithTag("notes_sort_toggle").performClick()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("folder_manage_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(managerOpened)
+    }
+
+    @Test
+    fun `settings drawer exposes Insights button and opens stats sheet`() {
+        var statsOpened = false
+        var drawerClosed = false
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    SettingsDrawer(
+                        isOpen = true,
+                        onClose = { drawerClosed = true },
+                        isDark = true,
+                        isArabic = false,
+                        isGridView = true,
+                        isBiometricEnabled = false,
+                        onToggleBiometric = {},
+                        onLockAppNow = {},
+                        onToggleTheme = {},
+                        onToggleViewMode = {},
+                        onOpenStats = { statsOpened = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_insights_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Insights").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_insights_button").performClick()
+        assertTrue(drawerClosed)
+        assertTrue(statsOpened)
+    }
+
+    @Test
+    fun `admin account policy recognizes charfeddine23aa gmail exclusively`() {
+        assertTrue(AdminAccountPolicy.isAdminEmail("charfeddine23aa@gmail.com"))
+        assertTrue(AdminAccountPolicy.isAdminEmail("  Charfeddine23AA@Gmail.com "))
+        assertFalse(AdminAccountPolicy.isAdminEmail("other.user@gmail.com"))
+        assertFalse(AdminAccountPolicy.isAdminEmail(""))
+        assertFalse(AdminAccountPolicy.isAdminEmail(null))
+    }
+
+    @Test
+    fun `account profile screen shows admin requests console only for admin and handles approve and reject`() {
+        var activeUser by mutableStateOf(
+            FirebaseUserInfo(
+                uid = "regular_uid",
+                email = "regular.user@gmail.com",
+                displayName = "Regular User",
+                photoUrl = null
+            )
+        )
+        val reviewedDecisions = mutableListOf<Pair<String, Boolean>>()
+        val pendingRequests = listOf(
+            PremiumRequestItem(
+                userId = "u1",
+                userEmail = "alice@example.com",
+                displayName = "Alice",
+                note = "Requesting PRO access",
+                status = PremiumRequestStatus.PENDING.id,
+                updatedAt = 1_700_000_000_000L
+            ),
+            PremiumRequestItem(
+                userId = "u2",
+                userEmail = "bob@example.com",
+                displayName = "Bob",
+                note = "Second request",
+                status = PremiumRequestStatus.PENDING.id,
+                updatedAt = 1_700_000_001_000L
+            )
+        )
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            val isAdmin = AdminAccountPolicy.isAdminEmail(activeUser.email)
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    AccountProfileScreen(
+                        currentUser = activeUser,
+                        isGuestMode = false,
+                        firstName = "",
+                        lastName = "",
+                        avatarChoice = "",
+                        useGoogleAccountName = true,
+                        cloudSyncStatus = CloudSyncStatus.Disconnected,
+                        isDark = true,
+                        isArabic = false,
+                        isPremium = isAdmin,
+                        isAdminUser = isAdmin,
+                        adminPremiumRequests = if (isAdmin) pendingRequests else emptyList(),
+                        onReviewPremiumRequest = { uid, approve ->
+                            reviewedDecisions.add(uid to approve)
+                        },
+                        onUpdateProfileName = { _, _ -> },
+                        onToggleUseGoogleAccountName = {},
+                        onSelectCustomPhoto = {},
+                        onSelectPresetAvatar = {},
+                        onUseGooglePhoto = {},
+                        onUseInitialsAvatar = {},
+                        onOpenAuthDialog = {},
+                        onSyncCloudNow = {},
+                        onSignOutFirebase = {},
+                        onExportLocalBackup = {},
+                        onImportLocalBackup = {},
+                        onBack = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        // Regular user MUST NOT see Admin console
+        composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
+
+        // Switch signed-in user to charfeddine23aa@gmail.com
+        activeUser = FirebaseUserInfo(
+            uid = "admin_uid",
+            email = "charfeddine23aa@gmail.com",
+            displayName = "Charfeddine Admin",
+            photoUrl = null
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("admin_premium_requests_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_request_item_u1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_approve_request_u1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("admin_reject_request_u2").performScrollTo().performClick()
+
+        assertEquals(listOf("u1" to true, "u2" to false), reviewedDecisions)
+    }
+
+    @Test
+    fun `premium upgrade dialog sends activation request without redeem code field`() {
+        var submittedNote: String? = null
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    PremiumUpgradeDialog(
+                        visible = true,
+                        isPremium = false,
+                        isDark = true,
+                        isArabic = false,
+                        isCloudLinked = true,
+                        onSubmitActivationRequest = { note -> submittedNote = note },
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("premium_redeem_code_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("premium_request_note_input").performScrollTo().performTextInput("Unlock please")
+        composeRule.onNodeWithTag("premium_request_submit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Unlock please", submittedNote)
     }
 }

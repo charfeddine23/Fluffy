@@ -304,3 +304,108 @@ test("Scanner collections remain strictly denied for all users", async () => {
   );
   await assertFails(aliceDb.collection(`users/${ALICE_UID}/scanned_documents`).get());
 });
+
+test("Premium activation requests enforce pending-only owner creation and admin-only review by charfeddine23aa@gmail.com", async () => {
+  const now = Date.now();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "alice@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, {
+      email: "bob@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const unverifiedAdminDb = testEnv
+    .authenticatedContext("unverified_admin", {
+      email: "charfeddine23aa@gmail.com",
+      email_verified: false,
+    })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid_999", {
+      email: "charfeddine23aa@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const reqRefAlice = `premium_requests/${ALICE_UID}`;
+  const validCreate = {
+    userId: ALICE_UID,
+    userEmail: "alice@example.com",
+    displayName: "Alice",
+    note: "Please activate my VIP access",
+    status: "pending",
+    reviewedByEmail: "",
+    createdAt: now - 2000,
+    updatedAt: now - 1000,
+    serverUpdatedAt: new Date(now - 500),
+  };
+
+  // Owner cannot self-approve on create
+  await assertFails(
+    aliceDb.doc(reqRefAlice).set({
+      ...validCreate,
+      status: "approved",
+    })
+  );
+
+  // Owner creates valid pending request and can read own request
+  await assertSucceeds(aliceDb.doc(reqRefAlice).set(validCreate));
+  await assertSucceeds(aliceDb.doc(reqRefAlice).get());
+
+  // Owner cannot self-approve on update
+  await assertFails(
+    aliceDb.doc(reqRefAlice).set(
+      {
+        ...validCreate,
+        status: "approved",
+        updatedAt: Date.now(),
+        serverUpdatedAt: new Date(Date.now() - 200),
+      },
+      { merge: true }
+    )
+  );
+
+  // Regular users & unverified admin cannot list all requests or read others
+  await assertFails(aliceDb.collection("premium_requests").get());
+  await assertFails(bobDb.doc(reqRefAlice).get());
+  await assertFails(unverifiedAdminDb.collection("premium_requests").get());
+  await assertFails(
+    unverifiedAdminDb.doc(reqRefAlice).set(
+      {
+        status: "approved",
+        reviewedByEmail: "charfeddine23aa@gmail.com",
+        updatedAt: Date.now(),
+        serverUpdatedAt: new Date(Date.now() - 200),
+      },
+      { merge: true }
+    )
+  );
+
+  // Verified admin (charfeddine23aa@gmail.com) can list and approve/reject
+  await assertSucceeds(adminDb.collection("premium_requests").get());
+  await assertSucceeds(
+    adminDb.doc(reqRefAlice).set(
+      {
+        ...validCreate,
+        status: "approved",
+        reviewedByEmail: "charfeddine23aa@gmail.com",
+        updatedAt: Date.now(),
+        serverUpdatedAt: new Date(Date.now() - 200),
+      },
+      { merge: true }
+    )
+  );
+  await assertSucceeds(
+    adminDb.doc(reqRefAlice).update({
+      status: "rejected",
+      reviewedByEmail: "charfeddine23aa@gmail.com",
+      updatedAt: Date.now(),
+      serverUpdatedAt: new Date(Date.now() - 100),
+    })
+  );
+});

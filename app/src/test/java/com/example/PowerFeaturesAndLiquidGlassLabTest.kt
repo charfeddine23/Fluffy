@@ -486,7 +486,9 @@ class PowerFeaturesAndLiquidGlassLabTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("menu_drawer_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("spotlight_search_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("notes_sort_toggle").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("spotlight_search_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("stats_button").assertDoesNotExist()
         composeRule.onNodeWithTag("lab_global_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_fluffy_btn").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("lab_fluffy_outlined").performScrollTo().assertIsDisplayed()

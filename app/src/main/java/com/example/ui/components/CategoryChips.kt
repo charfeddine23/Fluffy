@@ -7,11 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lightbulb
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -36,9 +42,13 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.FolderTreeHelper
 import com.example.data.model.GlassTint
+import com.example.data.model.NoteEntity
+import com.example.data.model.NoteFolderEntity
 import com.example.ui.glass.LiquidGlassPill
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.translateText
@@ -75,6 +85,11 @@ fun CategoryChips(
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
     discoveredTags: List<Pair<String, Int>> = emptyList(),
+    folders: List<NoteFolderEntity> = emptyList(),
+    folderNotes: List<NoteEntity> = emptyList(),
+    selectedFolderId: Long? = null,
+    onSelectFolder: ((Long?) -> Unit)? = null,
+    onOpenFolderManager: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -120,6 +135,11 @@ fun CategoryChips(
                 selectedCategory = selectedCategory,
                 onSelectCategory = onSelectCategory,
                 discoveredTags = discoveredTags,
+                folders = folders,
+                folderNotes = folderNotes,
+                selectedFolderId = selectedFolderId,
+                onSelectFolder = onSelectFolder,
+                onOpenFolderManager = onOpenFolderManager,
                 includeTestTags = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -169,15 +189,50 @@ private fun CategoryChipsRow(
     selectedCategory: String,
     onSelectCategory: (String) -> Unit,
     discoveredTags: List<Pair<String, Int>> = emptyList(),
+    folders: List<NoteFolderEntity> = emptyList(),
+    folderNotes: List<NoteEntity> = emptyList(),
+    selectedFolderId: Long? = null,
+    onSelectFolder: ((Long?) -> Unit)? = null,
+    onOpenFolderManager: (() -> Unit)? = null,
     includeTestTags: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val showFoldersInline = onSelectFolder != null || onOpenFolderManager != null
+    val breadcrumbs = remember(selectedFolderId, folders, showFoldersInline) {
+        if (showFoldersInline && selectedFolderId != null && selectedFolderId > 0L) {
+            FolderTreeHelper.buildBreadcrumbs(selectedFolderId, folders)
+        } else {
+            emptyList()
+        }
+    }
+    val visibleChildFolders = remember(selectedFolderId, folders, showFoldersInline) {
+        if (!showFoldersInline) emptyList()
+        else {
+            val parentKey = selectedFolderId?.takeIf { it > 0L }
+            folders.filter { it.parentFolderId == parentKey }
+        }
+    }
+    val countsByFolder = remember(folderNotes, folders, showFoldersInline) {
+        if (!showFoldersInline) emptyMap()
+        else {
+            val map = HashMap<Long, Int>()
+            folders.forEach { folder ->
+                val allowed = FolderTreeHelper.collectDescendantIds(folder.id, folders)
+                map[folder.id] = folderNotes.count { it.folderId in allowed }
+            }
+            map
+        }
+    }
+
     Row(
         modifier = modifier.padding(horizontal = 18.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val lang = LocalAppLanguage.current
+        val baseTextColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+        val selectedTextColor = if (isDark) Color.White else Color(0xFF0F172A)
+
         defaultCategories.forEach { option ->
             val isSelected = selectedCategory.equals(option.id, ignoreCase = true)
             val label = translateText(
@@ -187,11 +242,7 @@ private fun CategoryChipsRow(
                 en = option.labelEn,
                 tzm = option.labelTzm
             )
-            val textColor = if (isSelected) {
-                if (isDark) Color.White else Color(0xFF0F172A)
-            } else {
-                if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569)
-            }
+            val textColor = if (isSelected) selectedTextColor else baseTextColor
 
             LiquidGlassPill(
                 isDark = isDark,
@@ -218,6 +269,189 @@ private fun CategoryChipsRow(
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = textColor
                     )
+                }
+            }
+
+            // Merged Folders strip placed right between Favorites (المفضلة) and Checklists (TODO / المهام)
+            if (showFoldersInline && option.id == "FAVORITES") {
+                if (breadcrumbs.isNotEmpty() && onSelectFolder != null) {
+                    LiquidGlassPill(
+                        isDark = isDark,
+                        isSelected = false,
+                        tint = GlassTint.FROST,
+                        onClick = { onSelectFolder(null) },
+                        testTag = if (includeTestTags) "folder_chip_all" else "folder_chip_blur_all",
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                tint = GlassTint.CYAN.accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = translateText(lang, ar = "كل المجلدات", fr = "Tous dossiers", en = "All Folders", tzm = "Ikaramen"),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = baseTextColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    breadcrumbs.forEach { crumb ->
+                        val isCurrent = crumb.id == selectedFolderId
+                        val crumbColor = if (crumb.colorArgb != 0L) Color(crumb.colorArgb.toInt()) else GlassTint.CYAN.accentColor
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = baseTextColor.copy(alpha = 0.6f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        LiquidGlassPill(
+                            isDark = isDark,
+                            isSelected = isCurrent,
+                            tint = GlassTint.CYAN,
+                            onClick = {
+                                onSelectFolder(if (isCurrent) crumb.parentFolderId else crumb.id)
+                            },
+                            testTag = if (includeTestTags) "folder_chip_${crumb.id}" else "folder_chip_blur_${crumb.id}",
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.FolderOpen,
+                                    contentDescription = null,
+                                    tint = if (isCurrent) crumbColor else baseTextColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${crumb.name} (${countsByFolder[crumb.id] ?: 0})",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isCurrent) selectedTextColor else baseTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (onSelectFolder != null) {
+                    visibleChildFolders.forEach { folder ->
+                        val isFolderSelected = selectedFolderId == folder.id
+                        val folderColor = if (folder.colorArgb != 0L) Color(folder.colorArgb.toInt()) else GlassTint.CYAN.accentColor
+                        LiquidGlassPill(
+                            isDark = isDark,
+                            isSelected = isFolderSelected,
+                            tint = GlassTint.CYAN,
+                            onClick = {
+                                onSelectFolder(if (isFolderSelected) folder.parentFolderId else folder.id)
+                            },
+                            testTag = if (includeTestTags) "folder_chip_${folder.id}" else "folder_chip_blur_${folder.id}",
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = if (includeTestTags) folder.name else null,
+                                    tint = folderColor,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = "${folder.name} (${countsByFolder[folder.id] ?: 0})",
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isFolderSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isFolderSelected) selectedTextColor else baseTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (folders.isNotEmpty() && (selectedFolderId == null || selectedFolderId == -1L)) {
+                        val unfiledSelected = selectedFolderId == -1L
+                        val unfiledCount = folderNotes.count { it.folderId == null }
+                        LiquidGlassPill(
+                            isDark = isDark,
+                            isSelected = unfiledSelected,
+                            tint = GlassTint.FROST,
+                            onClick = { onSelectFolder(if (unfiledSelected) null else -1L) },
+                            testTag = if (includeTestTags) "folder_chip_unfiled" else "folder_chip_blur_unfiled",
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Folder,
+                                    contentDescription = null,
+                                    tint = if (unfiledSelected) GlassTint.FROST.accentColor else baseTextColor,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Text(
+                                    text = "${translateText(lang, ar = "بدون مجلد", fr = "Sans dossier", en = "Unfiled", tzm = "War akaram")} ($unfiledCount)",
+                                    fontSize = 13.sp,
+                                    fontWeight = if (unfiledSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (unfiledSelected) selectedTextColor else baseTextColor,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (onOpenFolderManager != null) {
+                    val foldersLabel = if (folders.isEmpty()) {
+                        translateText(lang, ar = "المجلدات", fr = "Dossiers", en = "Folders", tzm = "Ikaramen")
+                    } else {
+                        translateText(lang, ar = "إدارة المجلدات", fr = "Gérer", en = "Folders", tzm = "Ikaramen")
+                    }
+                    LiquidGlassPill(
+                        isDark = isDark,
+                        isSelected = false,
+                        tint = GlassTint.AMBER,
+                        onClick = onOpenFolderManager,
+                        testTag = if (includeTestTags) "folder_manage_button" else "folder_manage_blur_button",
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CreateNewFolder,
+                                contentDescription = if (includeTestTags) foldersLabel else null,
+                                tint = GlassTint.AMBER.accentColor,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = foldersLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = baseTextColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }

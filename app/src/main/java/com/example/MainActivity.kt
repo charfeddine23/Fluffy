@@ -207,6 +207,11 @@ class MainActivity : FragmentActivity() {
             val showPremiumUpgradeDialog by viewModel.showPremiumUpgradeDialog.collectAsState()
             val isPremium by viewModel.isPremium.collectAsState()
             val remainingFreeAiQuota by viewModel.remainingFreeAiQuota.collectAsState()
+            val ownPremiumRequest by viewModel.ownPremiumRequest.collectAsState()
+            val isSubmittingPremiumRequest by viewModel.isSubmittingPremiumRequest.collectAsState()
+            val isAdminUser by viewModel.isAdminUser.collectAsState()
+            val adminPremiumRequests by viewModel.adminPremiumRequests.collectAsState()
+            val reviewingRequestUserId by viewModel.reviewingRequestUserId.collectAsState()
             val profileFirstName by viewModel.profileFirstName.collectAsState()
             val profileLastName by viewModel.profileLastName.collectAsState()
             val profileAvatarChoice by viewModel.profileAvatarChoice.collectAsState()
@@ -587,8 +592,14 @@ class MainActivity : FragmentActivity() {
                                                 isDark = effectiveIsDark,
                                                 isArabic = isArabic,
                                                 isPremium = isPremium,
+                                                ownPremiumRequest = ownPremiumRequest,
+                                                isSubmittingPremiumRequest = isSubmittingPremiumRequest,
+                                                isAdminUser = isAdminUser,
+                                                adminPremiumRequests = adminPremiumRequests,
+                                                reviewingRequestUserId = reviewingRequestUserId,
                                                 onOpenPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
-                                                onRedeemPremiumCode = { code -> viewModel.redeemPremiumCode(code) },
+                                                onSubmitPremiumRequest = { note -> viewModel.submitPremiumActivationRequest(note) },
+                                                onReviewPremiumRequest = { uid, approve -> viewModel.reviewPremiumRequest(uid, approve) },
                                                 onUpdateProfileName = { first, last ->
                                                     viewModel.updateProfileName(first, last)
                                                 },
@@ -1029,13 +1040,17 @@ class MainActivity : FragmentActivity() {
                                     }
                                 )
 
-                                // Floating Liquid Glass Premium Upgrade & Redeem Code Dialog
+                                // Floating Liquid Glass Premium Upgrade Request Dialog
                                 PremiumUpgradeDialog(
                                     visible = showPremiumUpgradeDialog,
                                     isPremium = isPremium,
                                     isDark = effectiveIsDark,
                                     isArabic = isArabic,
-                                    onRedeemCode = { code -> viewModel.redeemPremiumCode(code) },
+                                    isCloudLinked = currentUser != null,
+                                    ownRequest = ownPremiumRequest,
+                                    isSubmittingRequest = isSubmittingPremiumRequest,
+                                    onRequestAuth = { viewModel.openAuthDialog() },
+                                    onSubmitActivationRequest = { note -> viewModel.submitPremiumActivationRequest(note) },
                                     onDismiss = { viewModel.closePremiumUpgradeDialog() }
                                 )
 
