@@ -15,15 +15,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -636,12 +640,13 @@ class NewFeaturesIntegrationTest {
 
     @Test
     @Config(qualifiers = "w360dp-h540dp-mdpi")
-    fun `knowledge graph keeps reset and inspect buttons unclipped in tight safe area and blocks background touches`() {
+    fun `knowledge graph keeps reset and inspect buttons unclipped in tight safe area and handles touch gestures cleanly`() {
         val sampleNotes = listOf(
             NoteEntity(id = 1L, syncId = "g1", title = "OBSIDIAN", content = "#Accounts #Developer"),
             NoteEntity(id = 2L, syncId = "g2", title = "Vaultix", content = "#Developer [[OBSIDIAN]]")
         )
         var backgroundClicked = false
+        var dismissed = false
 
         composeRule.setContent {
             val preset = AppThemeRegistry.defaultDark
@@ -663,7 +668,7 @@ class NewFeaturesIntegrationTest {
                             onRequestPremiumUpgrade = {},
                             onOpenNote = {},
                             onFilterByTag = {},
-                            onDismiss = {}
+                            onDismiss = { dismissed = true }
                         )
                     }
                 }
@@ -683,7 +688,33 @@ class NewFeaturesIntegrationTest {
         assertTrue("Close button inside top bound (${closeBounds.top})", closeBounds.top >= 0.dp)
         assertTrue("Reset button bottom unclipped inside 540dp (${resetBounds.bottom})", resetBounds.bottom <= 540.dp)
         assertTrue("Inspect button bottom unclipped inside 540dp (${inspectBounds.bottom})", inspectBounds.bottom <= 540.dp)
+
+        // Tap the top-left overlay area (where the underlying button sits) via real pointer input
+        composeRule.onRoot().performTouchInput {
+            click(Offset(40f, 30f))
+        }
         assertFalse("Background behind full-screen Knowledge Graph must not be triggered", backgroundClicked)
+
+        // Real finger touch on buttons includes tiny micro-movement between DOWN and UP:
+        // verify Reset View, Inspect Top, and Close respond reliably without canceling or freezing.
+        composeRule.onNodeWithTag("knowledge_graph_reset_btn").performTouchInput {
+            down(center)
+            moveBy(Offset(2f, 2f))
+            up()
+        }
+        composeRule.onNodeWithTag("knowledge_graph_inspect_top_btn").performTouchInput {
+            down(center)
+            moveBy(Offset(2f, 2f))
+            up()
+        }
+        composeRule.onNodeWithTag("knowledge_graph_selected_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("knowledge_graph_close_btn").performTouchInput {
+            down(center)
+            moveBy(Offset(1.5f, 1.5f))
+            up()
+        }
+        assertTrue("Close button must dismiss Knowledge Graph cleanly", dismissed)
     }
 
     @Test
