@@ -340,16 +340,25 @@ test("Premium activation requests enforce pending-only owner creation and admin-
     note: "Please activate my VIP access",
     status: "pending",
     reviewedByEmail: "",
+    rejectionReason: "",
+    planDuration: "lifetime",
+    expiresAt: 0,
     createdAt: now - 2000,
     updatedAt: now - 1000,
     serverUpdatedAt: new Date(now - 500),
   };
 
-  // Owner cannot self-approve on create
+  // Owner cannot self-approve or pre-populate expiresAt/rejectionReason on create
   await assertFails(
     aliceDb.doc(reqRefAlice).set({
       ...validCreate,
       status: "approved",
+    })
+  );
+  await assertFails(
+    aliceDb.doc(reqRefAlice).set({
+      ...validCreate,
+      expiresAt: now + 86400000,
     })
   );
 
@@ -379,6 +388,9 @@ test("Premium activation requests enforce pending-only owner creation and admin-
       {
         status: "approved",
         reviewedByEmail: "charfeddine23aa@gmail.com",
+        rejectionReason: "",
+        planDuration: "monthly",
+        expiresAt: Date.now() + 30 * 86400000,
         updatedAt: Date.now(),
         serverUpdatedAt: new Date(Date.now() - 200),
       },
@@ -386,7 +398,7 @@ test("Premium activation requests enforce pending-only owner creation and admin-
     )
   );
 
-  // Verified admin (charfeddine23aa@gmail.com) can list and approve/reject
+  // Verified admin (charfeddine23aa@gmail.com) can list, approve with duration/expiry, reject with reason, and delete
   await assertSucceeds(adminDb.collection("premium_requests").get());
   await assertSucceeds(
     adminDb.doc(reqRefAlice).set(
@@ -394,6 +406,9 @@ test("Premium activation requests enforce pending-only owner creation and admin-
         ...validCreate,
         status: "approved",
         reviewedByEmail: "charfeddine23aa@gmail.com",
+        rejectionReason: "",
+        planDuration: "monthly",
+        expiresAt: Date.now() + 30 * 86400000,
         updatedAt: Date.now(),
         serverUpdatedAt: new Date(Date.now() - 200),
       },
@@ -404,8 +419,91 @@ test("Premium activation requests enforce pending-only owner creation and admin-
     adminDb.doc(reqRefAlice).update({
       status: "rejected",
       reviewedByEmail: "charfeddine23aa@gmail.com",
+      rejectionReason: "Payment verification missing",
+      expiresAt: 0,
       updatedAt: Date.now(),
       serverUpdatedAt: new Date(Date.now() - 100),
     })
   );
+  await assertSucceeds(adminDb.doc(reqRefAlice).delete());
+});
+
+test("Primary admin can grant and revoke secondary admins in /admins while non-primary admins cannot", async () => {
+  const now = Date.now();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "alice@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, {
+      email: "bob@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const primaryAdminDb = testEnv
+    .authenticatedContext("admin_uid_999", {
+      email: "charfeddine23aa@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const aliceAdminEntry = {
+    email: "alice@example.com",
+    addedByEmail: "charfeddine23aa@gmail.com",
+    createdAt: now - 1000,
+    serverUpdatedAt: new Date(now - 500),
+  };
+
+  // Alice cannot promote herself or list admins
+  await assertFails(aliceDb.doc("admins/alice@example.com").set(aliceAdminEntry));
+  await assertFails(aliceDb.collection("admins").get());
+
+  // Primary admin promotes Alice
+  await assertSucceeds(primaryAdminDb.doc("admins/alice@example.com").set(aliceAdminEntry));
+  await assertSucceeds(aliceDb.doc("admins/alice@example.com").get());
+  await assertSucceeds(aliceDb.collection("admins").get());
+
+  // Bob submits a request; now secondary admin Alice can review it, but cannot promote Bob to admin
+  await assertSucceeds(
+    bobDb.doc(`premium_requests/${BOB_UID}`).set({
+      userId: BOB_UID,
+      userEmail: "bob@example.com",
+      displayName: "Bob",
+      note: "Yearly please",
+      status: "pending",
+      reviewedByEmail: "",
+      rejectionReason: "",
+      planDuration: "yearly",
+      expiresAt: 0,
+      createdAt: now - 500,
+      updatedAt: now - 500,
+      serverUpdatedAt: new Date(now - 200),
+    })
+  );
+  await assertSucceeds(aliceDb.collection("premium_requests").get());
+  await assertSucceeds(
+    aliceDb.doc(`premium_requests/${BOB_UID}`).update({
+      status: "approved",
+      reviewedByEmail: "alice@example.com",
+      rejectionReason: "",
+      planDuration: "yearly",
+      expiresAt: now + 365 * 86400000,
+      updatedAt: Date.now(),
+      serverUpdatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertFails(
+    aliceDb.doc("admins/bob@example.com").set({
+      email: "bob@example.com",
+      addedByEmail: "alice@example.com",
+      createdAt: now,
+      serverUpdatedAt: new Date(now - 100),
+    })
+  );
+
+  // Primary admin revokes Alice's admin role; primary admin cannot delete self
+  await assertSucceeds(primaryAdminDb.doc("admins/alice@example.com").delete());
+  await assertFails(primaryAdminDb.doc("admins/charfeddine23aa@gmail.com").delete());
 });

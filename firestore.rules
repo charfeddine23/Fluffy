@@ -23,15 +23,36 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isPremiumAdmin() {
+    function isPrimaryAdmin() {
       return isSignedIn() &&
              request.auth.token.email != null &&
              request.auth.token.email.lower() == 'charfeddine23aa@gmail.com' &&
              request.auth.token.email_verified == true;
     }
 
+    function isListedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email != null &&
+             request.auth.token.email_verified == true &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower()));
+    }
+
+    function isPremiumAdmin() {
+      return isPrimaryAdmin() || isListedAdmin();
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidAdminEntry(data, adminEmail) {
+      return adminEmail is string &&
+             adminEmail.size() >= 3 && adminEmail.size() <= 320 &&
+             data.email is string &&
+             data.email.lower() == adminEmail &&
+             data.addedByEmail is string && data.addedByEmail.size() >= 3 && data.addedByEmail.size() <= 320 &&
+             data.createdAt is int && data.createdAt >= 0 &&
+             data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time;
     }
 
     function isValidPremiumRequestFields(data, requestId) {
@@ -41,6 +62,9 @@ service cloud.firestore {
              data.note is string && data.note.size() <= 500 &&
              data.status in ['pending', 'approved', 'rejected'] &&
              data.reviewedByEmail is string && data.reviewedByEmail.size() <= 320 &&
+             data.rejectionReason is string && data.rejectionReason.size() <= 300 &&
+             data.planDuration in ['monthly', 'yearly', 'lifetime'] &&
+             data.expiresAt is int && data.expiresAt >= 0 &&
              data.createdAt is int && data.createdAt >= 0 &&
              data.updatedAt is int && data.updatedAt >= 0 &&
              data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time;
@@ -278,16 +302,20 @@ service cloud.firestore {
                        isValidId(requestId) &&
                        incoming().keys().hasAll([
                          'userId', 'userEmail', 'displayName', 'note',
-                         'status', 'reviewedByEmail', 'createdAt', 'updatedAt', 'serverUpdatedAt'
+                         'status', 'reviewedByEmail', 'rejectionReason',
+                         'planDuration', 'expiresAt', 'createdAt', 'updatedAt', 'serverUpdatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
                          'userId', 'userEmail', 'displayName', 'note',
-                         'status', 'reviewedByEmail', 'createdAt', 'updatedAt', 'serverUpdatedAt'
+                         'status', 'reviewedByEmail', 'rejectionReason',
+                         'planDuration', 'expiresAt', 'createdAt', 'updatedAt', 'serverUpdatedAt'
                        ]) &&
                        isValidPremiumRequestFields(incoming(), requestId) &&
                        incoming().userId == request.auth.uid &&
                        incoming().status == 'pending' &&
                        incoming().reviewedByEmail == '' &&
+                       incoming().rejectionReason == '' &&
+                       incoming().expiresAt == 0 &&
                        (request.auth.token.email == null || incoming().userEmail.lower() == request.auth.token.email.lower());
       allow update: if isValidId(requestId) &&
                        isValidPremiumRequestFields(incoming(), requestId) &&
@@ -300,7 +328,8 @@ service cloud.firestore {
                            incoming().displayName == existing().displayName &&
                            incoming().note == existing().note &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
-                             'status', 'reviewedByEmail', 'updatedAt', 'serverUpdatedAt'
+                             'status', 'reviewedByEmail', 'rejectionReason',
+                             'planDuration', 'expiresAt', 'updatedAt', 'serverUpdatedAt'
                            ])
                          ) ||
                          (
@@ -308,14 +337,31 @@ service cloud.firestore {
                            existing().status != 'approved' &&
                            incoming().status == 'pending' &&
                            incoming().reviewedByEmail == '' &&
+                           incoming().rejectionReason == '' &&
+                           incoming().expiresAt == 0 &&
                            (request.auth.token.email == null || incoming().userEmail.lower() == request.auth.token.email.lower()) &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
-                             'userEmail', 'displayName', 'note', 'status',
-                             'reviewedByEmail', 'updatedAt', 'serverUpdatedAt'
+                             'userEmail', 'displayName', 'note', 'planDuration', 'status',
+                             'reviewedByEmail', 'rejectionReason', 'expiresAt', 'updatedAt', 'serverUpdatedAt'
                            ])
                          )
                        );
       allow delete: if isPremiumAdmin() || (isOwner(requestId) && isValidId(requestId));
+    }
+
+    // Dynamic Admin Registry managed by primary admin charfeddine23aa@gmail.com
+    match /admins/{adminEmail} {
+      allow get: if isPrimaryAdmin() ||
+                    (isSignedIn() &&
+                     request.auth.token.email != null &&
+                     request.auth.token.email_verified == true &&
+                     request.auth.token.email.lower() == adminEmail);
+      allow list: if isPremiumAdmin();
+      allow create, update: if isPrimaryAdmin() &&
+                               incoming().keys().hasAll(['email', 'addedByEmail', 'createdAt', 'serverUpdatedAt']) &&
+                               incoming().keys().hasOnly(['email', 'addedByEmail', 'createdAt', 'serverUpdatedAt']) &&
+                               isValidAdminEntry(incoming(), adminEmail);
+      allow delete: if isPrimaryAdmin() && adminEmail != 'charfeddine23aa@gmail.com';
     }
 
     // Scanner Local-Only Policy:

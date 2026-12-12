@@ -167,6 +167,7 @@ fun FluffyTopBar(
     profileEmail: String? = null,
     isCloudSignedIn: Boolean = false,
     isGuestMode: Boolean = false,
+    pendingAdminRequestsCount: Int = 0,
     onOpenCloudAuth: () -> Unit = {},
     selectedNote: NoteEntity? = null,
     selectedCount: Int = if (selectedNote != null) 1 else 0,
@@ -302,31 +303,55 @@ fun FluffyTopBar(
                     .weight(1f)
                     .padding(end = 8.dp)
             ) {
-                // Menu / Settings Hamburger Button
+                // Menu / Settings Hamburger Button (+ Admin Pending Requests Badge)
                 val menuInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("menu_drawer_button")
-                        .liquidGlass(
-                            isDark = isDark,
-                            tint = GlassTint.FROST,
-                            shape = RoundedCornerShape(13.dp),
-                            borderWidth = 1.2.dp
+                Box(modifier = Modifier.size(40.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("menu_drawer_button")
+                            .liquidGlass(
+                                isDark = isDark,
+                                tint = GlassTint.FROST,
+                                shape = RoundedCornerShape(13.dp),
+                                borderWidth = 1.2.dp
+                            )
+                            .clickable(
+                                interactionSource = menuInteraction,
+                                indication = ripple(bounded = true),
+                                onClick = onOpenSettings
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen"),
+                            tint = textColor,
+                            modifier = Modifier.size(20.dp)
                         )
-                        .clickable(
-                            interactionSource = menuInteraction,
-                            indication = ripple(bounded = true),
-                            onClick = onOpenSettings
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen"),
-                        tint = textColor,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    }
+                    if (pendingAdminRequestsCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 4.dp, y = (-4).dp)
+                                .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFF59E0B))
+                                .border(1.5.dp, if (isDark) Color(0xFF0F172A) else Color.White, CircleShape)
+                                .padding(horizontal = 4.dp)
+                                .testTag("topbar_admin_pending_badge"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (pendingAdminRequestsCount > 99) "99+" else pendingAdminRequestsCount.toString(),
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF1C1003),
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(10.dp))

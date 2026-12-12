@@ -154,6 +154,7 @@ fun FluffyHomeScreen(
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsState()
     val isGuestMode by viewModel.isGuestMode.collectAsState()
     val isPremium by viewModel.isPremium.collectAsState()
+    val pendingAdminRequestsCount by viewModel.pendingAdminRequestsCount.collectAsState()
     val profileFirstName by viewModel.profileFirstName.collectAsState()
     val profileLastName by viewModel.profileLastName.collectAsState()
     val profileAvatarChoice by viewModel.profileAvatarChoice.collectAsState()
@@ -488,6 +489,7 @@ fun FluffyHomeScreen(
                         profileEmail = currentUser?.email,
                         isCloudSignedIn = currentUser != null,
                         isGuestMode = isGuestMode,
+                        pendingAdminRequestsCount = pendingAdminRequestsCount,
                         onOpenCloudAuth = { viewModel.openAccountScreen() },
                         selectedNote = selectedActionNote,
                         selectedCount = selectedNoteIds.size,
@@ -1501,8 +1503,11 @@ fun FluffyHomeScreen(
             val ownPremiumRequest by viewModel.ownPremiumRequest.collectAsState()
             val isSubmittingPremiumRequest by viewModel.isSubmittingPremiumRequest.collectAsState()
             val isAdminUser by viewModel.isAdminUser.collectAsState()
+            val isPrimaryAdminUser by viewModel.isPrimaryAdminUser.collectAsState()
             val adminPremiumRequests by viewModel.adminPremiumRequests.collectAsState()
             val reviewingRequestUserId by viewModel.reviewingRequestUserId.collectAsState()
+            val secondaryAdmins by viewModel.secondaryAdmins.collectAsState()
+            val isManagingAdmins by viewModel.isManagingAdmins.collectAsState()
 
             // Settings Drawer (Opened via left/right half-screen swipe or menu icon)
             SettingsDrawer(
@@ -1552,8 +1557,12 @@ fun FluffyHomeScreen(
                 ownPremiumRequest = ownPremiumRequest,
                 isSubmittingPremiumRequest = isSubmittingPremiumRequest,
                 isAdminUser = isAdminUser,
+                isPrimaryAdmin = isPrimaryAdminUser,
+                pendingAdminRequestsCount = pendingAdminRequestsCount,
                 adminPremiumRequests = adminPremiumRequests,
                 reviewingRequestUserId = reviewingRequestUserId,
+                secondaryAdmins = secondaryAdmins,
+                isManagingAdmins = isManagingAdmins,
                 cloudSyncStatus = cloudSyncStatus,
                 profileDisplayName = currentUser?.displayName,
                 profileEmail = currentUser?.email,
@@ -1565,7 +1574,16 @@ fun FluffyHomeScreen(
                 onOpenProfile = { viewModel.openAccountScreen() },
                 onOpenPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                 onSubmitPremiumRequest = { note -> viewModel.submitPremiumActivationRequest(note) },
+                onSubmitPremiumRequestWithPlan = { note, plan ->
+                    viewModel.submitPremiumActivationRequest(note, plan)
+                },
                 onReviewPremiumRequest = { uid, approve -> viewModel.reviewPremiumRequest(uid, approve) },
+                onReviewPremiumRequestDetailed = { uid, approve, reason, plan ->
+                    viewModel.reviewPremiumRequest(uid, approve, reason, plan)
+                },
+                onDeletePremiumRequest = { uid -> viewModel.deletePremiumRequest(uid) },
+                onAddSecondaryAdmin = { email -> viewModel.addSecondaryAdmin(email) },
+                onRemoveSecondaryAdmin = { email -> viewModel.removeSecondaryAdmin(email) },
                 onUpdateProfileName = { first, last -> viewModel.updateProfileName(first, last) },
                 onToggleUseGoogleAccountName = { enabled -> viewModel.setUseGoogleAccountName(enabled) },
                 onSelectCustomPhoto = { uri -> viewModel.selectCustomProfilePhoto(uri) },

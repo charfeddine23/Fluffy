@@ -286,6 +286,12 @@
           "enum": ["pending", "approved", "rejected"]
         },
         "reviewedByEmail": { "type": "string" },
+        "rejectionReason": { "type": "string" },
+        "planDuration": {
+          "type": "string",
+          "enum": ["monthly", "yearly", "lifetime"]
+        },
+        "expiresAt": { "type": "integer" },
         "createdAt": { "type": "integer" },
         "updatedAt": { "type": "integer" },
         "serverUpdatedAt": {
@@ -301,8 +307,32 @@
         "note",
         "status",
         "reviewedByEmail",
+        "rejectionReason",
+        "planDuration",
+        "expiresAt",
         "createdAt",
         "updatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "SecondaryAdmin": {
+      "title": "SecondaryAdmin",
+      "description": "Authorized admin account entry managed by the primary admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "addedByEmail": { "type": "string" },
+        "createdAt": { "type": "integer" },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "email",
+        "addedByEmail",
+        "createdAt",
         "serverUpdatedAt"
       ]
     }
@@ -322,7 +352,11 @@
     },
     "/premium_requests/{requestId}": {
       "schema": { "$ref": "#/entities/PremiumRequest" },
-      "description": "Premium activation requests keyed by requester UID, readable/reviewable by admin charfeddine23aa@gmail.com."
+      "description": "Premium activation requests keyed by requester UID, readable/reviewable by primary or listed admins."
+    },
+    "/admins/{adminEmail}": {
+      "schema": { "$ref": "#/entities/SecondaryAdmin" },
+      "description": "Dynamic admin accounts managed by the primary admin charfeddine23aa@gmail.com."
     }
   }
 }

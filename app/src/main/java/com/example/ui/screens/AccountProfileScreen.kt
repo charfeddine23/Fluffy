@@ -82,8 +82,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.GlassTint
+import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseUserInfo
@@ -117,11 +119,19 @@ fun AccountProfileScreen(
     ownPremiumRequest: PremiumRequestItem? = null,
     isSubmittingPremiumRequest: Boolean = false,
     isAdminUser: Boolean = AdminAccountPolicy.isAdminEmail(currentUser?.email),
+    isPrimaryAdmin: Boolean = AdminAccountPolicy.isPrimaryAdminEmail(currentUser?.email),
     adminPremiumRequests: List<PremiumRequestItem> = emptyList(),
     reviewingRequestUserId: String? = null,
+    secondaryAdmins: List<AdminAccountEntry> = emptyList(),
+    isManagingAdmins: Boolean = false,
     onOpenPremiumUpgrade: () -> Unit = {},
     onSubmitPremiumRequest: (String) -> Unit = {},
+    onSubmitPremiumRequestWithPlan: ((note: String, plan: PremiumPlanDuration) -> Unit)? = null,
     onReviewPremiumRequest: (targetUserId: String, approve: Boolean) -> Unit = { _, _ -> },
+    onReviewPremiumRequestDetailed: ((targetUserId: String, approve: Boolean, rejectionReason: String, planDuration: PremiumPlanDuration) -> Unit)? = null,
+    onDeletePremiumRequest: ((targetUserId: String) -> Unit)? = null,
+    onAddSecondaryAdmin: (String) -> Unit = {},
+    onRemoveSecondaryAdmin: (String) -> Unit = {},
     onUpdateProfileName: (firstName: String, lastName: String) -> Unit,
     onToggleUseGoogleAccountName: (Boolean) -> Unit,
     onSelectCustomPhoto: (android.net.Uri) -> Unit,
@@ -588,6 +598,7 @@ fun AccountProfileScreen(
                             isSubmittingRequest = isSubmittingPremiumRequest,
                             onRequestAuth = onOpenAuthDialog,
                             onSubmitActivationRequest = onSubmitPremiumRequest,
+                            onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
                             onOpenFullDetails = onOpenPremiumUpgrade,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -595,7 +606,8 @@ fun AccountProfileScreen(
                         )
                     }
 
-                    val showAdminConsole = isAdminUser || AdminAccountPolicy.isAdminEmail(currentUser?.email)
+                    val showAdminConsole = isAdminUser ||
+                        AdminAccountPolicy.isAdminEmail(currentUser?.email, secondaryAdmins.map { it.email }.toSet())
                     if (showAdminConsole) {
                         AnimatedVisibility(
                             visible = contentVisible,
@@ -610,6 +622,13 @@ fun AccountProfileScreen(
                                 isDark = isDark,
                                 isArabic = isArabic,
                                 onReviewRequest = onReviewPremiumRequest,
+                                onReviewRequestDetailed = onReviewPremiumRequestDetailed,
+                                onDeleteRequest = onDeletePremiumRequest,
+                                isPrimaryAdmin = isPrimaryAdmin,
+                                secondaryAdmins = secondaryAdmins,
+                                isManagingAdmins = isManagingAdmins,
+                                onAddSecondaryAdmin = onAddSecondaryAdmin,
+                                onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 520.dp)

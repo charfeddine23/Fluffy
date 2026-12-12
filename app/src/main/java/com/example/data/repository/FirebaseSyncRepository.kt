@@ -7,9 +7,11 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
+import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
 import com.example.data.model.PremiumRequestStatus
 import com.example.data.model.VaultItemEntity
@@ -93,6 +95,7 @@ object FirebaseSyncRepository {
     private const val DOC_PREFERENCES = "preferences"
     private const val COLLECTION_VAULT = "vault"
     private const val COLLECTION_PREMIUM_REQUESTS = "premium_requests"
+    private const val COLLECTION_ADMINS = "admins"
 
     // Keep inline file base64 strictly below Firestore's 1 MiB document size limit
     private const val MAX_FIRESTORE_INLINE_BYTES = 520 * 1024L
@@ -684,7 +687,8 @@ object FirebaseSyncRepository {
     suspend fun submitPremiumActivationRequest(
         context: Context,
         user: FirebaseUserInfo,
-        note: String = ""
+        note: String = "",
+        planDuration: PremiumPlanDuration = PremiumPlanDuration.LIFETIME
     ): Result<PremiumRequestItem> = withContext(Dispatchers.IO) {
         val uid = user.uid.trim()
         val authUser = getAuthOrNull(context)?.currentUser
@@ -700,11 +704,9 @@ object FirebaseSyncRepository {
         try {
             val ref = db.collection(COLLECTION_PREMIUM_REQUESTS).document(uid)
             val existing = ref.get().await()
-            if (existing.exists() && existing.getString("status") == PremiumRequestStatus.APPROVED.id) {
-                val approvedItem = existing.toPremiumRequestItemOrNull()
-                if (approvedItem != null) {
-                    return@withContext Result.success(approvedItem)
-                }
+            val existingItem = existing.toPremiumRequestItemOrNull()
+            if (existingItem != null && existingItem.isCurrentlyActive()) {
+                return@withContext Result.success(existingItem)
             }
             val now = System.currentTimeMillis()
             val createdAt = existing.getLong("createdAt")?.takeIf { it >= 0L } ?: now
@@ -717,6 +719,9 @@ object FirebaseSyncRepository {
                 "note" to cleanNote,
                 "status" to PremiumRequestStatus.PENDING.id,
                 "reviewedByEmail" to "",
+                "rejectionReason" to "",
+                "planDuration" to planDuration.id,
+                "expiresAt" to 0L,
                 "createdAt" to createdAt,
                 "updatedAt" to now,
                 "serverUpdatedAt" to FieldValue.serverTimestamp()
@@ -730,6 +735,9 @@ object FirebaseSyncRepository {
                     note = cleanNote,
                     status = PremiumRequestStatus.PENDING.id,
                     reviewedByEmail = "",
+                    rejectionReason = "",
+                    planDuration = planDuration.id,
+                    expiresAt = 0L,
                     createdAt = createdAt,
                     updatedAt = now
                 )
@@ -765,9 +773,10 @@ object FirebaseSyncRepository {
 
     fun observeAllPremiumRequestsForAdmin(
         context: Context,
-        adminEmail: String?
+        adminEmail: String?,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
     ): Flow<List<PremiumRequestItem>> {
-        if (!AdminAccountPolicy.isAdminEmail(adminEmail)) return flowOf(emptyList())
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) return flowOf(emptyList())
         val db = getFirestoreOrNull(context) ?: return flowOf(emptyList())
         val path = COLLECTION_PREMIUM_REQUESTS
         return callbackFlow {
@@ -801,9 +810,12 @@ object FirebaseSyncRepository {
         context: Context,
         adminEmail: String?,
         targetUserId: String,
-        approve: Boolean
+        approve: Boolean,
+        rejectionReason: String = "",
+        planDuration: PremiumPlanDuration = PremiumPlanDuration.LIFETIME,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        if (!AdminAccountPolicy.isAdminEmail(adminEmail)) {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) {
             return@withContext Result.failure(SecurityException("Admin account required"))
         }
         val uid = targetUserId.trim()
@@ -814,15 +826,21 @@ object FirebaseSyncRepository {
             ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
         val path = "$COLLECTION_PREMIUM_REQUESTS/$uid"
         try {
+            val now = System.currentTimeMillis()
             val nextStatus = if (approve) {
                 PremiumRequestStatus.APPROVED.id
             } else {
                 PremiumRequestStatus.REJECTED.id
             }
+            val cleanReason = if (approve) "" else rejectionReason.trim().take(300)
+            val expiresAt = if (approve) planDuration.computeExpiresAt(now) else 0L
             val updates = hashMapOf<String, Any>(
                 "status" to nextStatus,
                 "reviewedByEmail" to (adminEmail?.trim()?.lowercase() ?: AdminAccountPolicy.ADMIN_EMAIL),
-                "updatedAt" to System.currentTimeMillis(),
+                "rejectionReason" to cleanReason,
+                "planDuration" to planDuration.id,
+                "expiresAt" to expiresAt,
+                "updatedAt" to now,
                 "serverUpdatedAt" to FieldValue.serverTimestamp()
             )
             db.collection(COLLECTION_PREMIUM_REQUESTS)
@@ -837,6 +855,148 @@ object FirebaseSyncRepository {
         }
     }
 
+    suspend fun deletePremiumRequest(
+        context: Context,
+        adminEmail: String?,
+        targetUserId: String,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) {
+            return@withContext Result.failure(SecurityException("Admin account required"))
+        }
+        val uid = targetUserId.trim()
+        if (uid.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Target user ID is blank"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_PREMIUM_REQUESTS/$uid"
+        try {
+            db.collection(COLLECTION_PREMIUM_REQUESTS)
+                .document(uid)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeIsEmailAdmin(context: Context, email: String?): Flow<Boolean> {
+        val normalized = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return flowOf(false)
+        if (AdminAccountPolicy.isPrimaryAdminEmail(normalized)) return flowOf(true)
+        val db = getFirestoreOrNull(context) ?: return flowOf(false)
+        val path = "$COLLECTION_ADMINS/$normalized"
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_ADMINS)
+                .document(normalized)
+                .addSnapshotListener { doc, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.GET, path)
+                        trySend(false)
+                        return@addSnapshotListener
+                    }
+                    trySend(doc != null && doc.exists())
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    fun observeAdminList(context: Context, allowAdmin: Boolean): Flow<List<AdminAccountEntry>> {
+        if (!allowAdmin) return flowOf(emptyList())
+        val db = getFirestoreOrNull(context) ?: return flowOf(emptyList())
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_ADMINS)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, COLLECTION_ADMINS)
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    val admins = snapshot.documents.mapNotNull { doc ->
+                        val email = (doc.getString("email") ?: doc.id).trim().lowercase()
+                        if (email.isBlank()) return@mapNotNull null
+                        AdminAccountEntry(
+                            email = email,
+                            addedByEmail = doc.getString("addedByEmail") ?: "",
+                            createdAt = doc.getLong("createdAt") ?: 0L
+                        )
+                    }.sortedBy { it.email }
+                    trySend(admins)
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    suspend fun addSecondaryAdmin(
+        context: Context,
+        primaryAdminEmail: String?,
+        targetEmail: String
+    ): Result<AdminAccountEntry> = withContext(Dispatchers.IO) {
+        if (!AdminAccountPolicy.isPrimaryAdminEmail(primaryAdminEmail)) {
+            return@withContext Result.failure(SecurityException("Primary admin required"))
+        }
+        val normalized = targetEmail.trim().lowercase()
+        if (normalized.length !in 3..320 || !normalized.contains("@")) {
+            return@withContext Result.failure(IllegalArgumentException("Enter a valid email address"))
+        }
+        if (AdminAccountPolicy.isPrimaryAdminEmail(normalized)) {
+            return@withContext Result.failure(IllegalArgumentException("Already primary admin"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_ADMINS/$normalized"
+        try {
+            val now = System.currentTimeMillis()
+            val addedBy = primaryAdminEmail?.trim()?.lowercase() ?: AdminAccountPolicy.ADMIN_EMAIL
+            val payload = hashMapOf(
+                "email" to normalized,
+                "addedByEmail" to addedBy,
+                "createdAt" to now,
+                "serverUpdatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection(COLLECTION_ADMINS)
+                .document(normalized)
+                .set(payload)
+                .await()
+            Result.success(AdminAccountEntry(email = normalized, addedByEmail = addedBy, createdAt = now))
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeSecondaryAdmin(
+        context: Context,
+        primaryAdminEmail: String?,
+        targetEmail: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!AdminAccountPolicy.isPrimaryAdminEmail(primaryAdminEmail)) {
+            return@withContext Result.failure(SecurityException("Primary admin required"))
+        }
+        val normalized = targetEmail.trim().lowercase()
+        if (normalized.isBlank() || AdminAccountPolicy.isPrimaryAdminEmail(normalized)) {
+            return@withContext Result.failure(IllegalArgumentException("Cannot remove primary admin"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_ADMINS/$normalized"
+        try {
+            db.collection(COLLECTION_ADMINS)
+                .document(normalized)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     private fun DocumentSnapshot.toPremiumRequestItemOrNull(): PremiumRequestItem? {
         if (!exists()) return null
         val uid = getString("userId")?.takeIf { it.isNotBlank() } ?: id
@@ -847,6 +1007,9 @@ object FirebaseSyncRepository {
             note = getString("note") ?: "",
             status = getString("status") ?: PremiumRequestStatus.PENDING.id,
             reviewedByEmail = getString("reviewedByEmail") ?: "",
+            rejectionReason = getString("rejectionReason") ?: "",
+            planDuration = getString("planDuration") ?: PremiumPlanDuration.LIFETIME.id,
+            expiresAt = getLong("expiresAt") ?: 0L,
             createdAt = getLong("createdAt") ?: 0L,
             updatedAt = getLong("updatedAt") ?: 0L
         )

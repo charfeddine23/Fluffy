@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FluffyDatabase
+import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.AiDailyQuotaTracker
 import com.example.data.model.ChecklistItem
@@ -33,6 +37,7 @@ import com.example.data.model.NoteEntity
 import com.example.data.model.NoteFolderEntity
 import com.example.data.model.NoteVersionEntity
 import com.example.data.model.NotesSortOrder
+import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumPolicy
 import com.example.data.model.PremiumRequestItem
 import com.example.data.model.PremiumRequestStatus
@@ -40,6 +45,7 @@ import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.FirebaseUserInfo
 import com.example.data.repository.OperationType
+import com.example.ui.components.AdminPremiumRequestsCard
 import com.example.ui.components.FlashcardDeckParser
 import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.GraphNodeKind
@@ -338,7 +344,7 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
-    fun `viewModel gates premium themes checkpoints and ai quota until vip code unlocks premium`() {
+    fun `viewModel gates premium themes checkpoints and ai quota and validates plan expiry and dynamic admins`() {
         val vm = FluffyViewModel(app)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
@@ -374,18 +380,37 @@ class NewFeaturesIntegrationTest {
         assertTrue(vm.showPremiumUpgradeDialog.value)
         vm.closePremiumUpgradeDialog()
 
-        // Invalid VIP key does not unlock; Charfeddine23a unlocks everything
-        assertFalse(vm.redeemPremiumCode("WRONG-KEY"))
-        assertFalse(vm.isPremium.value)
+        // Legacy offline redeem code has been completely removed
+        val redeemMethods = FluffyViewModel::class.java.methods.filter { it.name == "redeemPremiumCode" }
+        assertTrue(redeemMethods.isEmpty())
 
-        assertTrue(vm.redeemPremiumCode("Charfeddine23a"))
-        assertTrue(vm.isPremium.value)
-        assertEquals(Int.MAX_VALUE, vm.remainingFreeAiQuota.value)
+        // Plan expiration & revocation checks
+        val now = 1_700_000_000_000L
+        val monthlyExpires = PremiumPlanDuration.MONTHLY.computeExpiresAt(now)
+        assertTrue(monthlyExpires > now)
+        assertEquals(0L, PremiumPlanDuration.LIFETIME.computeExpiresAt(now))
 
-        // Now luxury themes and unlimited AI calls work seamlessly
-        vm.selectTheme(luxuryTheme)
-        assertEquals(luxuryTheme.id, vm.selectedThemeId.value)
-        assertTrue(vm.consumeAiQuotaIfAllowed())
+        val activeMonthly = PremiumRequestItem(
+            userId = "u1",
+            status = PremiumRequestStatus.APPROVED.id,
+            planDuration = PremiumPlanDuration.MONTHLY.id,
+            expiresAt = now + 60_000L
+        )
+        assertTrue(activeMonthly.isCurrentlyActive(now))
+        assertFalse(activeMonthly.isExpired(now))
+
+        val expiredMonthly = activeMonthly.copy(expiresAt = now - 1L)
+        assertTrue(expiredMonthly.isExpired(now))
+        assertFalse(expiredMonthly.isCurrentlyActive(now))
+
+        val rejectedReq = activeMonthly.copy(status = PremiumRequestStatus.REJECTED.id, rejectionReason = "Incomplete details")
+        assertFalse(rejectedReq.isCurrentlyActive(now))
+
+        // Primary & Dynamic Secondary Admin authorization
+        assertTrue(AdminAccountPolicy.isPrimaryAdminEmail("Charfeddine23aa@gmail.com"))
+        assertFalse(AdminAccountPolicy.isPrimaryAdminEmail("helper@example.com"))
+        assertFalse(AdminAccountPolicy.isAdminEmail("helper@example.com", emptySet()))
+        assertTrue(AdminAccountPolicy.isAdminEmail("Helper@Example.com", setOf("helper@example.com")))
     }
 
     @Test
@@ -794,8 +819,9 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
-    fun `premium upgrade dialog sends activation request without redeem code field`() {
+    fun `premium upgrade dialog sends activation request with selected plan without redeem code field`() {
         var submittedNote: String? = null
+        var submittedPlan: PremiumPlanDuration? = null
         composeRule.setContent {
             val preset = AppThemeRegistry.defaultDark
             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
@@ -806,7 +832,10 @@ class NewFeaturesIntegrationTest {
                         isDark = true,
                         isArabic = false,
                         isCloudLinked = true,
-                        onSubmitActivationRequest = { note -> submittedNote = note },
+                        onSubmitActivationRequestWithPlan = { note, plan ->
+                            submittedNote = note
+                            submittedPlan = plan
+                        },
                         onDismiss = {}
                     )
                 }
@@ -815,9 +844,156 @@ class NewFeaturesIntegrationTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("premium_redeem_code_input").assertDoesNotExist()
+        composeRule.onNodeWithTag("dialog_plan_yearly").performScrollTo().performClick()
         composeRule.onNodeWithTag("premium_request_note_input").performScrollTo().performTextInput("Unlock please")
         composeRule.onNodeWithTag("premium_request_submit_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals("Unlock please", submittedNote)
+        assertEquals(PremiumPlanDuration.YEARLY, submittedPlan)
+    }
+
+    @Test
+    fun `admin console supports filter tabs search rejection reason plan selection delete and secondary admins`() {
+        val requests = listOf(
+            PremiumRequestItem(
+                userId = "u1",
+                userEmail = "alice@example.com",
+                displayName = "Alice",
+                note = "Pro designer",
+                status = PremiumRequestStatus.PENDING.id,
+                planDuration = PremiumPlanDuration.MONTHLY.id,
+                updatedAt = 1_700_000_003_000L
+            ),
+            PremiumRequestItem(
+                userId = "u2",
+                userEmail = "bob@example.com",
+                displayName = "Bob",
+                note = "Student",
+                status = PremiumRequestStatus.APPROVED.id,
+                planDuration = PremiumPlanDuration.LIFETIME.id,
+                updatedAt = 1_700_000_002_000L
+            ),
+            PremiumRequestItem(
+                userId = "u3",
+                userEmail = "carol@example.com",
+                displayName = "Carol",
+                note = "Spam",
+                status = PremiumRequestStatus.REJECTED.id,
+                rejectionReason = "Unverified",
+                updatedAt = 1_700_000_001_000L
+            )
+        )
+        var lastDecision: Triple<String, Boolean, Pair<String, PremiumPlanDuration>>? = null
+        var deletedId: String? = null
+        var addedAdminEmail: String? = null
+        var removedAdminEmail: String? = null
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    Column(
+                        modifier = Modifier
+                            .width(420.dp)
+                            .height(900.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        AdminPremiumRequestsCard(
+                            requests = requests,
+                            reviewingUserId = null,
+                            isDark = true,
+                            isArabic = false,
+                            onReviewRequestDetailed = { uid, approve, reason, plan ->
+                                lastDecision = Triple(uid, approve, reason to plan)
+                            },
+                            onDeleteRequest = { uid -> deletedId = uid },
+                            isPrimaryAdmin = true,
+                            secondaryAdmins = listOf(AdminAccountEntry(email = "sub@example.com", addedByEmail = "charfeddine23aa@gmail.com")),
+                            onAddSecondaryAdmin = { email -> addedAdminEmail = email },
+                            onRemoveSecondaryAdmin = { email -> removedAdminEmail = email }
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Filter to Pending -> only Alice is shown
+        composeRule.onNodeWithTag("admin_filter_pending").performScrollTo().performClick()
+        composeRule.onNodeWithTag("admin_request_item_u1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_request_item_u2").assertDoesNotExist()
+
+        // Reject Alice with custom reason
+        composeRule.onNodeWithTag("admin_reject_reason_toggle_u1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("admin_reject_reason_input_u1").performScrollTo().performTextInput("Need details")
+        composeRule.onNodeWithTag("admin_reject_request_u1").performScrollTo().performClick()
+        assertEquals("u1", lastDecision?.first)
+        assertEquals(false, lastDecision?.second)
+        assertEquals("Need details", lastDecision?.third?.first)
+
+        // Scroll back to header vertically, then filter to Rejected & Delete Carol
+        composeRule.onNodeWithTag("admin_pending_count_badge").performScrollTo()
+        composeRule.onNodeWithTag("admin_filter_rejected").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_delete_request_u3").performScrollTo().performClick()
+        assertEquals("u3", deletedId)
+
+        // Primary admin manages secondary admins
+        composeRule.onNodeWithTag("admin_team_toggle").performScrollTo().performClick()
+        composeRule.onNodeWithTag("admin_add_admin_input").performScrollTo().performTextInput("newhelper@example.com")
+        composeRule.onNodeWithTag("admin_add_admin_btn").performScrollTo().performClick()
+        assertEquals("newhelper@example.com", addedAdminEmail)
+
+        composeRule.onNodeWithTag("admin_remove_admin_sub@example.com").performScrollTo().performClick()
+        assertEquals("sub@example.com", removedAdminEmail)
+    }
+
+    @Test
+    fun `topbar and settings drawer show pending admin badge when requests are pending`() {
+        var showDrawer by mutableStateOf(false)
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    Box(modifier = Modifier.width(420.dp).height(880.dp)) {
+                        if (!showDrawer) {
+                            FluffyTopBar(
+                                isDark = true,
+                                isArabic = false,
+                                isGridView = true,
+                                searchQuery = "",
+                                onSearchChange = {},
+                                onOpenProfile = {},
+                                onToggleViewMode = {},
+                                onOpenSettings = { showDrawer = true },
+                                pendingAdminRequestsCount = 3
+                            )
+                        } else {
+                            SettingsDrawer(
+                                isOpen = true,
+                                onClose = { showDrawer = false },
+                                isDark = true,
+                                isArabic = false,
+                                isGridView = true,
+                                isBiometricEnabled = false,
+                                onToggleBiometric = {},
+                                onLockAppNow = {},
+                                onToggleTheme = {},
+                                onToggleViewMode = {},
+                                pendingAdminRequestsCount = 3
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("topbar_admin_pending_badge", useUnmergedTree = true).assertIsDisplayed()
+
+        showDrawer = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_admin_pending_badge", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
     }
 }

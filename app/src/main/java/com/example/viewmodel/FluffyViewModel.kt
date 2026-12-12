@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.FluffyDatabase
+import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.ChecklistItem
 import com.example.data.model.FabMenuStyle
@@ -18,6 +19,7 @@ import com.example.data.model.NoteTemplateOption
 import com.example.data.model.NoteVersionEntity
 import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
+import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
 import com.example.data.model.PremiumRequestStatus
 import com.example.data.model.VaultItemEntity
@@ -214,17 +216,35 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val showVoiceRecorder = MutableStateFlow(false)
     val showAuthDialog = MutableStateFlow(false)
     val showPremiumUpgradeDialog = MutableStateFlow(false)
-    val isPremium = MutableStateFlow(prefs.getBoolean("is_premium", false))
+    private val initialAuthUser: FirebaseUserInfo? = FirebaseSyncRepository.currentUser(application)
+    private val cachedAdminEmails: Set<String> =
+        prefs.getStringSet("cached_admin_emails", emptySet())?.toSet().orEmpty()
+    val isPrimaryAdminUser = MutableStateFlow(
+        AdminAccountPolicy.isPrimaryAdminEmail(initialAuthUser?.email)
+    )
+    val isAdminUser = MutableStateFlow(
+        AdminAccountPolicy.isAdminEmail(initialAuthUser?.email, cachedAdminEmails)
+    )
+    val isPremium = MutableStateFlow(
+        initialAuthUser?.uid?.takeIf { it.isNotBlank() }?.let { uid ->
+            isAdminUser.value || prefs.getBoolean("is_premium_uid_$uid", false)
+        } ?: false
+    )
     val remainingFreeAiQuota = MutableStateFlow(
         com.example.data.model.AiDailyQuotaTracker.getRemainingToday(prefs, isPremium.value)
     )
     val ownPremiumRequest = MutableStateFlow<PremiumRequestItem?>(null)
     val isSubmittingPremiumRequest = MutableStateFlow(false)
     val adminPremiumRequests = MutableStateFlow<List<PremiumRequestItem>>(emptyList())
-    val isAdminUser = MutableStateFlow(
-        AdminAccountPolicy.isAdminEmail(FirebaseSyncRepository.currentUser(application)?.email)
-    )
+    val secondaryAdmins = MutableStateFlow<List<AdminAccountEntry>>(emptyList())
+    val isManagingAdmins = MutableStateFlow(false)
     val reviewingRequestUserId = MutableStateFlow<String?>(null)
+    val pendingAdminRequestsCount: StateFlow<Int> = combine(
+        isAdminUser,
+        adminPremiumRequests
+    ) { admin, list ->
+        if (!admin) 0 else list.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val snackbarMessage = MutableStateFlow<String?>(null)
 
     // In-App OTA Update State
@@ -232,9 +252,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val showUpdateDialog = MutableStateFlow(false)
 
     // Firebase Auth & Real-Time Cloud Firestore Sync State + Guest Mode
-    val currentUser = MutableStateFlow<FirebaseUserInfo?>(
-        FirebaseSyncRepository.currentUser(application)
-    )
+    val currentUser = MutableStateFlow<FirebaseUserInfo?>(initialAuthUser)
     val isGuestMode = MutableStateFlow(prefs.getBoolean("is_guest_mode", false))
     val isAuthBusy = MutableStateFlow(false)
     val authErrorMessage = MutableStateFlow<String?>(null)
@@ -247,6 +265,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     private var cloudSyncJob: Job? = null
     private var premiumSyncJob: Job? = null
+    private var adminDataSyncJob: Job? = null
     private var lastAppliedRemoteSettingsAt = prefs.getLong("last_remote_settings_at", 0L)
     private val noteSaveMutex = Mutex()
 
@@ -348,13 +367,23 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 FirebaseSyncRepository.observeAuthState(getApplication()).collect { user ->
                     val previousUid = currentUser.value?.uid
                     currentUser.value = user
-                    val adminNow = AdminAccountPolicy.isAdminEmail(user?.email)
+                    val primaryNow = AdminAccountPolicy.isPrimaryAdminEmail(user?.email)
+                    val knownAdmins = prefs.getStringSet("cached_admin_emails", emptySet())?.toSet().orEmpty()
+                    val adminNow = AdminAccountPolicy.isAdminEmail(user?.email, knownAdmins)
+                    isPrimaryAdminUser.value = primaryNow
                     isAdminUser.value = adminNow
-                    if (adminNow) {
-                        isPremium.value = true
-                        remainingFreeAiQuota.value = Int.MAX_VALUE
-                    }
                     if (user != null && user.uid.isNotBlank()) {
+                        if (adminNow) {
+                            isPremium.value = true
+                            remainingFreeAiQuota.value = Int.MAX_VALUE
+                        } else {
+                            val uidPremium = prefs.getBoolean(premiumPrefKeyForUid(user.uid), false)
+                            isPremium.value = uidPremium
+                            remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(
+                                prefs,
+                                uidPremium
+                            )
+                        }
                         syncProfileNameFromUser(user.displayName, forceIfGoogleNaming = useGoogleAccountName.value)
                         if (isGuestMode.value) {
                             isGuestMode.value = false
@@ -371,14 +400,17 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         cloudSyncJob = null
                         premiumSyncJob?.cancel()
                         premiumSyncJob = null
+                        adminDataSyncJob?.cancel()
+                        adminDataSyncJob = null
                         ownPremiumRequest.value = null
                         adminPremiumRequests.value = emptyList()
+                        secondaryAdmins.value = emptyList()
+                        isPrimaryAdminUser.value = false
                         isAdminUser.value = false
-                        val storedPremium = prefs.getBoolean("is_premium", false)
-                        isPremium.value = storedPremium
+                        isPremium.value = false
                         remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(
                             prefs,
-                            storedPremium
+                            false
                         )
                         cloudSyncStatus.value = CloudSyncStatus.Disconnected
                     }
@@ -633,44 +665,136 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun premiumPrefKeyForUid(uid: String?): String =
+        if (uid.isNullOrBlank()) "is_premium_guest" else "is_premium_uid_$uid"
+
     private fun startPremiumRequestSync(uid: String, email: String?) {
         if (uid.isBlank()) return
         premiumSyncJob?.cancel()
+        adminDataSyncJob?.cancel()
         premiumSyncJob = viewModelScope.launch {
             launch {
                 FirebaseSyncRepository.observeOwnPremiumRequest(getApplication(), uid)
                     .catch { /* logged inside repository */ }
                     .collect { req ->
                         ownPremiumRequest.value = req
-                        if (req?.parsedStatus == PremiumRequestStatus.APPROVED && !isPremium.value) {
-                            unlockPremiumFromApproval()
+                        if (!isAdminUser.value) {
+                            val nowMs = System.currentTimeMillis()
+                            val active = req?.isCurrentlyActive(nowMs) == true
+                            if (active && !isPremium.value) {
+                                applyAuthoritativePremiumState(
+                                    enabled = true,
+                                    uid = uid,
+                                    syncSettings = true,
+                                    statusMessage = if (isArabic.value) {
+                                        "تمت الموافقة على طلبك! وضع Premium مفعّل الآن 👑✨"
+                                    } else {
+                                        "Your Premium request was approved! Premium Mode is now active 👑✨"
+                                    }
+                                )
+                            } else if (!active && isPremium.value) {
+                                val msg = when {
+                                    req?.isExpired(nowMs) == true -> if (isArabic.value) {
+                                        "انتهت مدة اشتراك Premium — يمكنك إرسال طلب تجديد"
+                                    } else {
+                                        "Your Premium period expired — submit a renewal request"
+                                    }
+                                    req?.parsedStatus == PremiumRequestStatus.REJECTED -> if (isArabic.value) {
+                                        "تم إيقاف وضع Premium من قبل المشرف"
+                                    } else {
+                                        "Premium access was revoked by Admin"
+                                    }
+                                    else -> null
+                                }
+                                applyAuthoritativePremiumState(
+                                    enabled = false,
+                                    uid = uid,
+                                    syncSettings = true,
+                                    statusMessage = msg
+                                )
+                            }
                         }
                     }
             }
 
-            if (AdminAccountPolicy.isAdminEmail(email)) {
-                launch {
-                    FirebaseSyncRepository.observeAllPremiumRequestsForAdmin(getApplication(), email)
-                        .catch { /* logged inside repository */ }
-                        .collect { items ->
-                            adminPremiumRequests.value = items
+            launch {
+                FirebaseSyncRepository.observeIsEmailAdmin(getApplication(), email)
+                    .catch { /* logged inside repository */ }
+                    .collect { isListed ->
+                        val adminEffective = AdminAccountPolicy.isPrimaryAdminEmail(email) || isListed
+                        isAdminUser.value = adminEffective
+                        if (adminEffective) {
+                            isPremium.value = true
+                            remainingFreeAiQuota.value = Int.MAX_VALUE
+                            if (adminDataSyncJob?.isActive != true) {
+                                adminDataSyncJob = launch {
+                                    launch {
+                                        FirebaseSyncRepository.observeAllPremiumRequestsForAdmin(
+                                            context = getApplication(),
+                                            adminEmail = email,
+                                            allowAdmin = true
+                                        )
+                                            .catch { /* logged inside repository */ }
+                                            .collect { items ->
+                                                adminPremiumRequests.value = items
+                                            }
+                                    }
+                                    launch {
+                                        FirebaseSyncRepository.observeAdminList(
+                                            context = getApplication(),
+                                            allowAdmin = true
+                                        )
+                                            .catch { /* logged inside repository */ }
+                                            .collect { admins ->
+                                                secondaryAdmins.value = admins
+                                                commitPrefs {
+                                                    putStringSet(
+                                                        "cached_admin_emails",
+                                                        admins.map { it.email }.toSet()
+                                                    )
+                                                }
+                                            }
+                                    }
+                                }
+                            }
+                        } else {
+                            adminDataSyncJob?.cancel()
+                            adminDataSyncJob = null
+                            adminPremiumRequests.value = emptyList()
+                            secondaryAdmins.value = emptyList()
+                            val activeByRequest = ownPremiumRequest.value?.isCurrentlyActive() == true
+                            applyAuthoritativePremiumState(
+                                enabled = activeByRequest,
+                                uid = uid,
+                                syncSettings = false
+                            )
                         }
-                }
-            } else {
-                adminPremiumRequests.value = emptyList()
+                    }
             }
         }
     }
 
-    private fun unlockPremiumFromApproval() {
-        isPremium.value = true
-        remainingFreeAiQuota.value = Int.MAX_VALUE
-        commitPrefs { putBoolean("is_premium", true) }
-        persistSettingsSnapshot(syncToCloud = true)
-        showSnackbar(
-            if (isArabic.value) "تمت الموافقة على طلبك! وضع Premium مفعّل الآن 👑✨"
-            else "Your Premium request was approved! Premium Mode is now active 👑✨"
-        )
+    private fun applyAuthoritativePremiumState(
+        enabled: Boolean,
+        uid: String?,
+        syncSettings: Boolean = true,
+        statusMessage: String? = null
+    ) {
+        val changed = isPremium.value != enabled
+        isPremium.value = enabled
+        remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(prefs, enabled)
+        commitPrefs {
+            remove("is_premium")
+            if (!uid.isNullOrBlank()) {
+                putBoolean(premiumPrefKeyForUid(uid), enabled)
+            }
+        }
+        if (syncSettings && changed) {
+            persistSettingsSnapshot(syncToCloud = true)
+        }
+        if (!statusMessage.isNullOrBlank()) {
+            showSnackbar(statusMessage)
+        }
     }
 
     private suspend fun reconcileLocalAndCloud(uid: String) = withContext(Dispatchers.IO) {
@@ -1532,7 +1656,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
         val resolvedFont = com.example.ui.theme.AppFontCatalog.resolve(s.selectedFontId)
         val arabicFlag = resolvedLanguage == AppLanguage.ARABIC
-        val resolvedPremium = isPremium.value || s.isPremium
+        val resolvedPremium = isPremium.value
         val resolvedFontSize = s.editorFontSizeSp.coerceIn(12f, 32f)
         val resolvedAlign = when (s.editorTextAlign.lowercase()) {
             "center" -> "center"
@@ -1684,22 +1808,10 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         showPremiumUpgradeDialog.value = false
     }
 
-    fun redeemPremiumCode(rawCode: String): Boolean {
-        if (rawCode.trim() != PREMIUM_REDEEM_CODE) {
-            return false
-        }
-        isPremium.value = true
-        remainingFreeAiQuota.value = Int.MAX_VALUE
-        commitPrefs { putBoolean("is_premium", true) }
-        persistSettingsSnapshot(syncToCloud = true)
-        showSnackbar(
-            if (isArabic.value) "تمت ترقية حسابك إلى وضع Premium بنجاح 👑✨"
-            else "Account upgraded to Premium successfully 👑✨"
-        )
-        return true
-    }
-
-    fun submitPremiumActivationRequest(note: String = "") {
+    fun submitPremiumActivationRequest(
+        note: String = "",
+        planDuration: PremiumPlanDuration = PremiumPlanDuration.LIFETIME
+    ) {
         val user = currentUser.value
         if (user == null || user.uid.isBlank() || user.email.isNullOrBlank()) {
             openAuthDialog()
@@ -1720,13 +1832,23 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             val result = FirebaseSyncRepository.submitPremiumActivationRequest(
                 context = getApplication(),
                 user = user,
-                note = note
+                note = note,
+                planDuration = planDuration
             )
             isSubmittingPremiumRequest.value = false
             result.onSuccess { item ->
                 ownPremiumRequest.value = item
-                if (item.parsedStatus == PremiumRequestStatus.APPROVED) {
-                    unlockPremiumFromApproval()
+                if (item.isCurrentlyActive()) {
+                    applyAuthoritativePremiumState(
+                        enabled = true,
+                        uid = user.uid,
+                        syncSettings = true,
+                        statusMessage = if (isArabic.value) {
+                            "تمت الموافقة على طلبك! وضع Premium مفعّل الآن 👑✨"
+                        } else {
+                            "Your Premium request was approved! Premium Mode is now active 👑✨"
+                        }
+                    )
                 } else {
                     showSnackbar(
                         if (isArabic.value) "تم إرسال طلب التفعيل بنجاح — بانتظار موافقة المشرف ✨"
@@ -1742,9 +1864,14 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun reviewPremiumRequest(targetUserId: String, approve: Boolean) {
+    fun reviewPremiumRequest(
+        targetUserId: String,
+        approve: Boolean,
+        rejectionReason: String = "",
+        planDuration: PremiumPlanDuration = PremiumPlanDuration.LIFETIME
+    ) {
         val email = currentUser.value?.email
-        if (!AdminAccountPolicy.isAdminEmail(email)) return
+        if (!isAdminUser.value && !AdminAccountPolicy.isAdminEmail(email)) return
         if (reviewingRequestUserId.value != null) return
         viewModelScope.launch {
             reviewingRequestUserId.value = targetUserId
@@ -1752,16 +1879,25 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 context = getApplication(),
                 adminEmail = email,
                 targetUserId = targetUserId,
-                approve = approve
+                approve = approve,
+                rejectionReason = rejectionReason,
+                planDuration = planDuration,
+                allowAdmin = isAdminUser.value
             )
             reviewingRequestUserId.value = null
             result.onSuccess {
+                val now = System.currentTimeMillis()
+                val newExpiresAt = if (approve) planDuration.computeExpiresAt(now) else 0L
+                val cleanReason = if (approve) "" else rejectionReason.trim().take(300)
                 adminPremiumRequests.value = adminPremiumRequests.value.map { item ->
                     if (item.userId == targetUserId) {
                         item.copy(
                             status = if (approve) PremiumRequestStatus.APPROVED.id else PremiumRequestStatus.REJECTED.id,
-                            reviewedByEmail = AdminAccountPolicy.ADMIN_EMAIL,
-                            updatedAt = System.currentTimeMillis()
+                            reviewedByEmail = email?.trim()?.lowercase() ?: AdminAccountPolicy.ADMIN_EMAIL,
+                            rejectionReason = cleanReason,
+                            planDuration = planDuration.id,
+                            expiresAt = newExpiresAt,
+                            updatedAt = now
                         )
                     } else item
                 }
@@ -1778,6 +1914,87 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 showSnackbar(
                     if (isArabic.value) "تعذر تحديث الطلب: ${err.localizedMessage ?: "خطأ"}"
                     else "Failed to update request: ${err.localizedMessage ?: "Error"}"
+                )
+            }
+        }
+    }
+
+    fun deletePremiumRequest(targetUserId: String) {
+        val email = currentUser.value?.email
+        if (!isAdminUser.value && !AdminAccountPolicy.isAdminEmail(email)) return
+        if (reviewingRequestUserId.value != null) return
+        viewModelScope.launch {
+            reviewingRequestUserId.value = targetUserId
+            val result = FirebaseSyncRepository.deletePremiumRequest(
+                context = getApplication(),
+                adminEmail = email,
+                targetUserId = targetUserId,
+                allowAdmin = isAdminUser.value
+            )
+            reviewingRequestUserId.value = null
+            result.onSuccess {
+                adminPremiumRequests.value = adminPremiumRequests.value.filterNot { it.userId == targetUserId }
+                showSnackbar(if (isArabic.value) "تم حذف الطلب من القائمة" else "Request deleted")
+            }.onFailure { err ->
+                showSnackbar(
+                    if (isArabic.value) "تعذر حذف الطلب: ${err.localizedMessage ?: "خطأ"}"
+                    else "Failed to delete request: ${err.localizedMessage ?: "Error"}"
+                )
+            }
+        }
+    }
+
+    fun addSecondaryAdmin(targetEmail: String) {
+        val email = currentUser.value?.email
+        if (!AdminAccountPolicy.isPrimaryAdminEmail(email) || isManagingAdmins.value) return
+        viewModelScope.launch {
+            isManagingAdmins.value = true
+            val result = FirebaseSyncRepository.addSecondaryAdmin(
+                context = getApplication(),
+                primaryAdminEmail = email,
+                targetEmail = targetEmail
+            )
+            isManagingAdmins.value = false
+            result.onSuccess { entry ->
+                if (secondaryAdmins.value.none { it.email.equals(entry.email, ignoreCase = true) }) {
+                    secondaryAdmins.value = (secondaryAdmins.value + entry).sortedBy { it.email }
+                }
+                showSnackbar(
+                    if (isArabic.value) "تمت إضافة ${entry.email} كمشرف ✓"
+                    else "Added ${entry.email} as Admin ✓"
+                )
+            }.onFailure { err ->
+                showSnackbar(
+                    if (isArabic.value) "تعذر إضافة المشرف: ${err.localizedMessage ?: "بريد غير صالح"}"
+                    else "Could not add admin: ${err.localizedMessage ?: "Invalid email"}"
+                )
+            }
+        }
+    }
+
+    fun removeSecondaryAdmin(targetEmail: String) {
+        val email = currentUser.value?.email
+        if (!AdminAccountPolicy.isPrimaryAdminEmail(email) || isManagingAdmins.value) return
+        viewModelScope.launch {
+            isManagingAdmins.value = true
+            val result = FirebaseSyncRepository.removeSecondaryAdmin(
+                context = getApplication(),
+                primaryAdminEmail = email,
+                targetEmail = targetEmail
+            )
+            isManagingAdmins.value = false
+            result.onSuccess {
+                secondaryAdmins.value = secondaryAdmins.value.filterNot {
+                    it.email.equals(targetEmail.trim(), ignoreCase = true)
+                }
+                showSnackbar(
+                    if (isArabic.value) "تم سحب صلاحية المشرف"
+                    else "Admin role revoked"
+                )
+            }.onFailure { err ->
+                showSnackbar(
+                    if (isArabic.value) "تعذر إزالة المشرف: ${err.localizedMessage ?: "خطأ"}"
+                    else "Could not remove admin: ${err.localizedMessage ?: "Error"}"
                 )
             }
         }
@@ -2934,20 +3151,26 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 cloudSyncJob = null
                 runCatching { premiumSyncJob?.cancelAndJoin() }
                 premiumSyncJob = null
+                runCatching { adminDataSyncJob?.cancelAndJoin() }
+                adminDataSyncJob = null
                 FirebaseSyncRepository.signOut(getApplication())
             }
             currentUser.value = null
             ownPremiumRequest.value = null
             adminPremiumRequests.value = emptyList()
+            secondaryAdmins.value = emptyList()
+            isPrimaryAdminUser.value = false
             isAdminUser.value = false
-            val storedPremium = prefs.getBoolean("is_premium", false)
-            isPremium.value = storedPremium
+            isPremium.value = false
             remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(
                 prefs,
-                storedPremium
+                false
             )
             isGuestMode.value = false
-            commitPrefs { putBoolean("is_guest_mode", false) }
+            commitPrefs {
+                putBoolean("is_guest_mode", false)
+                remove("is_premium")
+            }
             cloudSyncStatus.value = CloudSyncStatus.Disconnected
             showAuthDialog.value = false
             isSettingsDrawerOpen.value = false
@@ -4481,7 +4704,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         const val TRASH_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        const val PREMIUM_REDEEM_CODE = "Charfeddine23a"
         private const val PBKDF2_V2_PREFIX = "pbkdf2v2:"
         private const val PBKDF2_ITERATIONS = 65_536
         private const val PBKDF2_KEY_BITS = 256

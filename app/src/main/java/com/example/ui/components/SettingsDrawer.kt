@@ -146,10 +146,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.BuildConfig
+import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
 import com.example.data.model.NotesViewMode
+import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.ui.glass.FluffyButton
@@ -230,8 +232,12 @@ fun SettingsDrawer(
     ownPremiumRequest: PremiumRequestItem? = null,
     isSubmittingPremiumRequest: Boolean = false,
     isAdminUser: Boolean = false,
+    isPrimaryAdmin: Boolean = false,
+    pendingAdminRequestsCount: Int = 0,
     adminPremiumRequests: List<PremiumRequestItem> = emptyList(),
     reviewingRequestUserId: String? = null,
+    secondaryAdmins: List<AdminAccountEntry> = emptyList(),
+    isManagingAdmins: Boolean = false,
     cloudSyncStatus: CloudSyncStatus = CloudSyncStatus.Disconnected,
     profileDisplayName: String? = null,
     profileEmail: String? = null,
@@ -243,7 +249,12 @@ fun SettingsDrawer(
     onOpenProfile: () -> Unit = {},
     onOpenPremiumUpgrade: () -> Unit = {},
     onSubmitPremiumRequest: (String) -> Unit = {},
+    onSubmitPremiumRequestWithPlan: ((note: String, plan: PremiumPlanDuration) -> Unit)? = null,
     onReviewPremiumRequest: (targetUserId: String, approve: Boolean) -> Unit = { _, _ -> },
+    onReviewPremiumRequestDetailed: ((targetUserId: String, approve: Boolean, rejectionReason: String, planDuration: PremiumPlanDuration) -> Unit)? = null,
+    onDeletePremiumRequest: ((targetUserId: String) -> Unit)? = null,
+    onAddSecondaryAdmin: (String) -> Unit = {},
+    onRemoveSecondaryAdmin: (String) -> Unit = {},
     onUpdateProfileName: (firstName: String, lastName: String) -> Unit = { _, _ -> },
     onToggleUseGoogleAccountName: (Boolean) -> Unit = {},
     onSelectCustomPhoto: (Uri) -> Unit = {},
@@ -756,12 +767,36 @@ fun SettingsDrawer(
                                                     )
                                                 }
                                             }
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = subTextColor,
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                if (pendingAdminRequestsCount > 0) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(0xFFF59E0B).copy(alpha = 0.22f))
+                                                            .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.65f), CircleShape)
+                                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                            .testTag("settings_admin_pending_badge"),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = if (pendingAdminRequestsCount > 99) "99+" else pendingAdminRequestsCount.toString(),
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = Color(0xFFF59E0B)
+                                                        )
+                                                    }
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    tint = subTextColor,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
                                         }
                                     }
 
@@ -1404,17 +1439,25 @@ fun SettingsDrawer(
                                             onOpenCloudAuth()
                                         },
                                         onSubmitActivationRequest = onSubmitPremiumRequest,
+                                        onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
                                         onOpenFullDetails = onOpenPremiumUpgrade
                                     )
 
-                                    if (isAdminUser || AdminAccountPolicy.isAdminEmail(profileEmail)) {
+                                    if (isAdminUser || AdminAccountPolicy.isAdminEmail(profileEmail, secondaryAdmins.map { it.email }.toSet())) {
                                         Spacer(modifier = Modifier.height(14.dp))
                                         AdminPremiumRequestsCard(
                                             requests = adminPremiumRequests,
                                             reviewingUserId = reviewingRequestUserId,
                                             isDark = effectiveDark,
                                             isArabic = isArabic,
-                                            onReviewRequest = onReviewPremiumRequest
+                                            onReviewRequest = onReviewPremiumRequest,
+                                            onReviewRequestDetailed = onReviewPremiumRequestDetailed,
+                                            onDeleteRequest = onDeletePremiumRequest,
+                                            isPrimaryAdmin = isPrimaryAdmin || AdminAccountPolicy.isPrimaryAdminEmail(profileEmail),
+                                            secondaryAdmins = secondaryAdmins,
+                                            isManagingAdmins = isManagingAdmins,
+                                            onAddSecondaryAdmin = onAddSecondaryAdmin,
+                                            onRemoveSecondaryAdmin = onRemoveSecondaryAdmin
                                         )
                                     }
 

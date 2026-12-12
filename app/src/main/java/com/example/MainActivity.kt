@@ -210,8 +210,11 @@ class MainActivity : FragmentActivity() {
             val ownPremiumRequest by viewModel.ownPremiumRequest.collectAsState()
             val isSubmittingPremiumRequest by viewModel.isSubmittingPremiumRequest.collectAsState()
             val isAdminUser by viewModel.isAdminUser.collectAsState()
+            val isPrimaryAdminUser by viewModel.isPrimaryAdminUser.collectAsState()
             val adminPremiumRequests by viewModel.adminPremiumRequests.collectAsState()
             val reviewingRequestUserId by viewModel.reviewingRequestUserId.collectAsState()
+            val secondaryAdmins by viewModel.secondaryAdmins.collectAsState()
+            val isManagingAdmins by viewModel.isManagingAdmins.collectAsState()
             val profileFirstName by viewModel.profileFirstName.collectAsState()
             val profileLastName by viewModel.profileLastName.collectAsState()
             val profileAvatarChoice by viewModel.profileAvatarChoice.collectAsState()
@@ -595,11 +598,23 @@ class MainActivity : FragmentActivity() {
                                                 ownPremiumRequest = ownPremiumRequest,
                                                 isSubmittingPremiumRequest = isSubmittingPremiumRequest,
                                                 isAdminUser = isAdminUser,
+                                                isPrimaryAdmin = isPrimaryAdminUser,
                                                 adminPremiumRequests = adminPremiumRequests,
                                                 reviewingRequestUserId = reviewingRequestUserId,
+                                                secondaryAdmins = secondaryAdmins,
+                                                isManagingAdmins = isManagingAdmins,
                                                 onOpenPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
                                                 onSubmitPremiumRequest = { note -> viewModel.submitPremiumActivationRequest(note) },
+                                                onSubmitPremiumRequestWithPlan = { note, plan ->
+                                                    viewModel.submitPremiumActivationRequest(note, plan)
+                                                },
                                                 onReviewPremiumRequest = { uid, approve -> viewModel.reviewPremiumRequest(uid, approve) },
+                                                onReviewPremiumRequestDetailed = { uid, approve, reason, plan ->
+                                                    viewModel.reviewPremiumRequest(uid, approve, reason, plan)
+                                                },
+                                                onDeletePremiumRequest = { uid -> viewModel.deletePremiumRequest(uid) },
+                                                onAddSecondaryAdmin = { email -> viewModel.addSecondaryAdmin(email) },
+                                                onRemoveSecondaryAdmin = { email -> viewModel.removeSecondaryAdmin(email) },
                                                 onUpdateProfileName = { first, last ->
                                                     viewModel.updateProfileName(first, last)
                                                 },
@@ -1051,6 +1066,9 @@ class MainActivity : FragmentActivity() {
                                     isSubmittingRequest = isSubmittingPremiumRequest,
                                     onRequestAuth = { viewModel.openAuthDialog() },
                                     onSubmitActivationRequest = { note -> viewModel.submitPremiumActivationRequest(note) },
+                                    onSubmitActivationRequestWithPlan = { note, plan ->
+                                        viewModel.submitPremiumActivationRequest(note, plan)
+                                    },
                                     onDismiss = { viewModel.closePremiumUpgradeDialog() }
                                 )
 

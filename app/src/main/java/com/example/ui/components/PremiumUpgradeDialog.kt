@@ -236,6 +236,7 @@ fun PremiumUpgradeDialog(
     isSubmittingRequest: Boolean = false,
     onRequestAuth: () -> Unit = {},
     onSubmitActivationRequest: (String) -> Unit = {},
+    onSubmitActivationRequestWithPlan: ((note: String, plan: com.example.data.model.PremiumPlanDuration) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     if (!visible) return
@@ -246,6 +247,9 @@ fun PremiumUpgradeDialog(
     val bodyColor = if (effectiveDark) Color(0xFFCBD5E1) else Color(0xFF475569)
 
     var noteInput by remember(ownRequest?.note) { mutableStateOf(ownRequest?.note.orEmpty()) }
+    var selectedPlan by remember(ownRequest?.planDuration) {
+        mutableStateOf(ownRequest?.parsedPlanDuration ?: com.example.data.model.PremiumPlanDuration.LIFETIME)
+    }
     val requestStatus = ownRequest?.parsedStatus ?: PremiumRequestStatus.NONE
 
     val goldAccent = Color(0xFFF59E0B)
@@ -370,7 +374,13 @@ fun PremiumUpgradeDialog(
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
-                                text = if (isArabic) "تم فتح 20 خلفية فاخرة وإطار Premium الذهبي" else "20 Luxury Backgrounds & Gold Frame Unlocked",
+                                text = if (ownRequest != null && ownRequest.expiresAt > 0L) {
+                                    val dateStr = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
+                                        .format(java.util.Date(ownRequest.expiresAt))
+                                    if (isArabic) "مفعّل حتى $dateStr" else "Active until $dateStr"
+                                } else {
+                                    if (isArabic) "تم فتح 20 خلفية فاخرة وإطار Premium الذهبي" else "20 Luxury Backgrounds & Gold Frame Unlocked"
+                                },
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (effectiveDark) Color(0xFF6EE7B7) else Color(0xFF047857)
@@ -557,11 +567,16 @@ fun PremiumUpgradeDialog(
                             }
                         } else {
                             if (requestStatus == PremiumRequestStatus.REJECTED) {
+                                val reasonMsg = ownRequest?.rejectionReason?.takeIf { it.isNotBlank() }
                                 Text(
-                                    text = if (isArabic) {
-                                        "لم يتم قبول الطلب السابق — يمكنك إرسال طلب جديد"
+                                    text = if (reasonMsg != null) {
+                                        if (isArabic) "تم رفض الطلب السابق: $reasonMsg" else "Declined: $reasonMsg"
                                     } else {
-                                        "Previous request declined — you can send a new request"
+                                        if (isArabic) {
+                                            "لم يتم قبول الطلب السابق — يمكنك إرسال طلب جديد"
+                                        } else {
+                                            "Previous request declined — you can send a new request"
+                                        }
                                     },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -569,6 +584,46 @@ fun PremiumUpgradeDialog(
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                            }
+
+                            // Plan Selector Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                com.example.data.model.PremiumPlanDuration.entries.forEach { plan ->
+                                    val isSelected = selectedPlan == plan
+                                    val label = when (plan) {
+                                        com.example.data.model.PremiumPlanDuration.MONTHLY -> if (isArabic) "شهري" else "30d"
+                                        com.example.data.model.PremiumPlanDuration.YEARLY -> if (isArabic) "سنوي" else "1y"
+                                        com.example.data.model.PremiumPlanDuration.LIFETIME -> if (isArabic) "دائم ∞" else "Lifetime"
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .testTag("dialog_plan_${plan.id}")
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(
+                                                if (isSelected) goldAccent.copy(alpha = 0.26f)
+                                                else goldAccent.copy(alpha = 0.06f)
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (isSelected) goldBright else bodyColor.copy(alpha = 0.28f),
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { selectedPlan = plan },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                            color = if (isSelected) goldBright else bodyColor
+                                        )
+                                    }
+                                }
                             }
 
                             OutlinedTextField(
@@ -600,7 +655,11 @@ fun PremiumUpgradeDialog(
                                 keyboardActions = KeyboardActions(
                                     onDone = {
                                         if (!isSubmittingRequest) {
-                                            onSubmitActivationRequest(noteInput)
+                                            if (onSubmitActivationRequestWithPlan != null) {
+                                                onSubmitActivationRequestWithPlan(noteInput, selectedPlan)
+                                            } else {
+                                                onSubmitActivationRequest(noteInput)
+                                            }
                                         }
                                     }
                                 ),
@@ -639,7 +698,13 @@ fun PremiumUpgradeDialog(
                                 }
 
                                 FluffyButton(
-                                    onClick = { onSubmitActivationRequest(noteInput) },
+                                    onClick = {
+                                        if (onSubmitActivationRequestWithPlan != null) {
+                                            onSubmitActivationRequestWithPlan(noteInput, selectedPlan)
+                                        } else {
+                                            onSubmitActivationRequest(noteInput)
+                                        }
+                                    },
                                     enabled = !isSubmittingRequest,
                                     modifier = Modifier
                                         .weight(0.64f)
