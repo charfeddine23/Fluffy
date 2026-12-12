@@ -635,6 +635,58 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h540dp-mdpi")
+    fun `knowledge graph keeps reset and inspect buttons unclipped in tight safe area and blocks background touches`() {
+        val sampleNotes = listOf(
+            NoteEntity(id = 1L, syncId = "g1", title = "OBSIDIAN", content = "#Accounts #Developer"),
+            NoteEntity(id = 2L, syncId = "g2", title = "Vaultix", content = "#Developer [[OBSIDIAN]]")
+        )
+        var backgroundClicked = false
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    Box(modifier = Modifier.width(360.dp).height(540.dp)) {
+                        androidx.compose.material3.Button(
+                            onClick = { backgroundClicked = true },
+                            modifier = Modifier
+                        ) {
+                            androidx.compose.material3.Text("Behind Overlay")
+                        }
+                        KnowledgeGraphSheet(
+                            visible = true,
+                            notes = sampleNotes,
+                            isDark = true,
+                            isArabic = false,
+                            isPremium = true,
+                            onRequestPremiumUpgrade = {},
+                            onOpenNote = {},
+                            onFilterByTag = {},
+                            onDismiss = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        val closeBounds = composeRule.onNodeWithTag("knowledge_graph_close_btn")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val resetBounds = composeRule.onNodeWithTag("knowledge_graph_reset_btn")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inspectBounds = composeRule.onNodeWithTag("knowledge_graph_inspect_top_btn")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("Close button inside top bound (${closeBounds.top})", closeBounds.top >= 0.dp)
+        assertTrue("Reset button bottom unclipped inside 540dp (${resetBounds.bottom})", resetBounds.bottom <= 540.dp)
+        assertTrue("Inspect button bottom unclipped inside 540dp (${inspectBounds.bottom})", inspectBounds.bottom <= 540.dp)
+        assertFalse("Background behind full-screen Knowledge Graph must not be triggered", backgroundClicked)
+    }
+
+    @Test
     fun `firestore error logger builds structured OperationType json safely`() {
         val fsError = FirebaseFirestoreException(
             "Missing or insufficient permissions.",

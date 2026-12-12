@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,7 +54,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,9 +72,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -87,11 +86,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.model.GlassTint
 import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteBacklinkCodec
@@ -377,66 +371,49 @@ fun KnowledgeGraphSheet(
         preset.surface.copy(alpha = 0.96f)
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
-    ) {
-        val dialogView = LocalView.current
-        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            if (dialogWindow != null) {
-                runCatching {
-                    WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
-                    dialogWindow.setLayout(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
+    BackHandler(onBack = onDismiss)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        backdropTop,
+                        preset.surface.copy(alpha = if (effectiveDark) 0.99f else 0.96f),
+                        backdropTop
                     )
-                    dialogWindow.setDimAmount(0f)
-                    dialogWindow.setBackgroundDrawableResource(android.R.color.transparent)
-                    WindowInsetsControllerCompat(dialogWindow, dialogView).apply {
-                        isAppearanceLightStatusBars = !effectiveDark
-                        isAppearanceLightNavigationBars = !effectiveDark
+                )
+            )
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        event.changes.forEach { it.consume() }
                     }
                 }
             }
-        }
-
-        Box(
+    ) {
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            backdropTop,
-                            preset.surface.copy(alpha = if (effectiveDark) 0.99f else 0.96f),
-                            backdropTop
-                        )
-                    )
-                )
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
         ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
-            ) {
-                val availableHeight = maxHeight
-                val isCompactPhone = maxWidth < 380.dp
-                val isWidePane = maxWidth >= 600.dp
-                val isUltraShortViewport = availableHeight < 470.dp
-                val outerPad = if (isCompactPhone) 10.dp else 12.dp
+            val availableHeight = maxHeight
+            val isCompactPhone = maxWidth < 380.dp
+            val isWidePane = maxWidth >= 600.dp
+            val isUltraShortViewport = availableHeight < 500.dp
+            val outerPad = if (isCompactPhone) 10.dp else 12.dp
 
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .fillMaxSize()
-                        .then(if (isWidePane) Modifier.widthIn(max = 1280.dp) else Modifier.fillMaxWidth())
-                        .padding(horizontal = outerPad, vertical = 6.dp)
-                        .testTag("knowledge_graph_dialog"),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxSize()
+                    .then(if (isWidePane) Modifier.widthIn(max = 1280.dp) else Modifier.fillMaxWidth())
+                    .padding(horizontal = outerPad, vertical = 6.dp)
+                    .testTag("knowledge_graph_dialog"),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 // 1. Responsive Top Header Bar (never overflows horizontally)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -806,7 +783,6 @@ fun KnowledgeGraphSheet(
                         Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 220.dp)
                     }
 
                     Column(
@@ -878,7 +854,6 @@ fun KnowledgeGraphSheet(
                             onRequestPremiumUpgrade = onRequestPremiumUpgrade
                         )
                     }
-                }
                 }
             }
         }
