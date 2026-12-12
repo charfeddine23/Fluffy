@@ -29,4 +29,7 @@ interface VaultDao {
 
     @Query("DELETE FROM vault_items WHERE id = :itemId")
     suspend fun deleteVaultItemById(itemId: String): Int
+
+    @Query("DELETE FROM vault_items")
+    suspend fun deleteAllVaultItems()
 }

@@ -80,6 +80,9 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE syncId = :syncId")
     suspend fun deleteBySyncId(syncId: String)
 
+    @Query("DELETE FROM notes")
+    suspend fun deleteAllNotes()
+
     @Query("UPDATE notes SET folderId = :folderId, updatedAt = :updatedAt WHERE id IN (:noteIds)")
     suspend fun moveNotesToFolder(noteIds: List<Long>, folderId: Long?, updatedAt: Long = System.currentTimeMillis())
 

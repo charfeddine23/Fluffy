@@ -37,4 +37,7 @@ interface NoteVersionDao {
 
     @Query("DELETE FROM note_versions WHERE noteSyncId = :syncId")
     suspend fun deleteVersionsForSyncId(syncId: String)
+
+    @Query("DELETE FROM note_versions")
+    suspend fun deleteAllVersions()
 }

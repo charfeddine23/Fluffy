@@ -41,10 +41,13 @@ import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumPolicy
 import com.example.data.model.PremiumRequestItem
 import com.example.data.model.PremiumRequestStatus
+import com.example.data.model.VaultItemEntity
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.FirebaseUserInfo
 import com.example.data.repository.OperationType
+import com.example.data.storage.LocalDeviceStorageManager
+import com.example.widget.FluffyWidgetCache
 import com.example.ui.components.AdminPremiumRequestsCard
 import com.example.ui.components.FlashcardDeckParser
 import com.example.ui.components.FluffyTopBar
@@ -995,5 +998,138 @@ class NewFeaturesIntegrationTest {
         showDrawer = true
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_admin_pending_badge", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `performSignOut wipes local notes folders vault versions and snapshots`(): Unit = runBlocking {
+        val realDb = FluffyDatabase.getDatabase(app)
+        realDb.noteDao().deleteAllNotes()
+        realDb.noteFolderDao().deleteAllFolders()
+        realDb.vaultDao().deleteAllVaultItems()
+        realDb.noteVersionDao().deleteAllVersions()
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val prefs = app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString(FluffyViewModel.PREF_ACTIVE_DATA_OWNER_UID, "uid_account_a").commit()
+
+        val accountANote = NoteEntity(
+            id = 0L,
+            syncId = "sync_a1",
+            title = "Account A Secret Note",
+            content = "Private content from Account A"
+        )
+        realDb.noteDao().insertNote(accountANote)
+        realDb.noteFolderDao().insertFolder(NoteFolderEntity(name = "Account A Folder"))
+        realDb.vaultDao().upsertEditedVaultItem(
+            VaultItemEntity(
+                id = "vault_a1",
+                title = "Secret Vault Item",
+                literalContent = "Secret",
+                fileName = "",
+                mimeType = "text/plain",
+                localFilePath = "",
+                byteSize = 6L,
+                sha256 = "abc"
+            )
+        )
+        realDb.noteVersionDao().insertVersion(
+            NoteVersionEntity(
+                noteSyncId = "sync_a1",
+                title = "Account A Secret Note",
+                content = "Private content from Account A"
+            )
+        )
+        LocalDeviceStorageManager.saveNotesLiteralSnapshot(app, listOf(accountANote))
+        FluffyWidgetCache.syncFromNotes(app, listOf(accountANote))
+
+        assertEquals(1, realDb.noteDao().getAllNotesOnce().size)
+
+        vm.performSignOut()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertTrue(realDb.noteDao().getAllNotesOnce().isEmpty())
+        assertTrue(realDb.noteFolderDao().getAllFoldersOnce().isEmpty())
+        assertTrue(realDb.vaultDao().getAllVaultItemsOnce().isEmpty())
+        assertTrue(realDb.noteVersionDao().getVersionsForSyncIdOnce("sync_a1").isEmpty())
+        assertTrue(LocalDeviceStorageManager.loadNotesLiteralSnapshot(app).isEmpty())
+        assertTrue(FluffyWidgetCache.loadCachedNotes(app).isEmpty())
+        assertEquals("", prefs.getString(FluffyViewModel.PREF_ACTIVE_DATA_OWNER_UID, "").orEmpty())
+    }
+
+    @Test
+    fun `switching directly from Account A to Account B clears Account A local data`(): Unit = runBlocking {
+        val realDb = FluffyDatabase.getDatabase(app)
+        realDb.noteDao().deleteAllNotes()
+        realDb.noteFolderDao().deleteAllFolders()
+        realDb.vaultDao().deleteAllVaultItems()
+        realDb.noteVersionDao().deleteAllVersions()
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val prefs = app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString(FluffyViewModel.PREF_ACTIVE_DATA_OWNER_UID, "uid_account_a").commit()
+
+        val accountANote = NoteEntity(
+            id = 0L,
+            syncId = "sync_direct_a",
+            title = "Leftover Note A",
+            content = "Must not leak to Account B"
+        )
+        realDb.noteDao().insertNote(accountANote)
+        realDb.noteFolderDao().insertFolder(NoteFolderEntity(name = "Folder A"))
+        LocalDeviceStorageManager.saveNotesLiteralSnapshot(app, listOf(accountANote))
+
+        assertEquals(1, realDb.noteDao().getAllNotesOnce().size)
+
+        vm.switchAccountDataOwnerIfNeeded("uid_account_b")
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertTrue(realDb.noteDao().getAllNotesOnce().isEmpty())
+        assertTrue(realDb.noteFolderDao().getAllFoldersOnce().isEmpty())
+        assertTrue(LocalDeviceStorageManager.loadNotesLiteralSnapshot(app).isEmpty())
+        assertEquals("uid_account_b", prefs.getString(FluffyViewModel.PREF_ACTIVE_DATA_OWNER_UID, ""))
+
+        realDb.noteDao().deleteAllNotes()
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+    }
+
+    @Test
+    fun `first sign in from guest mode keeps initial guest notes`(): Unit = runBlocking {
+        val realDb = FluffyDatabase.getDatabase(app)
+        realDb.noteDao().deleteAllNotes()
+        realDb.noteFolderDao().deleteAllFolders()
+        realDb.vaultDao().deleteAllVaultItems()
+        realDb.noteVersionDao().deleteAllVersions()
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+
+        val prefs = app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+        prefs.edit().remove(FluffyViewModel.PREF_ACTIVE_DATA_OWNER_UID).commit()
+
+        val guestNote = NoteEntity(
+            id = 0L,
+            syncId = "sync_guest_1",
+            title = "Guest Draft Note",
+            content = "Keep me on first login"
+        )
+        realDb.noteDao().insertNote(guestNote)
+
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        vm.switchAccountDataOwnerIfNeeded("uid_first_user")
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val remainingNotes = realDb.noteDao().getAllNotesOnce()
+        assertEquals(1, remainingNotes.size)
+        assertEquals("Guest Draft Note", remainingNotes.first().title)
+        assertEquals("uid_first_user", prefs.getString(FluffyViewModel.PREF_ACTIVE_DATA_OWNER_UID, ""))
+
+        realDb.noteDao().deleteAllNotes()
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
     }
 }

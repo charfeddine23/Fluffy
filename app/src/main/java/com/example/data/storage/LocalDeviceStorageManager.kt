@@ -1011,6 +1011,31 @@ object LocalDeviceStorageManager {
         }
     }
 
+    suspend fun clearAccountWorkspaceData(context: Context): Unit = withContext(Dispatchers.IO) {
+        synchronized(fileWriteLock) {
+            runCatching {
+                val notesSnapshot = File(subDir(context, NOTES_DIR), NOTES_SNAPSHOT_FILE)
+                if (notesSnapshot.exists()) notesSnapshot.delete()
+            }
+            runCatching {
+                val settingsSnapshot = File(subDir(context, SETTINGS_DIR), SETTINGS_SNAPSHOT_FILE)
+                if (settingsSnapshot.exists()) settingsSnapshot.delete()
+            }
+            listOf(VAULT_ITEMS_DIR, VAULT_RAW_DIR, VAULT_NOTE_META_DIR).forEach { relativeDir ->
+                runCatching {
+                    val dir = subDir(context, relativeDir)
+                    dir.listFiles()?.forEach { file ->
+                        file.deleteRecursively()
+                    }
+                }
+            }
+            runCatching {
+                val backupFile = File(subDir(context, BACKUPS_DIR), FULL_BACKUP_FILE)
+                if (backupFile.exists()) backupFile.delete()
+            }
+        }
+    }
+
     suspend fun buildAndPersistFullBackupJson(
         context: Context,
         settings: FluffySettingsSnapshot,

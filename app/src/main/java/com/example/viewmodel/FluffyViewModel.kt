@@ -268,6 +268,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     private var adminDataSyncJob: Job? = null
     private var lastAppliedRemoteSettingsAt = prefs.getLong("last_remote_settings_at", 0L)
     private val noteSaveMutex = Mutex()
+    private val accountSwitchMutex = Mutex()
 
     private fun loadVaultSortOrderIds(): List<String> {
         val raw = prefs.getString("vault_sort_order_ids", "") ?: return emptyList()
@@ -351,6 +352,20 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
+            val startupAuthUid = initialAuthUser?.uid?.takeIf { it.isNotBlank() }
+            if (startupAuthUid != null) {
+                if (!prefs.contains(PREF_ACTIVE_DATA_OWNER_UID)) {
+                    commitPrefs { putString(PREF_ACTIVE_DATA_OWNER_UID, startupAuthUid) }
+                } else {
+                    switchAccountDataOwnerIfNeeded(startupAuthUid)
+                }
+            } else {
+                val leftoverOwnerUid = prefs.getString(PREF_ACTIVE_DATA_OWNER_UID, "").orEmpty()
+                if (leftoverOwnerUid.isNotBlank()) {
+                    clearLocalAccountWorkspace(targetNewUid = null)
+                }
+            }
+
             // Reconcile and guarantee literal recovery from phone storage BEFORE writing settings snapshot
             recoverLiteralStorageIfNeeded()
             persistSettingsSnapshot(syncToCloud = false)
@@ -365,6 +380,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             // Observe Firebase Authentication & automatically bind real-time Cloud Firestore listeners
             launch {
                 FirebaseSyncRepository.observeAuthState(getApplication()).collect { user ->
+                    if (user != null && user.uid.isNotBlank()) {
+                        switchAccountDataOwnerIfNeeded(user.uid)
+                    }
                     val previousUid = currentUser.value?.uid
                     currentUser.value = user
                     val primaryNow = AdminAccountPolicy.isPrimaryAdminEmail(user?.email)
@@ -428,10 +446,13 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             }
                 .distinctUntilChanged()
                 .debounce(1500L)
-                .collect { notes ->
+                .collect {
                     withContext(Dispatchers.IO) {
-                        LocalDeviceStorageManager.saveNotesLiteralSnapshot(getApplication(), notes)
-                        runCatching { FluffyWidgetCache.syncFromNotes(getApplication(), notes) }
+                        noteSaveMutex.withLock {
+                            val currentNotes = repository.getAllNotesOnce()
+                            LocalDeviceStorageManager.saveNotesLiteralSnapshot(getApplication(), currentNotes)
+                            runCatching { FluffyWidgetCache.syncFromNotes(getApplication(), currentNotes) }
+                        }
                     }
                 }
         }
@@ -2927,6 +2948,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             val result = FirebaseSyncRepository.signInWithGoogleIdToken(getApplication(), idToken)
             isAuthBusy.value = false
             result.onSuccess { user ->
+                switchAccountDataOwnerIfNeeded(user.uid)
                 isGuestMode.value = false
                 useGoogleAccountName.value = true
                 commitPrefs {
@@ -2978,6 +3000,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             val result = FirebaseSyncRepository.signInWithEmailPassword(getApplication(), trimmedEmail, password)
             isAuthBusy.value = false
             result.onSuccess { user ->
+                switchAccountDataOwnerIfNeeded(user.uid)
                 isGuestMode.value = false
                 commitPrefs { putBoolean("is_guest_mode", false) }
                 currentUser.value = user
@@ -3040,6 +3063,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             val result = FirebaseSyncRepository.signUpWithEmailPassword(getApplication(), trimmedEmail, password)
             val createdUser = result.getOrNull()
             if (result.isSuccess && createdUser != null) {
+                switchAccountDataOwnerIfNeeded(createdUser.uid)
                 useGoogleAccountName.value = false
                 commitPrefs {
                     putBoolean("is_guest_mode", false)
@@ -3144,8 +3168,81 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun signOutFirebase() {
-        viewModelScope.launch {
+    internal suspend fun switchAccountDataOwnerIfNeeded(newUid: String) {
+        if (newUid.isBlank()) return
+        accountSwitchMutex.withLock {
+            val lastOwnerUid = prefs.getString(PREF_ACTIVE_DATA_OWNER_UID, "").orEmpty()
+            if (lastOwnerUid.isNotBlank() && lastOwnerUid != newUid) {
+                runCatching { cloudSyncJob?.cancelAndJoin() }
+                cloudSyncJob = null
+                runCatching { premiumSyncJob?.cancelAndJoin() }
+                premiumSyncJob = null
+                runCatching { adminDataSyncJob?.cancelAndJoin() }
+                adminDataSyncJob = null
+                clearLocalAccountWorkspace(targetNewUid = newUid)
+            } else if (lastOwnerUid != newUid) {
+                commitPrefs { putString(PREF_ACTIVE_DATA_OWNER_UID, newUid) }
+            }
+        }
+    }
+
+    private suspend fun clearLocalAccountWorkspace(targetNewUid: String? = null) = withContext(NonCancellable) {
+        val app = getApplication<Application>()
+        withContext(Dispatchers.IO) {
+            noteSaveMutex.withLock {
+                runCatching {
+                    repository.getAllNotesOnce().forEach { note ->
+                        NoteReminderScheduler.cancelReminder(app, note.id)
+                    }
+                }
+                repository.deleteAllNotes()
+                noteFolderDao.deleteAllFolders()
+                vaultDao.deleteAllVaultItems()
+                noteVersionDao.deleteAllVersions()
+                LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+                runCatching { FluffyWidgetCache.syncFromNotes(app, emptyList()) }
+                lastAppliedRemoteSettingsAt = 0L
+                commitPrefs {
+                    remove("deleted_vault_item_ids")
+                    remove("vault_sort_order_ids")
+                    remove("local_settings_updated_at")
+                    remove("last_remote_settings_at")
+                    remove("selected_category")
+                    remove("profile_first_name")
+                    remove("profile_last_name")
+                    remove("profile_avatar_choice")
+                    remove("use_google_account_name")
+                    remove("cached_admin_emails")
+                    remove("is_premium")
+                    putBoolean("is_guest_mode", false)
+                    if (!targetNewUid.isNullOrBlank()) {
+                        putString(PREF_ACTIVE_DATA_OWNER_UID, targetNewUid)
+                    } else {
+                        remove(PREF_ACTIVE_DATA_OWNER_UID)
+                    }
+                }
+            }
+        }
+        editingNote.value = null
+        isCreatingNew.value = false
+        selectedFolderId.value = null
+        selectedCategory.value = "ALL"
+        searchQuery.value = ""
+        isVaultOpen.value = false
+        isVaultUnlockedForSession.value = false
+        vaultSessionId.value += 1L
+        pendingLockedNoteUnlock.value = null
+        vaultSortOrderIds.value = emptyList()
+        vaultMetaRevision.value += 1L
+        profileFirstName.value = ""
+        profileLastName.value = ""
+        profileAvatarChoice.value = ""
+        useGoogleAccountName.value = false
+        cloudSyncStatus.value = CloudSyncStatus.Disconnected
+    }
+
+    internal suspend fun performSignOut() {
+        accountSwitchMutex.withLock {
             withContext(NonCancellable) {
                 runCatching { cloudSyncJob?.cancelAndJoin() }
                 cloudSyncJob = null
@@ -3153,31 +3250,34 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 premiumSyncJob = null
                 runCatching { adminDataSyncJob?.cancelAndJoin() }
                 adminDataSyncJob = null
-                FirebaseSyncRepository.signOut(getApplication())
+                clearLocalAccountWorkspace(targetNewUid = null)
+                runCatching { FirebaseSyncRepository.signOut(getApplication()) }
             }
-            currentUser.value = null
-            ownPremiumRequest.value = null
-            adminPremiumRequests.value = emptyList()
-            secondaryAdmins.value = emptyList()
-            isPrimaryAdminUser.value = false
-            isAdminUser.value = false
-            isPremium.value = false
-            remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(
-                prefs,
-                false
-            )
-            isGuestMode.value = false
-            commitPrefs {
-                putBoolean("is_guest_mode", false)
-                remove("is_premium")
-            }
-            cloudSyncStatus.value = CloudSyncStatus.Disconnected
-            showAuthDialog.value = false
-            isSettingsDrawerOpen.value = false
-            showSnackbar(
-                if (isArabic.value) "تم تسجيل الخروج من حساب Google"
-                else "Signed out from Google account"
-            )
+        }
+        currentUser.value = null
+        ownPremiumRequest.value = null
+        adminPremiumRequests.value = emptyList()
+        secondaryAdmins.value = emptyList()
+        isPrimaryAdminUser.value = false
+        isAdminUser.value = false
+        isPremium.value = false
+        remainingFreeAiQuota.value = com.example.data.model.AiDailyQuotaTracker.getRemainingToday(
+            prefs,
+            false
+        )
+        isGuestMode.value = false
+        cloudSyncStatus.value = CloudSyncStatus.Disconnected
+        showAuthDialog.value = false
+        isSettingsDrawerOpen.value = false
+        showSnackbar(
+            if (isArabic.value) "تم تسجيل الخروج من حساب Google"
+            else "Signed out from Google account"
+        )
+    }
+
+    fun signOutFirebase() {
+        viewModelScope.launch {
+            performSignOut()
         }
     }
 
@@ -4704,6 +4804,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         const val TRASH_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
+        internal const val PREF_ACTIVE_DATA_OWNER_UID = "active_data_owner_uid"
         private const val PBKDF2_V2_PREFIX = "pbkdf2v2:"
         private const val PBKDF2_ITERATIONS = 65_536
         private const val PBKDF2_KEY_BITS = 256

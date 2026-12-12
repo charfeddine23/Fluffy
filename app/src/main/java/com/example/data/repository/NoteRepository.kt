@@ -59,6 +59,8 @@ class NoteRepository(private val noteDao: NoteDao) {
 
     suspend fun deleteBySyncId(syncId: String) = noteDao.deleteBySyncId(syncId)
 
+    suspend fun deleteAllNotes() = noteDao.deleteAllNotes()
+
     suspend fun togglePin(note: NoteEntity) {
         noteDao.updateNote(note.copy(isPinned = !note.isPinned, updatedAt = System.currentTimeMillis()))
     }

@@ -30,4 +30,7 @@ interface NoteFolderDao {
 
     @Query("DELETE FROM note_folders WHERE id = :id")
     suspend fun deleteFolderById(id: Long)
+
+    @Query("DELETE FROM note_folders")
+    suspend fun deleteAllFolders()
 }
