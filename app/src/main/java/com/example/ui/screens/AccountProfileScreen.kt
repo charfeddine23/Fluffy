@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import com.example.utils.AppLockSuppression
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -46,12 +43,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -89,10 +83,12 @@ import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseUserInfo
+import com.example.data.repository.GoogleDriveBackupUiState
 import com.example.ui.components.AccountTierBadge
 import com.example.ui.components.AdminConsoleActionButton
 import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.AvatarPickerSheet
+import com.example.ui.components.GoogleDriveBackupCard
 import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.glass.FrostedBackdrop
@@ -142,8 +138,10 @@ fun AccountProfileScreen(
     onOpenAuthDialog: () -> Unit,
     onSyncCloudNow: () -> Unit,
     onSignOutFirebase: () -> Unit,
-    onExportLocalBackup: (android.net.Uri) -> Unit,
-    onImportLocalBackup: (android.net.Uri) -> Unit,
+    driveBackupState: GoogleDriveBackupUiState = GoogleDriveBackupUiState(),
+    onToggleDriveAutoBackup: (Boolean) -> Unit = {},
+    onBackupToDriveNow: () -> Unit = {},
+    onRestoreFromDriveNow: () -> Unit = {},
     snackbarMessage: String? = null,
     onClearSnackbar: () -> Unit = {},
     onBack: () -> Unit,
@@ -233,18 +231,6 @@ fun AccountProfileScreen(
         ),
         label = "beacon_scale"
     )
-
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        uri?.let(onExportLocalBackup)
-    }
-
-    val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let(onImportLocalBackup)
-    }
 
     val fullDisplayName = remember(firstName, lastName, useGoogleAccountName, currentUser, isGuestMode, isArabic) {
         val googleName = currentUser?.displayName?.trim().orEmpty()
@@ -654,7 +640,7 @@ fun AccountProfileScreen(
                         )
                     }
 
-                    // 2. LOCAL BACKUP SECTION ("النسخ الإحتياطي المحلي" — NO Toggle Switch)
+                    // 2. GOOGLE DRIVE AUTO BACKUP SECTION (appDataFolder)
                     AnimatedVisibility(
                         visible = contentVisible,
                         enter = fadeIn(tween(550, delayMillis = 110)) + slideInVertically(
@@ -662,128 +648,26 @@ fun AccountProfileScreen(
                             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
                         )
                     ) {
-                        LiquidGlassCard(
+                        GoogleDriveBackupCard(
+                            state = driveBackupState,
                             isDark = isDark,
-                            tint = GlassTint.EMERALD,
-                            shape = RoundedCornerShape(26.dp),
+                            isArabic = isArabic,
+                            onToggleAutoBackup = onToggleDriveAutoBackup,
+                            onBackupNow = onBackupToDriveNow,
+                            onRestoreNow = onRestoreFromDriveNow,
+                            cardShape = RoundedCornerShape(26.dp),
+                            cardPadding = 18.dp,
                             borderWidth = 1.4.dp,
                             customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
+                            usePillButtons = true,
+                            cardTestTag = "account_drive_backup_card",
+                            switchTestTag = "account_drive_auto_backup_switch",
+                            backupButtonTestTag = "drive_backup_now_button",
+                            restoreButtonTestTag = "drive_backup_restore_button",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 520.dp)
-                                .testTag("account_local_backup_card")
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.SdStorage,
-                                            contentDescription = null,
-                                            tint = emeraldTint,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (isArabic) "النسخ الإحتياطي المحلي" else "Local Backup",
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = textColor
-                                        )
-                                        Text(
-                                            text = if (isArabic)
-                                                "حفظ واستعادة نسخة احتياطية على الهاتف"
-                                            else
-                                                "Save & restore backup on device",
-                                            fontSize = 11.5.sp,
-                                            color = metaColor
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("local_backup_export_button")
-                                            .clip(CircleShape)
-                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
-                                            .border(1.dp, emeraldBase.copy(alpha = 0.35f), CircleShape)
-                                            .clickable {
-                                                AppLockSuppression.markExternalSystemFlow()
-                                                exportBackupLauncher.launch("Fluffy_Backup_${System.currentTimeMillis()}.json")
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Save,
-                                            contentDescription = null,
-                                            tint = emeraldTint,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isArabic) "حفظ نسخة بالهاتف" else "Save to Phone",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = emeraldTint
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("local_backup_import_button")
-                                            .clip(CircleShape)
-                                            .background(amberTint.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
-                                            .border(1.dp, amberTint.copy(alpha = 0.35f), CircleShape)
-                                            .clickable {
-                                                AppLockSuppression.markExternalSystemFlow()
-                                                importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.FolderOpen,
-                                            contentDescription = null,
-                                            tint = amberTint,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isArabic) "استعادة من الهاتف" else "Load Backup",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = amberTint
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        )
                     }
 
                     // 3. CLOUD SYNC & LINK CARD (Bottom of Account Container)

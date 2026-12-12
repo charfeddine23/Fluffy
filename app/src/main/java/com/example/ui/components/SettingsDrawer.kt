@@ -264,8 +264,10 @@ fun SettingsDrawer(
     onOpenCloudAuth: () -> Unit = {},
     onSyncCloudNow: () -> Unit = {},
     onSignOutFirebase: () -> Unit = {},
-    onExportLocalBackup: (Uri) -> Unit = {},
-    onImportLocalBackup: (Uri) -> Unit = {},
+    driveBackupState: com.example.data.repository.GoogleDriveBackupUiState = com.example.data.repository.GoogleDriveBackupUiState(),
+    onToggleDriveAutoBackup: (Boolean) -> Unit = {},
+    onBackupToDriveNow: () -> Unit = {},
+    onRestoreFromDriveNow: () -> Unit = {},
     initialSubPage: String? = null,
     onConsumeInitialSubPage: () -> Unit = {},
     appearanceConfig: AppearanceConfig = LocalAppearanceConfig.current,
@@ -321,18 +323,6 @@ fun SettingsDrawer(
                 else -> currentPage = SettingsPage.ROOT
             }
         }
-    }
-
-    val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        uri?.let(onExportLocalBackup)
-    }
-
-    val importBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let(onImportLocalBackup)
     }
 
     val activePreset = LocalAppThemePreset.current
@@ -758,7 +748,12 @@ fun SettingsDrawer(
                                                         text = if (isCloudSignedIn) {
                                                             tr("مرتبط بالسحابة", "Sync cloud active", "Cloud Sync Active", "Amtawi n usigna yermed")
                                                         } else {
-                                                            if (isArabic) "الملف الشخصي والنسخ الاحتياطي" else "Sync, Profile & Local Backup"
+                                                            tr(
+                                                                "الملف الشخصي والنسخ الاحتياطي في Drive",
+                                                                "Profil et sauvegarde Google Drive",
+                                                                "Sync, Profile & Drive Backup",
+                                                                "Amaɣnu & Usekles n Google Drive"
+                                                            )
                                                         },
                                                         fontSize = 11.5.sp,
                                                         color = if (isCloudSignedIn) Color(0xFF10B981) else subTextColor,
@@ -1437,150 +1432,24 @@ fun SettingsDrawer(
 
                                     Spacer(modifier = Modifier.height(14.dp))
 
-                                    // 2. Local Backup Card
-                                    LiquidGlassCard(
+                                    // 2. Google Drive Auto Backup Card (appDataFolder)
+                                    GoogleDriveBackupCard(
+                                        state = driveBackupState,
                                         isDark = effectiveDark,
-                                        tint = GlassTint.FROST,
-                                        shape = RoundedCornerShape(20.dp),
+                                        isArabic = isArabic,
+                                        onToggleAutoBackup = onToggleDriveAutoBackup,
+                                        onBackupNow = onBackupToDriveNow,
+                                        onRestoreNow = onRestoreFromDriveNow,
+                                        cardShape = RoundedCornerShape(20.dp),
+                                        cardPadding = 16.dp,
                                         borderWidth = 1.dp,
                                         customFill = cardTileColor,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("settings_local_backup_card")
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(40.dp)
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .background(Color(0xFF10B981).copy(alpha = 0.14f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.SdStorage,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFF34D399),
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = tr(
-                                                            "النسخ الاحتياطي المحلي",
-                                                            "Sauvegarde locale",
-                                                            "Local Backup",
-                                                            "Aḥraz adigan"
-                                                        ),
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = textColor
-                                                    )
-                                                    Text(
-                                                        text = tr(
-                                                            "حفظ واستعادة نسخة احتياطية على الهاتف",
-                                                            "Sauvegarder et restaurer sur l'appareil",
-                                                            "Save & restore backup on device",
-                                                            "Sekles d tririt n tɣellist deg tmacint"
-                                                        ),
-                                                        fontSize = 11.5.sp,
-                                                        color = subTextColor
-                                                    )
-                                                }
-                                            }
-
-                                            HorizontalDivider(color = dividerColor)
-
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .defaultMinSize(minHeight = 44.dp)
-                                                        .testTag("settings_local_backup_export")
-                                                        .adaptiveGlassButtonSurface(
-                                                            shape = RoundedCornerShape(14.dp),
-                                                            isDark = effectiveDark,
-                                                            accentTint = Color(0xFF10B981),
-                                                            fallbackBackground = Color(0xFF10B981).copy(alpha = 0.15f),
-                                                            fallbackBorderColor = Color(0xFF10B981).copy(alpha = 0.34f)
-                                                        )
-                                                        .clickable {
-                                                            AppLockSuppression.markExternalSystemFlow()
-                                                            exportBackupLauncher.launch(
-                                                                "Fluffy_Backup_${System.currentTimeMillis()}.json"
-                                                            )
-                                                        }
-                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Save,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFF10B981),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = tr("حفظ نسخة", "Sauvegarder", "Save", "Sekles"),
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = Color(0xFF10B981),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-
-                                                Row(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .defaultMinSize(minHeight = 44.dp)
-                                                        .testTag("settings_local_backup_import")
-                                                        .adaptiveGlassButtonSurface(
-                                                            shape = RoundedCornerShape(14.dp),
-                                                            isDark = effectiveDark,
-                                                            accentTint = Color(0xFFF59E0B),
-                                                            fallbackBackground = Color(0xFFF59E0B).copy(alpha = 0.15f),
-                                                            fallbackBorderColor = Color(0xFFF59E0B).copy(alpha = 0.34f)
-                                                        )
-                                                        .clickable {
-                                                            AppLockSuppression.markExternalSystemFlow()
-                                                            importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-                                                        }
-                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.FolderOpen,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFFF59E0B),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = tr("استعادة", "Restaurer", "Restore", "Err-d"),
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = Color(0xFFF59E0B),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                        usePillButtons = false,
+                                        cardTestTag = "settings_drive_backup_card",
+                                        switchTestTag = "settings_drive_auto_backup_switch",
+                                        backupButtonTestTag = "settings_drive_backup_now",
+                                        restoreButtonTestTag = "settings_drive_backup_restore"
+                                    )
 
                                     Spacer(modifier = Modifier.height(14.dp))
 

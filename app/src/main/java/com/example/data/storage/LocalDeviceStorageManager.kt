@@ -9,6 +9,7 @@ import com.example.BuildConfig
 import com.example.data.model.ChecklistItem
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
+import com.example.data.model.NoteFolderEntity
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.VaultItemEntity
 import kotlinx.coroutines.Dispatchers
@@ -76,7 +77,8 @@ data class FluffyBackupBundle(
     val appVersion: String,
     val settings: FluffySettingsSnapshot?,
     val notes: List<NoteEntity>,
-    val vaultItems: List<RestorableVaultItem>
+    val vaultItems: List<RestorableVaultItem>,
+    val folders: List<NoteFolderEntity> = emptyList()
 )
 
 data class RestorableVaultItem(
@@ -1040,13 +1042,17 @@ object LocalDeviceStorageManager {
         context: Context,
         settings: FluffySettingsSnapshot,
         notes: List<NoteEntity>,
-        vaultItems: List<VaultItemEntity>
+        vaultItems: List<VaultItemEntity>,
+        folders: List<NoteFolderEntity> = emptyList()
     ): String = withContext(Dispatchers.IO) {
         saveSettingsSnapshot(context, settings)
         saveNotesLiteralSnapshot(context, notes)
 
         val notesArr = JSONArray()
         notes.forEach { notesArr.put(noteToJson(it)) }
+
+        val foldersArr = JSONArray()
+        folders.forEach { foldersArr.put(folderToJson(it)) }
 
         val vaultArr = JSONArray()
         vaultItems.forEach { item ->
@@ -1056,11 +1062,12 @@ object LocalDeviceStorageManager {
         }
 
         val root = JSONObject().apply {
-            put("schemaVersion", 2)
+            put("schemaVersion", 3)
             put("exportedAt", System.currentTimeMillis())
             put("appVersion", BuildConfig.VERSION_NAME)
             put("deviceModel", "${Build.MANUFACTURER} ${Build.MODEL}")
             put("settings", settingsToJson(settings))
+            put("folders", foldersArr)
             put("notes", notesArr)
             put("vaultItems", vaultArr)
         }
@@ -1109,13 +1116,23 @@ object LocalDeviceStorageManager {
             }
         }
 
+        val foldersList = buildList {
+            val arr = root.optJSONArray("folders")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    add(jsonToFolder(arr.getJSONObject(i)))
+                }
+            }
+        }
+
         return FluffyBackupBundle(
             schemaVersion = root.optInt("schemaVersion", 1),
             exportedAt = root.optLong("exportedAt", System.currentTimeMillis()),
             appVersion = root.optString("appVersion", ""),
             settings = settings,
             notes = notesList,
-            vaultItems = vaultList
+            vaultItems = vaultList,
+            folders = foldersList
         )
     }
 
@@ -1346,4 +1363,24 @@ object LocalDeviceStorageManager {
         val b64 = obj.optString("rawFileBase64", "").ifBlank { null }
         return RestorableVaultItem(entity = entity, rawFileBase64 = b64)
     }
+
+    private fun folderToJson(f: NoteFolderEntity): JSONObject = JSONObject().apply {
+        put("id", f.id)
+        put("name", f.name)
+        if (f.parentFolderId != null) put("parentFolderId", f.parentFolderId) else put("parentFolderId", JSONObject.NULL)
+        put("colorArgb", f.colorArgb)
+        put("createdAt", f.createdAt)
+        put("updatedAt", f.updatedAt)
+    }
+
+    private fun jsonToFolder(obj: JSONObject): NoteFolderEntity = NoteFolderEntity(
+        id = obj.optLong("id", 0L),
+        name = obj.optString("name", ""),
+        parentFolderId = if (obj.has("parentFolderId") && !obj.isNull("parentFolderId")) {
+            obj.optLong("parentFolderId", 0L).takeIf { it > 0L }
+        } else null,
+        colorArgb = obj.optLong("colorArgb", 0L),
+        createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+        updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+    )
 }

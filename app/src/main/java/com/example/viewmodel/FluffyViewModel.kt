@@ -1,6 +1,8 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,8 +28,12 @@ import com.example.data.model.VaultItemEntity
 import com.example.data.model.sortNotesList
 import com.example.data.model.sortVaultItemsList
 import com.example.data.repository.CloudSyncStatus
+import com.example.data.repository.DriveTokenResult
+import com.example.data.repository.DriveUnauthorizedException
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.FirebaseUserInfo
+import com.example.data.repository.GoogleDriveBackupRepository
+import com.example.data.repository.GoogleDriveBackupUiState
 import com.example.data.repository.NoteRepository
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.AudioStorageManager
@@ -49,6 +55,7 @@ import com.example.update.AppUpdateManager
 import com.example.update.ReleaseUpdateInfo
 import com.example.update.UpdateUiState
 import com.example.widget.FluffyWidgetCache
+import com.example.workers.GoogleDriveBackupScheduler
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -263,6 +270,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val profileAvatarChoice = MutableStateFlow(prefs.getString("profile_avatar_choice", "") ?: "")
     val useGoogleAccountName = MutableStateFlow(prefs.getBoolean("use_google_account_name", false))
 
+    private enum class DrivePendingAction { BACKUP_NOW, RESTORE_NOW, ENABLE_AUTO }
+    val driveBackupState = MutableStateFlow(GoogleDriveBackupRepository.loadStatusFromPrefs(prefs))
+    val pendingDriveConsentIntent = MutableStateFlow<PendingIntent?>(null)
+    private var pendingDriveAction: DrivePendingAction? = null
+
     private var cloudSyncJob: Job? = null
     private var premiumSyncJob: Job? = null
     private var adminDataSyncJob: Job? = null
@@ -413,7 +425,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         if (previousUid != user.uid || premiumSyncJob == null || premiumSyncJob?.isActive != true) {
                             startPremiumRequestSync(user.uid, user.email)
                         }
+                        if (driveBackupState.value.autoBackupEnabled && driveBackupState.value.isAuthorized) {
+                            GoogleDriveBackupScheduler.schedulePeriodicBackup(getApplication())
+                        }
                     } else {
+                        GoogleDriveBackupScheduler.cancelAll(getApplication())
                         cloudSyncJob?.cancel()
                         cloudSyncJob = null
                         premiumSyncJob?.cancel()
@@ -436,6 +452,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             // Keep local literal snapshot synced automatically (debounced to prevent main/IO contention during typing)
+            var isFirstNotesSnapshotEmission = true
             @OptIn(FlowPreview::class)
             combine(
                 repository.allNotes,
@@ -453,6 +470,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                             LocalDeviceStorageManager.saveNotesLiteralSnapshot(getApplication(), currentNotes)
                             runCatching { FluffyWidgetCache.syncFromNotes(getApplication(), currentNotes) }
                         }
+                    }
+                    if (isFirstNotesSnapshotEmission) {
+                        isFirstNotesSnapshotEmission = false
+                    } else {
+                        scheduleDebouncedDriveBackupIfEnabled()
                     }
                 }
         }
@@ -1325,6 +1347,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         isAccountScreenOpen.value = false
         requestedSettingsPage.value = "ACCOUNT_CLOUD"
         isSettingsDrawerOpen.value = true
+        if (driveBackupState.value.isAuthorized) {
+            refreshGoogleDriveBackupStatus()
+        }
     }
 
     fun closeAccountScreen() {
@@ -1639,6 +1664,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             }
+            if (syncToCloud) {
+                scheduleDebouncedDriveBackupIfEnabled()
+            }
         }
     }
 
@@ -1657,6 +1685,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     FirebaseSyncRepository.upsertSettings(getApplication(), uid, snapshot, now)
                 }
             }
+        }
+        if (syncToCloud) {
+            scheduleDebouncedDriveBackupIfEnabled()
         }
     }
 
@@ -2958,6 +2989,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 syncProfileNameFromUser(user.displayName, forceIfGoogleNaming = true)
                 currentUser.value = user
                 showAuthDialog.value = false
+                if (driveBackupState.value.autoBackupEnabled) {
+                    refreshGoogleDriveBackupStatus()
+                }
                 showSnackbar(
                     if (isArabic.value) "تم إنشاء/ربط حساب Google وتفعيل المزامنة ☁️✨"
                     else "Google account connected — Cloud sync active ☁️✨"
@@ -3200,6 +3234,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 vaultDao.deleteAllVaultItems()
                 noteVersionDao.deleteAllVersions()
                 LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+                GoogleDriveBackupScheduler.cancelAll(app)
+                GoogleDriveBackupRepository.clearAccountDrivePrefs(prefs)
                 runCatching { FluffyWidgetCache.syncFromNotes(app, emptyList()) }
                 lastAppliedRemoteSettingsAt = 0L
                 commitPrefs {
@@ -3238,6 +3274,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         profileLastName.value = ""
         profileAvatarChoice.value = ""
         useGoogleAccountName.value = false
+        pendingDriveConsentIntent.value = null
+        pendingDriveAction = null
+        driveBackupState.value = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
         cloudSyncStatus.value = CloudSyncStatus.Disconnected
     }
 
@@ -3267,6 +3306,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         )
         isGuestMode.value = false
         cloudSyncStatus.value = CloudSyncStatus.Disconnected
+        pendingDriveConsentIntent.value = null
+        pendingDriveAction = null
+        driveBackupState.value = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
         showAuthDialog.value = false
         isSettingsDrawerOpen.value = false
         showSnackbar(
@@ -3301,6 +3343,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     FirebaseSyncRepository.upsertVaultItemIfAbsent(getApplication(), uid, item)
                 }
             }
+            scheduleDebouncedDriveBackupIfEnabled()
             showSnackbar(
                 if (isArabic.value) "تم الحفظ حرفياً في الـ Vault وذاكرة الهاتف 🔒"
                 else "Saved verbatim in Vault & phone storage 🔒"
@@ -3366,6 +3409,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                 }
+                scheduleDebouncedDriveBackupIfEnabled()
                 val isAudio = audioDurationSec > 0 || audioFilePath.isNotBlank()
                 showSnackbar(
                     if (isOver900KbLocal) {
@@ -3458,6 +3502,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
                 }
+                scheduleDebouncedDriveBackupIfEnabled()
                 if (showFeedback) {
                     val isAudio = audioDurationSec > 0 || audioFilePath.isNotBlank()
                     showSnackbar(
@@ -3669,6 +3714,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                             FirebaseSyncRepository.upsertVaultItemIfAbsent(getApplication(), uid, item)
                         }
                     }
+                    scheduleDebouncedDriveBackupIfEnabled()
                     showSnackbar(
                         if (isArabic.value) "تم حفظ الملف حرفياً في ذاكرة الهاتف والـ Vault 🔒"
                         else "File saved verbatim in phone storage & Vault 🔒"
@@ -3735,6 +3781,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         FirebaseSyncRepository.deleteVaultItem(getApplication(), uid, item.id)
                     }
                 }
+                scheduleDebouncedDriveBackupIfEnabled()
                 showSnackbar(
                     translateText(
                         appLanguage.value,
@@ -3803,6 +3850,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 if (note.syncId.isNotBlank()) {
                     syncNoteDeleteIfSignedIn(note.syncId)
                 }
+                scheduleDebouncedDriveBackupIfEnabled()
                 val activeEditor = editingNote.value
                 if (activeEditor != null && ((note.id != 0L && activeEditor.id == note.id) || (note.syncId.isNotBlank() && activeEditor.syncId == note.syncId))) {
                     closeEditor()
@@ -3879,6 +3927,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         FirebaseSyncRepository.deleteVaultItem(app, uid, item.id)
                     }
                 }
+                scheduleDebouncedDriveBackupIfEnabled()
 
                 val isAudio = AudioCloudPolicy.isAudioFile(item.mimeType, item.fileName) ||
                     savedNote.audioDurationSec > 0 || savedNote.audioFilePath.isNotBlank()
@@ -3900,52 +3949,437 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- Local Phone Storage Full Literal Export / Import ---
+    // --- Google Drive Automatic AppData Backup & Restore ---
 
-    fun exportFullBackupToPhoneUri(destUri: Uri) {
+    private fun updateDriveState(transform: (GoogleDriveBackupUiState) -> GoogleDriveBackupUiState) {
+        val next = transform(driveBackupState.value)
+        driveBackupState.value = next
+        GoogleDriveBackupRepository.saveStatusToPrefs(prefs, next)
+    }
+
+    private fun scheduleDebouncedDriveBackupIfEnabled() {
+        val state = driveBackupState.value
+        if (state.autoBackupEnabled && state.isAuthorized) {
+            GoogleDriveBackupScheduler.triggerDebouncedAutoBackup(getApplication())
+        }
+    }
+
+    fun setDriveAutoBackupEnabled(enabled: Boolean) {
+        updateDriveState {
+            it.copy(
+                autoBackupEnabled = enabled,
+                lastError = null
+            )
+        }
+        val app = getApplication<Application>()
+        if (!enabled) {
+            GoogleDriveBackupScheduler.cancelAll(app)
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تم إيقاف النسخ التلقائي إلى Google Drive",
+                    fr = "Sauvegarde automatique Google Drive désactivée",
+                    en = "Google Drive auto backup disabled",
+                    tzm = "Asekles awurman n Google Drive yensa"
+                )
+            )
+            return
+        }
+
         viewModelScope.launch {
-            try {
-                val json = buildCurrentFullBackupJson()
-                LocalDeviceStorageManager.exportJsonToUri(getApplication(), json, destUri)
+            if (driveBackupState.value.isAuthorized) {
+                GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+                GoogleDriveBackupScheduler.triggerDebouncedAutoBackup(app, delaySeconds = 4L)
                 showSnackbar(
-                    if (isArabic.value) "تم حفظ نسخة كاملة في ذاكرة الهاتف 📁✨"
-                    else "Full literal backup saved to phone storage 📁✨"
+                    translateText(
+                        appLanguage.value,
+                        ar = "تم تفعيل النسخ الاحتياطي التلقائي إلى Google Drive ☁️✨",
+                        fr = "Sauvegarde automatique Google Drive activée ☁️✨",
+                        en = "Google Drive auto backup enabled ☁️✨",
+                        tzm = "Asekles awurman n Google Drive yermed ☁️✨"
+                    )
                 )
-            } catch (e: Exception) {
-                showSnackbar(
-                    if (isArabic.value) "تعذر الحفظ: ${e.localizedMessage}"
-                    else "Save failed: ${e.localizedMessage}"
-                )
+                return@launch
+            }
+
+            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+                is DriveTokenResult.Authorized -> {
+                    updateDriveState {
+                        it.copy(
+                            autoBackupEnabled = true,
+                            isAuthorized = true,
+                            needsConsent = false,
+                            lastError = null
+                        )
+                    }
+                    GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+                    performDriveBackupWithToken(tokenResult.accessToken)
+                }
+                is DriveTokenResult.NeedsConsent -> {
+                    pendingDriveAction = DrivePendingAction.ENABLE_AUTO
+                    updateDriveState {
+                        it.copy(
+                            autoBackupEnabled = true,
+                            isAuthorized = false,
+                            needsConsent = true,
+                            lastError = null
+                        )
+                    }
+                    pendingDriveConsentIntent.value = tokenResult.pendingIntent
+                }
+                is DriveTokenResult.Failed -> {
+                    updateDriveState {
+                        it.copy(
+                            autoBackupEnabled = true,
+                            lastError = tokenResult.message
+                        )
+                    }
+                }
             }
         }
     }
 
-    fun restoreFullBackupFromPhoneUri(srcUri: Uri) {
+    fun refreshGoogleDriveBackupStatus() {
         viewModelScope.launch {
-            try {
-                val json = LocalDeviceStorageManager.readUtf8FromUri(getApplication(), srcUri)
-                applyRestoredBackupBundle(json)
-                showSnackbar(
-                    if (isArabic.value) "تمت الاستعادة الحرفية من ذاكرة الهاتف بنجاح ✨"
-                    else "Restored verbatim from phone storage ✨"
+            val app = getApplication<Application>()
+            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+                is DriveTokenResult.Authorized -> {
+                    val info = GoogleDriveBackupRepository.findLatestBackup(tokenResult.accessToken).getOrNull()
+                    updateDriveState { cur ->
+                        val bestTime = maxOf(cur.lastBackupAt, info?.modifiedTimeMs ?: 0L)
+                        val bestSize = info?.sizeBytes?.takeIf { it > 0L } ?: cur.lastBackupSizeBytes
+                        cur.copy(
+                            isAuthorized = true,
+                            needsConsent = false,
+                            lastBackupAt = bestTime,
+                            lastBackupSizeBytes = bestSize,
+                            lastError = null
+                        )
+                    }
+                    if (driveBackupState.value.autoBackupEnabled) {
+                        GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+                    }
+                }
+                is DriveTokenResult.NeedsConsent -> {
+                    updateDriveState {
+                        it.copy(isAuthorized = false, needsConsent = true)
+                    }
+                }
+                is DriveTokenResult.Failed -> Unit
+            }
+        }
+    }
+
+    fun backUpToGoogleDriveNow() {
+        if (driveBackupState.value.isBusy || driveBackupState.value.isRestoring) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            updateDriveState { it.copy(isBusy = true, isRestoring = false, lastError = null) }
+            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+                is DriveTokenResult.NeedsConsent -> {
+                    pendingDriveAction = DrivePendingAction.BACKUP_NOW
+                    updateDriveState {
+                        it.copy(isBusy = false, isAuthorized = false, needsConsent = true)
+                    }
+                    pendingDriveConsentIntent.value = tokenResult.pendingIntent
+                }
+                is DriveTokenResult.Failed -> {
+                    updateDriveState { it.copy(isBusy = false, lastError = tokenResult.message) }
+                    showSnackbar(
+                        translateText(
+                            appLanguage.value,
+                            ar = "تعذر الاتصال بـ Google Drive: ${tokenResult.message}",
+                            fr = "Connexion Google Drive impossible : ${tokenResult.message}",
+                            en = "Google Drive authorization failed: ${tokenResult.message}",
+                            tzm = "Yella wugur deg Google Drive: ${tokenResult.message}"
+                        )
+                    )
+                }
+                is DriveTokenResult.Authorized -> {
+                    performDriveBackupWithToken(tokenResult.accessToken)
+                }
+            }
+        }
+    }
+
+    fun restoreFromGoogleDriveNow() {
+        if (driveBackupState.value.isBusy || driveBackupState.value.isRestoring) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            updateDriveState { it.copy(isBusy = true, isRestoring = true, lastError = null) }
+            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+                is DriveTokenResult.NeedsConsent -> {
+                    pendingDriveAction = DrivePendingAction.RESTORE_NOW
+                    updateDriveState {
+                        it.copy(isBusy = false, isRestoring = false, isAuthorized = false, needsConsent = true)
+                    }
+                    pendingDriveConsentIntent.value = tokenResult.pendingIntent
+                }
+                is DriveTokenResult.Failed -> {
+                    updateDriveState {
+                        it.copy(isBusy = false, isRestoring = false, lastError = tokenResult.message)
+                    }
+                    showSnackbar(
+                        translateText(
+                            appLanguage.value,
+                            ar = "تعذر الاتصال بـ Google Drive: ${tokenResult.message}",
+                            fr = "Connexion Google Drive impossible : ${tokenResult.message}",
+                            en = "Google Drive authorization failed: ${tokenResult.message}",
+                            tzm = "Yella wugur deg Google Drive: ${tokenResult.message}"
+                        )
+                    )
+                }
+                is DriveTokenResult.Authorized -> {
+                    performDriveRestoreWithToken(tokenResult.accessToken)
+                }
+            }
+        }
+    }
+
+    fun consumePendingDriveConsentIntent() {
+        pendingDriveConsentIntent.value = null
+    }
+
+    fun onGoogleDriveConsentLaunchFailed(errorMessage: String?) {
+        pendingDriveAction = null
+        updateDriveState {
+            it.copy(
+                isBusy = false,
+                isRestoring = false,
+                lastError = errorMessage ?: "Unable to launch Google Drive consent"
+            )
+        }
+    }
+
+    fun onGoogleDriveConsentResult(data: Intent?, isCancelled: Boolean) {
+        val action = pendingDriveAction
+        pendingDriveAction = null
+        if (isCancelled || data == null) {
+            updateDriveState {
+                it.copy(isBusy = false, isRestoring = false)
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تم إلغاء إذن Google Drive",
+                    fr = "Autorisation Google Drive annulée",
+                    en = "Google Drive permission cancelled",
+                    tzm = "Tasiregt n Google Drive tettwasefsex"
                 )
-            } catch (e: Exception) {
-                showSnackbar(
-                    if (isArabic.value) "ملف غير صالح للاستعادة: ${e.localizedMessage}"
-                    else "Invalid backup file: ${e.localizedMessage}"
+            )
+            return
+        }
+
+        val app = getApplication<Application>()
+        val tokenResult = GoogleDriveBackupRepository.extractTokenFromIntent(app, data)
+        val token = tokenResult.getOrNull()
+        if (token.isNullOrBlank()) {
+            val msg = tokenResult.exceptionOrNull()?.localizedMessage ?: "Authorization failed"
+            updateDriveState { it.copy(isBusy = false, isRestoring = false, lastError = msg) }
+            showSnackbar(msg)
+            return
+        }
+
+        updateDriveState {
+            it.copy(
+                isAuthorized = true,
+                needsConsent = false,
+                lastError = null
+            )
+        }
+        if (driveBackupState.value.autoBackupEnabled) {
+            GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+        }
+
+        viewModelScope.launch {
+            when (action) {
+                DrivePendingAction.RESTORE_NOW -> performDriveRestoreWithToken(token)
+                DrivePendingAction.BACKUP_NOW,
+                DrivePendingAction.ENABLE_AUTO,
+                null -> performDriveBackupWithToken(token)
+            }
+        }
+    }
+
+    private suspend fun performDriveBackupWithToken(accessToken: String) {
+        val app = getApplication<Application>()
+        updateDriveState { it.copy(isBusy = true, isRestoring = false, lastError = null) }
+        try {
+            val json = buildCurrentFullBackupJson()
+            val info = GoogleDriveBackupRepository.uploadBackupJson(
+                accessToken = accessToken,
+                jsonContent = json
+            ).getOrThrow()
+
+            val now = info.modifiedTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+            val sizeBytes = info.sizeBytes.takeIf { it > 0L }
+                ?: json.toByteArray(Charsets.UTF_8).size.toLong()
+            updateDriveState {
+                it.copy(
+                    isAuthorized = true,
+                    needsConsent = false,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastBackupAt = now,
+                    lastBackupSizeBytes = sizeBytes,
+                    lastError = null
                 )
             }
+            if (driveBackupState.value.autoBackupEnabled) {
+                GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تم حفظ النسخة الاحتياطية في Google Drive ☁️✨",
+                    fr = "Sauvegarde enregistrée sur Google Drive ☁️✨",
+                    en = "Backup saved to Google Drive ☁️✨",
+                    tzm = "Asekles yettwasekles deg Google Drive ☁️✨"
+                )
+            )
+        } catch (unauth: DriveUnauthorizedException) {
+            updateDriveState {
+                it.copy(
+                    isAuthorized = false,
+                    needsConsent = true,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastError = unauth.message
+                )
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "انتهت صلاحية إذن Google Drive — أعد الضغط للموافقة",
+                    fr = "Autorisation Google Drive expirée — appuyez à nouveau",
+                    en = "Google Drive authorization expired — tap again to reconnect",
+                    tzm = "Tasiregt n Google Drive tfuk — senned tikkelt-nniḍen"
+                )
+            )
+        } catch (e: Exception) {
+            val msg = e.localizedMessage ?: "Drive backup failed"
+            updateDriveState {
+                it.copy(
+                    isAuthorized = true,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastError = msg
+                )
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تعذر النسخ إلى Google Drive: $msg",
+                    fr = "Échec de sauvegarde Drive : $msg",
+                    en = "Drive backup failed: $msg",
+                    tzm = "Yella wugur deg usekles Drive: $msg"
+                )
+            )
+        }
+    }
+
+    private suspend fun performDriveRestoreWithToken(accessToken: String) {
+        updateDriveState { it.copy(isBusy = true, isRestoring = true, lastError = null) }
+        try {
+            val latest = GoogleDriveBackupRepository.findLatestBackup(accessToken).getOrThrow()
+            if (latest == null || latest.fileId.isBlank()) {
+                updateDriveState {
+                    it.copy(
+                        isAuthorized = true,
+                        needsConsent = false,
+                        isBusy = false,
+                        isRestoring = false,
+                        lastError = null
+                    )
+                }
+                showSnackbar(
+                    translateText(
+                        appLanguage.value,
+                        ar = "لا توجد نسخة احتياطية في Google Drive بعد",
+                        fr = "Aucune sauvegarde trouvée sur Google Drive",
+                        en = "No backup found in Google Drive yet",
+                        tzm = "Ulac asekles deg Google Drive ar tura"
+                    )
+                )
+                return
+            }
+
+            val json = GoogleDriveBackupRepository.downloadBackupJson(
+                accessToken = accessToken,
+                fileId = latest.fileId
+            ).getOrThrow()
+
+            applyRestoredBackupBundle(json)
+            updateDriveState { cur ->
+                cur.copy(
+                    isAuthorized = true,
+                    needsConsent = false,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastBackupAt = maxOf(cur.lastBackupAt, latest.modifiedTimeMs),
+                    lastBackupSizeBytes = latest.sizeBytes.takeIf { it > 0L } ?: cur.lastBackupSizeBytes,
+                    lastError = null
+                )
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تمت استعادة النسخة الاحتياطية من Google Drive بنجاح ✨",
+                    fr = "Sauvegarde restaurée depuis Google Drive ✨",
+                    en = "Restored backup from Google Drive ✨",
+                    tzm = "Tririt seg Google Drive tedda akken iwata ✨"
+                )
+            )
+        } catch (unauth: DriveUnauthorizedException) {
+            updateDriveState {
+                it.copy(
+                    isAuthorized = false,
+                    needsConsent = true,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastError = unauth.message
+                )
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "انتهت صلاحية إذن Google Drive — أعد الضغط للموافقة",
+                    fr = "Autorisation Google Drive expirée — appuyez à nouveau",
+                    en = "Google Drive authorization expired — tap again to reconnect",
+                    tzm = "Tasiregt n Google Drive tfuk — senned tikkelt-nniḍen"
+                )
+            )
+        } catch (e: Exception) {
+            val msg = e.localizedMessage ?: "Drive restore failed"
+            updateDriveState {
+                it.copy(
+                    isBusy = false,
+                    isRestoring = false,
+                    lastError = msg
+                )
+            }
+            showSnackbar(
+                translateText(
+                    appLanguage.value,
+                    ar = "تعذرت الاستعادة من Google Drive: $msg",
+                    fr = "Échec de restauration Drive : $msg",
+                    en = "Drive restore failed: $msg",
+                    tzm = "Yella wugur deg tririt Drive: $msg"
+                )
+            )
         }
     }
 
     private suspend fun buildCurrentFullBackupJson(): String = withContext(Dispatchers.IO) {
         val notes = db.noteDao().getAllNotesOnce()
         val vault = vaultDao.getAllVaultItemsOnce()
+        val folders = noteFolderDao.getAllFoldersOnce()
         LocalDeviceStorageManager.buildAndPersistFullBackupJson(
             context = getApplication(),
             settings = currentSettingsSnapshot(),
             notes = notes,
-            vaultItems = vault
+            vaultItems = vault,
+            folders = folders
         )
     }
 
@@ -3955,6 +4389,68 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         bundle.settings?.let { restoredSettings ->
             withContext(Dispatchers.Main) {
                 applyRestoredSettings(restoredSettings, fromRemote = false)
+            }
+        }
+
+        // Restore folders topologically (parents before children) and track ID remap for notes
+        val existingFolders = noteFolderDao.getAllFoldersOnce().toMutableList()
+        val folderIdRemap = HashMap<Long, Long>()
+        val remainingFolders = bundle.folders.toMutableList()
+        val bundleFolderIds = bundle.folders.map { it.id }.toHashSet()
+        var madeProgress = true
+        while (remainingFolders.isNotEmpty() && madeProgress) {
+            madeProgress = false
+            val iterator = remainingFolders.iterator()
+            while (iterator.hasNext()) {
+                val folder = iterator.next()
+                val parentId = folder.parentFolderId
+                val canPlace = parentId == null ||
+                    folderIdRemap.containsKey(parentId) ||
+                    (parentId !in bundleFolderIds)
+                if (canPlace) {
+                    val mappedParentId = when {
+                        parentId == null -> null
+                        folderIdRemap.containsKey(parentId) -> folderIdRemap[parentId]
+                        else -> null
+                    }
+                    val existingMatch = existingFolders.firstOrNull {
+                        it.name == folder.name && it.parentFolderId == mappedParentId
+                    }
+                    val targetId = if (existingMatch != null) {
+                        existingMatch.id
+                    } else {
+                        val toInsert = folder.copy(id = 0L, parentFolderId = mappedParentId)
+                        val newId = noteFolderDao.insertFolder(toInsert)
+                        if (newId > 0L) {
+                            existingFolders.add(toInsert.copy(id = newId))
+                        }
+                        newId
+                    }
+                    if (folder.id > 0L && targetId > 0L) {
+                        folderIdRemap[folder.id] = targetId
+                    }
+                    iterator.remove()
+                    madeProgress = true
+                }
+            }
+        }
+        // Any remaining cyclic/orphaned folders get attached safely at root level
+        remainingFolders.forEach { folder ->
+            val existingMatch = existingFolders.firstOrNull {
+                it.name == folder.name && it.parentFolderId == null
+            }
+            val targetId = if (existingMatch != null) {
+                existingMatch.id
+            } else {
+                val toInsert = folder.copy(id = 0L, parentFolderId = null)
+                val newId = noteFolderDao.insertFolder(toInsert)
+                if (newId > 0L) {
+                    existingFolders.add(toInsert.copy(id = newId))
+                }
+                newId
+            }
+            if (folder.id > 0L && targetId > 0L) {
+                folderIdRemap[folder.id] = targetId
             }
         }
 
@@ -3975,8 +4471,12 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 } else {
                     note.sortOrder
                 }
+                val remappedFolderId = note.folderId?.let { origId ->
+                    folderIdRemap[origId] ?: origId.takeIf { id -> existingFolders.any { it.id == id } }
+                }
                 val prepared = note.copy(
                     id = 0L,
+                    folderId = remappedFolderId,
                     sortOrder = resolvedSortOrder,
                     syncId = note.syncId.ifBlank { UUID.randomUUID().toString() }
                 )
@@ -4009,6 +4509,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 runCatching { FirebaseSyncRepository.upsertVaultItemIfAbsent(getApplication(), uid, materialized) }
             }
         }
+        vaultMetaRevision.value += 1L
     }
 
     fun setBiometricEnabled(enabled: Boolean) {
@@ -4229,6 +4730,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             if (createdId > 0L) {
+                scheduleDebouncedDriveBackupIfEnabled()
                 showSnackbar(
                     translateText(
                         appLanguage.value,
@@ -4255,6 +4757,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 )
             }
+            scheduleDebouncedDriveBackupIfEnabled()
             showSnackbar(
                 translateText(
                     appLanguage.value,
@@ -4274,6 +4777,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 repository.reassignFolderForNotes(folder.id, folder.parentFolderId)
                 noteFolderDao.deleteFolderById(folder.id)
             }
+            scheduleDebouncedDriveBackupIfEnabled()
             if (selectedFolderId.value == folder.id) {
                 selectedFolderId.value = folder.parentFolderId
             }
@@ -4605,6 +5109,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openSettingsDrawer() {
         isSettingsDrawerOpen.value = true
+        if (driveBackupState.value.isAuthorized) {
+            refreshGoogleDriveBackupStatus()
+        }
     }
 
     fun closeSettingsDrawer() {

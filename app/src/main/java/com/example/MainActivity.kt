@@ -1,12 +1,16 @@
 package com.example
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -203,6 +207,8 @@ class MainActivity : FragmentActivity() {
             val signInErrorMessage by viewModel.authErrorMessage.collectAsState()
             val signInInfoMessage by viewModel.authInfoMessage.collectAsState()
             val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsState()
+            val driveBackupState by viewModel.driveBackupState.collectAsState()
+            val pendingDriveConsentIntent by viewModel.pendingDriveConsentIntent.collectAsState()
             val showAuthDialog by viewModel.showAuthDialog.collectAsState()
             val showPremiumUpgradeDialog by viewModel.showPremiumUpgradeDialog.collectAsState()
             val isPremium by viewModel.isPremium.collectAsState()
@@ -286,6 +292,28 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(isVaultOpen) {
                 if (!isVaultOpen) {
                     biometricAuthManager.cancelPrompt(tag = "vault")
+                }
+            }
+
+            val driveConsentLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                viewModel.onGoogleDriveConsentResult(
+                    data = result.data,
+                    isCancelled = result.resultCode != Activity.RESULT_OK
+                )
+            }
+
+            LaunchedEffect(pendingDriveConsentIntent) {
+                val consentIntent = pendingDriveConsentIntent ?: return@LaunchedEffect
+                viewModel.consumePendingDriveConsentIntent()
+                AppLockSuppression.markExternalSystemFlow()
+                runCatching {
+                    driveConsentLauncher.launch(
+                        IntentSenderRequest.Builder(consentIntent.intentSender).build()
+                    )
+                }.onFailure { err ->
+                    viewModel.onGoogleDriveConsentLaunchFailed(err.localizedMessage)
                 }
             }
 
@@ -639,11 +667,15 @@ class MainActivity : FragmentActivity() {
                                                     viewModel.closeAccountScreen()
                                                     viewModel.signOutFirebase()
                                                 },
-                                                onExportLocalBackup = { uri ->
-                                                    viewModel.exportFullBackupToPhoneUri(uri)
+                                                driveBackupState = driveBackupState,
+                                                onToggleDriveAutoBackup = { enabled ->
+                                                    viewModel.setDriveAutoBackupEnabled(enabled)
                                                 },
-                                                onImportLocalBackup = { uri ->
-                                                    viewModel.restoreFullBackupFromPhoneUri(uri)
+                                                onBackupToDriveNow = {
+                                                    viewModel.backUpToGoogleDriveNow()
+                                                },
+                                                onRestoreFromDriveNow = {
+                                                    viewModel.restoreFromGoogleDriveNow()
                                                 },
                                                 snackbarMessage = snackbarMessage,
                                                 onClearSnackbar = { viewModel.clearSnackbar() },
