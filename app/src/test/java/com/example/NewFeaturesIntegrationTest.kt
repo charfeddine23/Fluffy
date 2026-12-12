@@ -578,7 +578,7 @@ class NewFeaturesIntegrationTest {
             .getUnclippedBoundsInRoot()
         composeRule.onNodeWithText("Inspect Top").assertIsDisplayed()
 
-        assertTrue("Compact canvas height <= 300dp", (canvasBounds.bottom - canvasBounds.top) <= 305.dp)
+        assertTrue("Canvas fills available height (${canvasBounds.bottom - canvasBounds.top})", (canvasBounds.bottom - canvasBounds.top) >= 220.dp)
         assertTrue("Summary card fits inside 640dp (${summaryBounds.bottom})", summaryBounds.bottom <= 640.dp)
         assertTrue("Inspect button fits inside 640dp (${inspectBtnBounds.bottom})", inspectBtnBounds.bottom <= 640.dp)
 
@@ -587,6 +587,50 @@ class NewFeaturesIntegrationTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue("Selected card fits inside 640dp (${selectedCardBounds.bottom})", selectedCardBounds.bottom <= 640.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h880dp-mdpi")
+    fun `knowledge graph expands canvas to fill standard phone screen within safe bounds`() {
+        val sampleNotes = listOf(
+            NoteEntity(id = 1L, syncId = "g1", title = "Project Alpha", content = "#design [[Roadmap]]"),
+            NoteEntity(id = 2L, syncId = "g2", title = "Roadmap", content = "#planning #design")
+        )
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    Box(modifier = Modifier.width(412.dp).height(880.dp)) {
+                        KnowledgeGraphSheet(
+                            visible = true,
+                            notes = sampleNotes,
+                            isDark = true,
+                            isArabic = false,
+                            isPremium = true,
+                            onRequestPremiumUpgrade = {},
+                            onOpenNote = {},
+                            onFilterByTag = {},
+                            onDismiss = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        val dialogBounds = composeRule.onNodeWithTag("knowledge_graph_dialog")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val canvasBounds = composeRule.onNodeWithTag("knowledge_graph_canvas")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val summaryBounds = composeRule.onNodeWithTag("knowledge_graph_summary_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue("Dialog fills width (${dialogBounds.right})", dialogBounds.right <= 412.dp && dialogBounds.left >= 0.dp)
+        assertTrue("Canvas expands >= 450dp on 880dp phone (${canvasBounds.bottom - canvasBounds.top})", (canvasBounds.bottom - canvasBounds.top) >= 450.dp)
+        assertTrue("Summary card fits cleanly inside 880dp (${summaryBounds.bottom})", summaryBounds.bottom <= 880.dp)
     }
 
     @Test

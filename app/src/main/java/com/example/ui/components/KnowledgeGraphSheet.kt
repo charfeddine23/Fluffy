@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.view.ViewGroup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,17 +15,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +54,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +75,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -83,6 +89,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.data.model.GlassTint
 import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteBacklinkCodec
@@ -372,10 +381,30 @@ fun KnowledgeGraphSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = true
+            decorFitsSystemWindows = false
         )
     ) {
-        BoxWithConstraints(
+        val dialogView = LocalView.current
+        val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            if (dialogWindow != null) {
+                runCatching {
+                    WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+                    dialogWindow.setLayout(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    dialogWindow.setDimAmount(0f)
+                    dialogWindow.setBackgroundDrawableResource(android.R.color.transparent)
+                    WindowInsetsControllerCompat(dialogWindow, dialogView).apply {
+                        isAppearanceLightStatusBars = !effectiveDark
+                        isAppearanceLightNavigationBars = !effectiveDark
+                    }
+                }
+            }
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
@@ -387,23 +416,27 @@ fun KnowledgeGraphSheet(
                         )
                     )
                 )
-                .safeDrawingPadding()
-                .imePadding()
         ) {
-            val isCompactPhone = maxWidth < 380.dp
-            val isWidePane = maxWidth >= 720.dp
-            val outerPad = if (isCompactPhone) 10.dp else 16.dp
-            val portraitCanvasHeight = (maxHeight * 0.32f).coerceIn(180.dp, 280.dp)
-
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .align(Alignment.Center)
                     .fillMaxSize()
-                    .widthIn(max = if (isWidePane) 1080.dp else 620.dp)
-                    .padding(horizontal = outerPad, vertical = 6.dp)
-                    .testTag("knowledge_graph_dialog"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
             ) {
+                val availableHeight = maxHeight
+                val isCompactPhone = maxWidth < 380.dp
+                val isWidePane = maxWidth >= 600.dp
+                val isUltraShortViewport = availableHeight < 470.dp
+                val outerPad = if (isCompactPhone) 10.dp else 12.dp
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxSize()
+                        .then(if (isWidePane) Modifier.widthIn(max = 1280.dp) else Modifier.fillMaxWidth())
+                        .padding(horizontal = outerPad, vertical = 6.dp)
+                        .testTag("knowledge_graph_dialog"),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                 // 1. Responsive Top Header Bar (never overflows horizontally)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -755,18 +788,33 @@ fun KnowledgeGraphSheet(
                         }
                     }
                 } else {
-                    Column(
-                        modifier = Modifier
+                    val portraitContainerModifier = if (isUltraShortViewport) {
+                        Modifier
                             .weight(1f)
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(bottom = 8.dp),
+                    } else {
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    }
+                    val canvasModifier = if (isUltraShortViewport) {
+                        Modifier
+                            .fillMaxWidth()
+                            .height((availableHeight * 0.56f).coerceAtLeast(210.dp))
+                    } else {
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 220.dp)
+                    }
+
+                    Column(
+                        modifier = portraitContainerModifier,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         GraphConstellationCanvasCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(portraitCanvasHeight),
+                            modifier = canvasModifier,
                             filteredNodes = filteredNodes,
                             filteredEdges = filteredEdges,
                             selectedNodeId = selectedNodeId,
@@ -830,6 +878,7 @@ fun KnowledgeGraphSheet(
                             onRequestPremiumUpgrade = onRequestPremiumUpgrade
                         )
                     }
+                }
                 }
             }
         }
@@ -1519,8 +1568,8 @@ private fun GraphInspectorPanel(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1551,7 +1600,7 @@ private fun GraphInspectorPanel(
                     ),
                     fontSize = 11.sp,
                     color = preset.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (topHubNodes.isNotEmpty()) {
