@@ -90,7 +90,8 @@ import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseUserInfo
 import com.example.ui.components.AccountTierBadge
-import com.example.ui.components.AdminPremiumRequestsCard
+import com.example.ui.components.AdminConsoleActionButton
+import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.AvatarPickerSheet
 import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.components.ProfileAvatar
@@ -581,54 +582,26 @@ fun AccountProfileScreen(
                         }
                     }
 
-                    // 1B. ROYAL LUXURY PREMIUM ACTIVATION CARD
-                    AnimatedVisibility(
-                        visible = contentVisible,
-                        enter = fadeIn(tween(470, delayMillis = 50)) + slideInVertically(
-                            initialOffsetY = { 30 },
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
-                        )
-                    ) {
-                        LuxuryPremiumProfileCard(
-                            isPremium = isPremium,
-                            isDark = isDark,
-                            isArabic = isArabic,
-                            isCloudLinked = isLinked,
-                            ownRequest = ownPremiumRequest,
-                            isSubmittingRequest = isSubmittingPremiumRequest,
-                            onRequestAuth = onOpenAuthDialog,
-                            onSubmitActivationRequest = onSubmitPremiumRequest,
-                            onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
-                            onOpenFullDetails = onOpenPremiumUpgrade,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 520.dp)
-                        )
-                    }
-
-                    val showAdminConsole = isAdminUser ||
-                        AdminAccountPolicy.isAdminEmail(currentUser?.email, secondaryAdmins.map { it.email }.toSet())
-                    if (showAdminConsole) {
+                    // 1B. FLUFFY CROWN VIP CARD (Non-Premium accounts only)
+                    if (!isPremium) {
                         AnimatedVisibility(
                             visible = contentVisible,
-                            enter = fadeIn(tween(500, delayMillis = 70)) + slideInVertically(
-                                initialOffsetY = { 40 },
+                            enter = fadeIn(tween(470, delayMillis = 50)) + slideInVertically(
+                                initialOffsetY = { 30 },
                                 animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
                             )
                         ) {
-                            AdminPremiumRequestsCard(
-                                requests = adminPremiumRequests,
-                                reviewingUserId = reviewingRequestUserId,
+                            LuxuryPremiumProfileCard(
+                                isPremium = false,
                                 isDark = isDark,
                                 isArabic = isArabic,
-                                onReviewRequest = onReviewPremiumRequest,
-                                onReviewRequestDetailed = onReviewPremiumRequestDetailed,
-                                onDeleteRequest = onDeletePremiumRequest,
-                                isPrimaryAdmin = isPrimaryAdmin,
-                                secondaryAdmins = secondaryAdmins,
-                                isManagingAdmins = isManagingAdmins,
-                                onAddSecondaryAdmin = onAddSecondaryAdmin,
-                                onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                                isCloudLinked = isLinked,
+                                ownRequest = ownPremiumRequest,
+                                isSubmittingRequest = isSubmittingPremiumRequest,
+                                onRequestAuth = onOpenAuthDialog,
+                                onSubmitActivationRequest = onSubmitPremiumRequest,
+                                onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
+                                onOpenFullDetails = onOpenPremiumUpgrade,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 520.dp)
@@ -636,11 +609,188 @@ fun AccountProfileScreen(
                         }
                     }
 
-                    // 2. CLOUD SYNC & LINK CARD (Clean — without "حساب Google و Firebase" title)
+                    val showAdminConsole = isAdminUser ||
+                        AdminAccountPolicy.isAdminEmail(currentUser?.email, secondaryAdmins.map { it.email }.toSet())
+                    if (showAdminConsole) {
+                        var showAdminConsolePage by remember { mutableStateOf(false) }
+                        val pendingRequestsCount = adminPremiumRequests.count {
+                            it.parsedStatus == com.example.data.model.PremiumRequestStatus.PENDING
+                        }
+
+                        AnimatedVisibility(
+                            visible = contentVisible,
+                            enter = fadeIn(tween(500, delayMillis = 70)) + slideInVertically(
+                                initialOffsetY = { 40 },
+                                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
+                            )
+                        ) {
+                            AdminConsoleActionButton(
+                                pendingCount = pendingRequestsCount,
+                                totalCount = adminPremiumRequests.size,
+                                isDark = isDark,
+                                isArabic = isArabic,
+                                onClick = { showAdminConsolePage = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 520.dp)
+                            )
+                        }
+
+                        AdminConsoleDialog(
+                            visible = showAdminConsolePage,
+                            requests = adminPremiumRequests,
+                            reviewingUserId = reviewingRequestUserId,
+                            isDark = isDark,
+                            isArabic = isArabic,
+                            onReviewRequest = onReviewPremiumRequest,
+                            onReviewRequestDetailed = onReviewPremiumRequestDetailed,
+                            onDeleteRequest = onDeletePremiumRequest,
+                            isPrimaryAdmin = isPrimaryAdmin,
+                            secondaryAdmins = secondaryAdmins,
+                            isManagingAdmins = isManagingAdmins,
+                            onAddSecondaryAdmin = onAddSecondaryAdmin,
+                            onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                            onDismiss = { showAdminConsolePage = false }
+                        )
+                    }
+
+                    // 2. LOCAL BACKUP SECTION ("النسخ الإحتياطي المحلي" — NO Toggle Switch)
                     AnimatedVisibility(
                         visible = contentVisible,
-                        enter = fadeIn(tween(520, delayMillis = 90)) + slideInVertically(
-                            initialOffsetY = { 50 },
+                        enter = fadeIn(tween(550, delayMillis = 110)) + slideInVertically(
+                            initialOffsetY = { 55 },
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
+                        )
+                    ) {
+                        LiquidGlassCard(
+                            isDark = isDark,
+                            tint = GlassTint.EMERALD,
+                            shape = RoundedCornerShape(26.dp),
+                            borderWidth = 1.4.dp,
+                            customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 520.dp)
+                                .testTag("account_local_backup_card")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.SdStorage,
+                                            contentDescription = null,
+                                            tint = emeraldTint,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isArabic) "النسخ الإحتياطي المحلي" else "Local Backup",
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor
+                                        )
+                                        Text(
+                                            text = if (isArabic)
+                                                "حفظ واستعادة نسخة احتياطية على الهاتف"
+                                            else
+                                                "Save & restore backup on device",
+                                            fontSize = 11.5.sp,
+                                            color = metaColor
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("local_backup_export_button")
+                                            .clip(CircleShape)
+                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
+                                            .border(1.dp, emeraldBase.copy(alpha = 0.35f), CircleShape)
+                                            .clickable {
+                                                AppLockSuppression.markExternalSystemFlow()
+                                                exportBackupLauncher.launch("Fluffy_Backup_${System.currentTimeMillis()}.json")
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Save,
+                                            contentDescription = null,
+                                            tint = emeraldTint,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isArabic) "حفظ نسخة بالهاتف" else "Save to Phone",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = emeraldTint
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("local_backup_import_button")
+                                            .clip(CircleShape)
+                                            .background(amberTint.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
+                                            .border(1.dp, amberTint.copy(alpha = 0.35f), CircleShape)
+                                            .clickable {
+                                                AppLockSuppression.markExternalSystemFlow()
+                                                importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FolderOpen,
+                                            contentDescription = null,
+                                            tint = amberTint,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isArabic) "استعادة من الهاتف" else "Load Backup",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = amberTint
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. CLOUD SYNC & LINK CARD (Bottom of Account Container)
+                    AnimatedVisibility(
+                        visible = contentVisible,
+                        enter = fadeIn(tween(600, delayMillis = 160)) + slideInVertically(
+                            initialOffsetY = { 70 },
                             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
                         )
                     ) {
@@ -656,6 +806,7 @@ fun AccountProfileScreen(
                                     color = lightPrimary.copy(alpha = 0.42f),
                                     shape = RoundedCornerShape(26.dp)
                                 )
+                                .testTag("account_cloud_sync_card")
                         ) {
                             LiquidGlassCard(
                                 isDark = isDark,
@@ -844,137 +995,6 @@ fun AccountProfileScreen(
                                                 )
                                             }
                                         }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. LOCAL BACKUP SECTION ("النسخ الإحتياطي المحلي" — NO Toggle Switch)
-                    AnimatedVisibility(
-                        visible = contentVisible,
-                        enter = fadeIn(tween(600, delayMillis = 160)) + slideInVertically(
-                            initialOffsetY = { 70 },
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
-                        )
-                    ) {
-                        LiquidGlassCard(
-                            isDark = isDark,
-                            tint = GlassTint.EMERALD,
-                            shape = RoundedCornerShape(26.dp),
-                            borderWidth = 1.4.dp,
-                            customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 520.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.SdStorage,
-                                            contentDescription = null,
-                                            tint = emeraldTint,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (isArabic) "النسخ الإحتياطي المحلي" else "Local Backup",
-                                            fontSize = 14.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = textColor
-                                        )
-                                        Text(
-                                            text = if (isArabic)
-                                                "حفظ واستعادة نسخة احتياطية على الهاتف"
-                                            else
-                                                "Save & restore backup on device",
-                                            fontSize = 11.5.sp,
-                                            color = metaColor
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("local_backup_export_button")
-                                            .clip(CircleShape)
-                                            .background(emeraldBase.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
-                                            .border(1.dp, emeraldBase.copy(alpha = 0.35f), CircleShape)
-                                            .clickable {
-                                                AppLockSuppression.markExternalSystemFlow()
-                                                exportBackupLauncher.launch("Fluffy_Backup_${System.currentTimeMillis()}.json")
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Save,
-                                            contentDescription = null,
-                                            tint = emeraldTint,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isArabic) "حفظ نسخة بالهاتف" else "Save to Phone",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = emeraldTint
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("local_backup_import_button")
-                                            .clip(CircleShape)
-                                            .background(amberTint.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
-                                            .border(1.dp, amberTint.copy(alpha = 0.35f), CircleShape)
-                                            .clickable {
-                                                AppLockSuppression.markExternalSystemFlow()
-                                                importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.FolderOpen,
-                                            contentDescription = null,
-                                            tint = amberTint,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isArabic) "استعادة من الهاتف" else "Load Backup",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = amberTint
-                                        )
                                     }
                                 }
                             }

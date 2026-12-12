@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -25,19 +26,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AddModerator
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -65,6 +76,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -95,6 +107,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.GlassTint
@@ -102,7 +116,9 @@ import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
 import com.example.data.model.PremiumRequestStatus
 import com.example.ui.glass.FluffyButton
+import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
@@ -331,11 +347,7 @@ fun LuxuryPremiumProfileCard(
 
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = if (isPremium) {
-                                    tr("عضوية Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP")
-                                } else {
-                                    tr("ترقية إلى Fluffy Premium", "Passer à Fluffy Premium", "Unlock Fluffy Premium", "Rmed Fluffy Premium")
-                                },
+                                text = tr("عضوية Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP", "Fluffy Crown VIP"),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = titleColor
@@ -846,6 +858,279 @@ fun LuxuryPremiumProfileCard(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact action button inside Account & Cloud that opens the Admin Console page.
+ */
+@Composable
+fun AdminConsoleActionButton(
+    pendingCount: Int,
+    totalCount: Int,
+    isDark: Boolean,
+    isArabic: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activePreset = LocalAppThemePreset.current
+    val effectiveDark = activePreset.isDark || isDark
+    val textColor = activePreset.onBackground
+    val metaColor = activePreset.onSurfaceVariant
+    val emerald = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val emeraldBase = if (effectiveDark) Color(0xFF10B981) else Color(0xFF059669)
+    val gold = Color(0xFFF59E0B)
+    val goldBright = Color(0xFFFFD54F)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .border(
+                width = 1.2.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        emerald.copy(alpha = 0.65f),
+                        goldBright.copy(alpha = 0.45f),
+                        emeraldBase.copy(alpha = 0.55f)
+                    )
+                ),
+                shape = RoundedCornerShape(20.dp)
+            )
+    ) {
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = GlassTint.EMERALD,
+            shape = RoundedCornerShape(20.dp),
+            borderWidth = 0.dp,
+            customFill = activePreset.surface.copy(alpha = if (effectiveDark) 0.80f else 0.92f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_console_open_btn")
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true),
+                    onClick = onClick
+                )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 60.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(emeraldBase.copy(alpha = 0.16f))
+                        .border(1.dp, emerald.copy(alpha = 0.42f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AdminPanelSettings,
+                        contentDescription = tr("لوحة المشرف", "Console Admin", "Admin Console", "Tanakaṭṭut n unebdad"),
+                        tint = emerald,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = tr("لوحة المشرف", "Console Admin", "Admin Console", "Tanakaṭṭut n unebdad"),
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (pendingCount > 0) {
+                            if (isArabic) "$pendingCount طلبات معلّقة • $totalCount إجمالي"
+                            else "$pendingCount pending • $totalCount total requests"
+                        } else {
+                            tr(
+                                "استقبال ومراجعة طلبات Premium",
+                                "Gérer les demandes Premium",
+                                "Review Premium requests & team admins",
+                                "Sefrek isutaren n Premium"
+                            )
+                        },
+                        fontSize = 11.5.sp,
+                        color = metaColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (pendingCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
+                            .clip(CircleShape)
+                            .background(gold.copy(alpha = 0.22f))
+                            .border(1.dp, gold.copy(alpha = 0.60f), CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .testTag("admin_console_btn_pending_badge"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (pendingCount > 99) "99+" else pendingCount.toString(),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (effectiveDark) goldBright else Color(0xFF92400E)
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = metaColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen edge-to-edge Admin Console page opened from Account & Cloud.
+ */
+@Composable
+fun AdminConsoleDialog(
+    visible: Boolean,
+    requests: List<PremiumRequestItem>,
+    reviewingUserId: String?,
+    isDark: Boolean,
+    isArabic: Boolean,
+    onReviewRequest: (targetUserId: String, approve: Boolean) -> Unit = { _, _ -> },
+    onReviewRequestDetailed: ((targetUserId: String, approve: Boolean, rejectionReason: String, planDuration: PremiumPlanDuration) -> Unit)? = null,
+    onDeleteRequest: ((targetUserId: String) -> Unit)? = null,
+    isPrimaryAdmin: Boolean = false,
+    secondaryAdmins: List<AdminAccountEntry> = emptyList(),
+    isManagingAdmins: Boolean = false,
+    onAddSecondaryAdmin: (String) -> Unit = {},
+    onRemoveSecondaryAdmin: (String) -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    if (!visible) return
+
+    val activePreset = LocalAppThemePreset.current
+    val effectiveDark = activePreset.isDark || isDark
+    val textColor = activePreset.onBackground
+    val metaColor = activePreset.onSurfaceVariant
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        BackHandler(onBack = onDismiss)
+
+        FrostedBackdrop(
+            isDark = effectiveDark,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("admin_console_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
+            ) {
+                // Top Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("admin_console_close_btn")
+                            .adaptiveGlassButtonSurface(
+                                shape = CircleShape,
+                                isDark = effectiveDark,
+                                fallbackBackground = activePreset.surfaceVariant.copy(alpha = 0.72f),
+                                fallbackBorderColor = metaColor.copy(alpha = 0.25f)
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = true),
+                                onClick = onDismiss
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = tr("رجوع", "Retour", "Back", "Uɣal"),
+                            tint = textColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("لوحة المشرف", "Console Admin", "Admin Console", "Tanakaṭṭut n unebdad"),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp,
+                                color = textColor
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = tr(
+                                "إدارة طلبات Premium والمشرفين",
+                                "Gérer les demandes Premium",
+                                "Manage Premium requests & admins",
+                                "Sefrek isutaren n Premium"
+                            ),
+                            fontSize = 12.sp,
+                            color = metaColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    AdminPremiumRequestsCard(
+                        requests = requests,
+                        reviewingUserId = reviewingUserId,
+                        isDark = effectiveDark,
+                        isArabic = isArabic,
+                        onReviewRequest = onReviewRequest,
+                        onReviewRequestDetailed = onReviewRequestDetailed,
+                        onDeleteRequest = onDeleteRequest,
+                        isPrimaryAdmin = isPrimaryAdmin,
+                        secondaryAdmins = secondaryAdmins,
+                        isManagingAdmins = isManagingAdmins,
+                        onAddSecondaryAdmin = onAddSecondaryAdmin,
+                        onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 560.dp)
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }

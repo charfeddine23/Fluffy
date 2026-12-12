@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -845,10 +846,23 @@ class NewFeaturesIntegrationTest {
         }
 
         composeRule.waitForIdle()
-        // Regular user MUST NOT see Admin console
+        // Regular (non-premium) user sees Fluffy Crown VIP and MUST NOT see Admin console button
+        composeRule.onNodeWithTag("luxury_premium_profile_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Fluffy Crown VIP").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_console_open_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
 
-        // Switch signed-in user to charfeddine23aa@gmail.com
+        // Cloud Sync card sits below Local Backup at bottom of container
+        // Fetch semantics bounds in same scroll position (scroll to bottom card once, or compare layout bounds)
+        composeRule.onNodeWithTag("account_cloud_sync_card").performScrollTo().assertIsDisplayed()
+        val localTop = composeRule.onNodeWithTag("account_local_backup_card").fetchSemanticsNode().boundsInRoot.top
+        val cloudTop = composeRule.onNodeWithTag("account_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Cloud Sync (top=$cloudTop) should be below Local Backup (top=$localTop)",
+            cloudTop > localTop
+        )
+
+        // Switch signed-in user to charfeddine23aa@gmail.com (isPremium = true, isAdmin = true)
         activeUser = FirebaseUserInfo(
             uid = "admin_uid",
             email = "charfeddine23aa@gmail.com",
@@ -857,16 +871,102 @@ class NewFeaturesIntegrationTest {
         )
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("admin_premium_requests_card").performScrollTo().assertIsDisplayed()
+        // Premium account hides Fluffy Crown VIP card and renders icon-only premium badge without "Premium" text pill
+        composeRule.onNodeWithTag("luxury_premium_profile_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("account_tier_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Premium").assertDoesNotExist()
+
+        // Admin Console is an action button that opens Admin Console page when tapped
+        composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("admin_console_open_btn").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("admin_console_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_premium_requests_card").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_request_item_u1").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("admin_approve_request_u1").performScrollTo().performClick()
         composeRule.onNodeWithTag("admin_reject_request_u2").performScrollTo().performClick()
 
         assertEquals(listOf("u1" to true, "u2" to false), reviewedDecisions)
+
+        composeRule.onNodeWithTag("admin_console_close_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_console_dialog").assertDoesNotExist()
     }
 
     @Test
-    fun `premium upgrade dialog sends activation request with selected plan without redeem code field`() {
+    fun `settings drawer account cloud removes edit profile button, gates VIP for non-premium, and puts cloud sync at bottom`() {
+        var premiumState by mutableStateOf(false)
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    Box(modifier = Modifier.width(420.dp).height(900.dp)) {
+                        SettingsDrawer(
+                            isOpen = true,
+                            onClose = {},
+                            isDark = true,
+                            isArabic = false,
+                            isGridView = true,
+                            isBiometricEnabled = false,
+                            onToggleBiometric = {},
+                            onLockAppNow = {},
+                            onToggleTheme = {},
+                            onToggleViewMode = {},
+                            isCloudSignedIn = true,
+                            isPremium = premiumState,
+                            isAdminUser = true,
+                            profileDisplayName = "Charfeddine",
+                            profileEmail = "charfeddine23aa@gmail.com",
+                            cloudSyncStatus = CloudSyncStatus.Synced(syncedCount = 5, lastSyncAt = 1_700_000_000_000L),
+                            initialSubPage = "ACCOUNT_CLOUD"
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // 1. Edit Photo & Name button removed
+        composeRule.onNodeWithTag("settings_profile_button").assertDoesNotExist()
+        composeRule.onNodeWithText("Edit Photo & Name").assertDoesNotExist()
+
+        // 3. Fluffy Crown VIP shown for non-premium account
+        composeRule.onNodeWithTag("luxury_premium_profile_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Fluffy Crown VIP").assertIsDisplayed()
+
+        // 4. Admin Console appears as an action button (not expanded inline)
+        composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("admin_console_open_btn").performScrollTo().assertIsDisplayed()
+
+        // 5. Cloud Sync Active moved below Local Backup at bottom of Account & Cloud container
+        composeRule.onNodeWithTag("settings_cloud_sync_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Cloud Sync Active").assertIsDisplayed()
+        val localTop = composeRule.onNodeWithTag("settings_local_backup_card").fetchSemanticsNode().boundsInRoot.top
+        val cloudTop = composeRule.onNodeWithTag("settings_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Cloud Sync (top=$cloudTop) must be below Local Backup (top=$localTop)",
+            cloudTop > localTop
+        )
+
+        // 2 & 3. Switching to Premium hides Fluffy Crown VIP and shows standalone Premium icon without container pill
+        premiumState = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("luxury_premium_profile_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("account_tier_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Premium Account").assertIsDisplayed()
+        composeRule.onNodeWithText("Premium").assertDoesNotExist()
+
+        // Tapping Admin Console button opens the full Admin Console page
+        composeRule.onNodeWithTag("admin_console_open_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_console_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_premium_requests_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun `premium upgrade dialog shows Fluffy Crown VIP gate and Request Premium action without redeem code field`() {
         var submittedNote: String? = null
         var submittedPlan: PremiumPlanDuration? = null
         composeRule.setContent {
@@ -890,6 +990,9 @@ class NewFeaturesIntegrationTest {
         }
 
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Fluffy Crown VIP").assertIsDisplayed()
+        composeRule.onNodeWithTag("premium_request_submit_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Request Premium").assertIsDisplayed()
         composeRule.onNodeWithTag("premium_redeem_code_input").assertDoesNotExist()
         composeRule.onNodeWithTag("dialog_plan_yearly").performScrollTo().performClick()
         composeRule.onNodeWithTag("premium_request_note_input").performScrollTo().performTextInput("Unlock please")

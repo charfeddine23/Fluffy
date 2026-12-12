@@ -101,68 +101,22 @@ fun AccountTierBadge(
     )
 
     if (isPremium) {
-        val goldBorderBrush = Brush.linearGradient(
-            colors = listOf(
-                Color(0xFFFFF3C4),
-                Color(0xFFF59E0B),
-                Color(0xFFFFE082),
-                Color(0xFFD97706),
-                Color(0xFFFFF8E1)
-            ),
-            start = Offset(shimmerOffset - 60f, 0f),
-            end = Offset(shimmerOffset + 120f, 90f)
-        )
-        val goldFillBrush = Brush.horizontalGradient(
-            colors = if (isDark) {
-                listOf(
-                    Color(0xFF451A03).copy(alpha = 0.92f),
-                    Color(0xFF78350F).copy(alpha = 0.88f),
-                    Color(0xFF451A03).copy(alpha = 0.92f)
-                )
-            } else {
-                listOf(
-                    Color(0xFFFFFBEB),
-                    Color(0xFFFEF3C7),
-                    Color(0xFFFDE68A)
-                )
-            }
-        )
-        val premiumTextColor = if (isDark) Color(0xFFFFE082) else Color(0xFF92400E)
-
-        Row(
+        Box(
             modifier = modifier
                 .minimumInteractiveComponentSize()
                 .testTag("account_tier_badge")
-                .shadow(
-                    elevation = 8.dp,
-                    shape = CircleShape,
-                    ambientColor = Color(0xFFF59E0B).copy(alpha = 0.45f),
-                    spotColor = Color(0xFFFBBF24).copy(alpha = 0.55f)
-                )
-                .clip(CircleShape)
-                .background(goldFillBrush)
-                .border(width = 1.6.dp, brush = goldBorderBrush, shape = CircleShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = true),
+                    indication = ripple(bounded = false, radius = 18.dp),
                     onClick = onClick
-                )
-                .padding(horizontal = 11.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = Icons.Default.WorkspacePremium,
                 contentDescription = if (isArabic) "حساب Premium" else "Premium Account",
                 tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = "Premium",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.4.sp,
-                color = premiumTextColor
+                modifier = Modifier.size(20.dp)
             )
         }
     } else {
@@ -406,7 +360,7 @@ fun PremiumUpgradeDialog(
                         }
                     } else {
                         Text(
-                            text = if (isArabic) "ترقية الحساب إلى Premium" else "Upgrade Account to Premium",
+                            text = if (isArabic) "عضوية Fluffy Crown VIP" else "Fluffy Crown VIP",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = titleColor,
@@ -415,9 +369,9 @@ fun PremiumUpgradeDialog(
 
                         Text(
                             text = if (isArabic) {
-                                "أرسل طلب تفعيل وضع Premium ليقوم الـ Admin بمراجعته والموافقة عليه وفتح جميع المزايا والخلفيات الـ 20."
+                                "هذه الميزة مخصصة لأعضاء Fluffy Crown VIP. أرسل طلب التفعيل ليتم قبولك وفتح جميع المزايا."
                             } else {
-                                "Send a Premium activation request. Once approved by the Admin, all 20 luxury themes and features unlock automatically."
+                                "Unlock Fluffy Crown VIP to access this feature. Send an activation request for Admin approval."
                             },
                             fontSize = 13.sp,
                             color = bodyColor,
@@ -732,7 +686,7 @@ fun PremiumUpgradeDialog(
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isArabic) "إرسال طلب التفعيل" else "Send Request",
+                                        text = if (isArabic) "طلب تفعيل Premium" else "Request Premium",
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.ExtraBold
                                     )

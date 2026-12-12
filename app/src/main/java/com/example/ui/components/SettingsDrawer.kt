@@ -1374,78 +1374,51 @@ fun SettingsDrawer(
                                                             overflow = TextOverflow.Ellipsis
                                                         )
                                                     }
-
-                                                    Spacer(modifier = Modifier.height(14.dp))
-
-                                                    // Compact Edit Photo & Name Pill inside Hero Card
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .defaultMinSize(minHeight = 44.dp)
-                                                            .testTag("settings_profile_button")
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .background(secondaryAccent.copy(alpha = 0.14f))
-                                                            .border(
-                                                                width = 1.dp,
-                                                                color = secondaryAccent.copy(alpha = 0.30f),
-                                                                shape = RoundedCornerShape(14.dp)
-                                                            )
-                                                            .clickable(
-                                                                interactionSource = remember { MutableInteractionSource() },
-                                                                indication = ripple(bounded = true)
-                                                            ) {
-                                                                showAvatarPicker = true
-                                                            }
-                                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.Center
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Person,
-                                                            contentDescription = null,
-                                                            tint = secondaryAccent,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = tr(
-                                                                "تعديل الصورة والاسم",
-                                                                "Modifier photo et nom",
-                                                                "Edit Photo & Name",
-                                                                "Beddel tugna d yisem"
-                                                            ),
-                                                            fontSize = 12.5.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = secondaryAccent
-                                                        )
-                                                    }
                                                 }
                                             }
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(14.dp))
-
-                                    // 1B. Royal Obsidian & Gold Luxury Premium Request Card
-                                    LuxuryPremiumProfileCard(
-                                        isPremium = isPremium,
-                                        isDark = effectiveDark,
-                                        isArabic = isArabic,
-                                        isCloudLinked = isLinked,
-                                        ownRequest = ownPremiumRequest,
-                                        isSubmittingRequest = isSubmittingPremiumRequest,
-                                        onRequestAuth = {
-                                            onClose()
-                                            onOpenCloudAuth()
-                                        },
-                                        onSubmitActivationRequest = onSubmitPremiumRequest,
-                                        onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
-                                        onOpenFullDetails = onOpenPremiumUpgrade
-                                    )
-
-                                    if (isAdminUser || AdminAccountPolicy.isAdminEmail(profileEmail, secondaryAdmins.map { it.email }.toSet())) {
+                                    if (!isPremium) {
                                         Spacer(modifier = Modifier.height(14.dp))
-                                        AdminPremiumRequestsCard(
+
+                                        // 1B. Fluffy Crown VIP Request Card (Non-Premium accounts only)
+                                        LuxuryPremiumProfileCard(
+                                            isPremium = false,
+                                            isDark = effectiveDark,
+                                            isArabic = isArabic,
+                                            isCloudLinked = isLinked,
+                                            ownRequest = ownPremiumRequest,
+                                            isSubmittingRequest = isSubmittingPremiumRequest,
+                                            onRequestAuth = {
+                                                onClose()
+                                                onOpenCloudAuth()
+                                            },
+                                            onSubmitActivationRequest = onSubmitPremiumRequest,
+                                            onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
+                                            onOpenFullDetails = onOpenPremiumUpgrade
+                                        )
+                                    }
+
+                                    val showAdminConsoleButton = isAdminUser ||
+                                        AdminAccountPolicy.isAdminEmail(profileEmail, secondaryAdmins.map { it.email }.toSet())
+                                    if (showAdminConsoleButton) {
+                                        var showAdminConsolePage by remember { mutableStateOf(false) }
+                                        val pendingRequestsCount = adminPremiumRequests.count {
+                                            it.parsedStatus == com.example.data.model.PremiumRequestStatus.PENDING
+                                        }
+
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        AdminConsoleActionButton(
+                                            pendingCount = pendingRequestsCount,
+                                            totalCount = adminPremiumRequests.size,
+                                            isDark = effectiveDark,
+                                            isArabic = isArabic,
+                                            onClick = { showAdminConsolePage = true }
+                                        )
+
+                                        AdminConsoleDialog(
+                                            visible = showAdminConsolePage,
                                             requests = adminPremiumRequests,
                                             reviewingUserId = reviewingRequestUserId,
                                             isDark = effectiveDark,
@@ -1457,13 +1430,161 @@ fun SettingsDrawer(
                                             secondaryAdmins = secondaryAdmins,
                                             isManagingAdmins = isManagingAdmins,
                                             onAddSecondaryAdmin = onAddSecondaryAdmin,
-                                            onRemoveSecondaryAdmin = onRemoveSecondaryAdmin
+                                            onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                                            onDismiss = { showAdminConsolePage = false }
                                         )
                                     }
 
                                     Spacer(modifier = Modifier.height(14.dp))
 
-                                    // 2. Cloud Sync & Link Account Card
+                                    // 2. Local Backup Card
+                                    LiquidGlassCard(
+                                        isDark = effectiveDark,
+                                        tint = GlassTint.FROST,
+                                        shape = RoundedCornerShape(20.dp),
+                                        borderWidth = 1.dp,
+                                        customFill = cardTileColor,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("settings_local_backup_card")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(Color(0xFF10B981).copy(alpha = 0.14f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.SdStorage,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFF34D399),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = tr(
+                                                            "النسخ الاحتياطي المحلي",
+                                                            "Sauvegarde locale",
+                                                            "Local Backup",
+                                                            "Aḥraz adigan"
+                                                        ),
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = textColor
+                                                    )
+                                                    Text(
+                                                        text = tr(
+                                                            "حفظ واستعادة نسخة احتياطية على الهاتف",
+                                                            "Sauvegarder et restaurer sur l'appareil",
+                                                            "Save & restore backup on device",
+                                                            "Sekles d tririt n tɣellist deg tmacint"
+                                                        ),
+                                                        fontSize = 11.5.sp,
+                                                        color = subTextColor
+                                                    )
+                                                }
+                                            }
+
+                                            HorizontalDivider(color = dividerColor)
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .defaultMinSize(minHeight = 44.dp)
+                                                        .testTag("settings_local_backup_export")
+                                                        .adaptiveGlassButtonSurface(
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            isDark = effectiveDark,
+                                                            accentTint = Color(0xFF10B981),
+                                                            fallbackBackground = Color(0xFF10B981).copy(alpha = 0.15f),
+                                                            fallbackBorderColor = Color(0xFF10B981).copy(alpha = 0.34f)
+                                                        )
+                                                        .clickable {
+                                                            AppLockSuppression.markExternalSystemFlow()
+                                                            exportBackupLauncher.launch(
+                                                                "Fluffy_Backup_${System.currentTimeMillis()}.json"
+                                                            )
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Save,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFF10B981),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = tr("حفظ نسخة", "Sauvegarder", "Save", "Sekles"),
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF10B981),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+
+                                                Row(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .defaultMinSize(minHeight = 44.dp)
+                                                        .testTag("settings_local_backup_import")
+                                                        .adaptiveGlassButtonSurface(
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            isDark = effectiveDark,
+                                                            accentTint = Color(0xFFF59E0B),
+                                                            fallbackBackground = Color(0xFFF59E0B).copy(alpha = 0.15f),
+                                                            fallbackBorderColor = Color(0xFFF59E0B).copy(alpha = 0.34f)
+                                                        )
+                                                        .clickable {
+                                                            AppLockSuppression.markExternalSystemFlow()
+                                                            importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                                                        }
+                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.FolderOpen,
+                                                        contentDescription = null,
+                                                        tint = Color(0xFFF59E0B),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = tr("استعادة", "Restaurer", "Restore", "Err-d"),
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFFF59E0B),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    // 3. Cloud Sync & Link Account Card (Bottom of Account & Cloud Container)
                                     val isSyncBusy = cloudSyncStatus is CloudSyncStatus.Syncing
 
                                     Box(
@@ -1574,7 +1695,7 @@ fun SettingsDrawer(
 
                                                 HorizontalDivider(color = dividerColor)
 
-                                                    if (!isLinked) {
+                                                if (!isLinked) {
                                                     Row(
                                                         modifier = Modifier
                                                             .fillMaxWidth()
@@ -1715,153 +1836,6 @@ fun SettingsDrawer(
                                                             )
                                                         }
                                                     }
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(14.dp))
-
-                                    // 3. Local Backup Card
-                                    LiquidGlassCard(
-                                        isDark = effectiveDark,
-                                        tint = GlassTint.FROST,
-                                        shape = RoundedCornerShape(20.dp),
-                                        borderWidth = 1.dp,
-                                        customFill = cardTileColor,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("settings_local_backup_card")
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(40.dp)
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .background(Color(0xFF10B981).copy(alpha = 0.14f)),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.SdStorage,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFF34D399),
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = tr(
-                                                            "النسخ الاحتياطي المحلي",
-                                                            "Sauvegarde locale",
-                                                            "Local Backup",
-                                                            "Aḥraz adigan"
-                                                        ),
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = textColor
-                                                    )
-                                                    Text(
-                                                        text = tr(
-                                                            "حفظ واستعادة نسخة احتياطية على الهاتف",
-                                                            "Sauvegarder et restaurer sur l'appareil",
-                                                            "Save & restore backup on device",
-                                                            "Sekles d tririt n tɣellist deg tmacint"
-                                                        ),
-                                                        fontSize = 11.5.sp,
-                                                        color = subTextColor
-                                                    )
-                                                }
-                                            }
-
-                                            HorizontalDivider(color = dividerColor)
-
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .defaultMinSize(minHeight = 44.dp)
-                                                        .testTag("settings_local_backup_export")
-                                                        .adaptiveGlassButtonSurface(
-                                                            shape = RoundedCornerShape(14.dp),
-                                                            isDark = effectiveDark,
-                                                            accentTint = Color(0xFF10B981),
-                                                            fallbackBackground = Color(0xFF10B981).copy(alpha = 0.15f),
-                                                            fallbackBorderColor = Color(0xFF10B981).copy(alpha = 0.34f)
-                                                        )
-                                                        .clickable {
-                                                            AppLockSuppression.markExternalSystemFlow()
-                                                            exportBackupLauncher.launch(
-                                                                "Fluffy_Backup_${System.currentTimeMillis()}.json"
-                                                            )
-                                                        }
-                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Save,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFF10B981),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = tr("حفظ نسخة", "Sauvegarder", "Save", "Sekles"),
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = Color(0xFF10B981),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-
-                                                Row(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .defaultMinSize(minHeight = 44.dp)
-                                                        .testTag("settings_local_backup_import")
-                                                        .adaptiveGlassButtonSurface(
-                                                            shape = RoundedCornerShape(14.dp),
-                                                            isDark = effectiveDark,
-                                                            accentTint = Color(0xFFF59E0B),
-                                                            fallbackBackground = Color(0xFFF59E0B).copy(alpha = 0.15f),
-                                                            fallbackBorderColor = Color(0xFFF59E0B).copy(alpha = 0.34f)
-                                                        )
-                                                        .clickable {
-                                                            AppLockSuppression.markExternalSystemFlow()
-                                                            importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-                                                        }
-                                                        .padding(horizontal = 10.dp, vertical = 10.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.FolderOpen,
-                                                        contentDescription = null,
-                                                        tint = Color(0xFFF59E0B),
-                                                        modifier = Modifier.size(16.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = tr("استعادة", "Restaurer", "Restore", "Err-d"),
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = Color(0xFFF59E0B),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
                                                 }
                                             }
                                         }
