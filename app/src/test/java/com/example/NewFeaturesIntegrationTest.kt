@@ -50,7 +50,10 @@ import com.example.data.model.VaultItemEntity
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.FirebaseUserInfo
+import com.example.data.repository.GoogleDriveBackupRepository
+import com.example.data.repository.GoogleDriveBackupUiState
 import com.example.data.repository.OperationType
+import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.widget.FluffyWidgetCache
 import com.example.ui.components.AdminPremiumRequestsCard
@@ -920,8 +923,15 @@ class NewFeaturesIntegrationTest {
                         onOpenAuthDialog = {},
                         onSyncCloudNow = {},
                         onSignOutFirebase = {},
-                        onExportLocalBackup = {},
-                        onImportLocalBackup = {},
+                        driveBackupState = GoogleDriveBackupUiState(
+                            autoBackupEnabled = true,
+                            isAuthorized = true,
+                            lastBackupAt = 1_700_000_000_000L,
+                            lastBackupSizeBytes = 4096L
+                        ),
+                        onToggleDriveAutoBackup = {},
+                        onBackupToDriveNow = {},
+                        onRestoreFromDriveNow = {},
                         onBack = {}
                     )
                 }
@@ -935,14 +945,17 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("admin_console_open_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
 
-        // Cloud Sync card sits below Local Backup at bottom of container
-        // Fetch semantics bounds in same scroll position (scroll to bottom card once, or compare layout bounds)
+        // Google Drive Backup card sits above Cloud Sync at bottom of container
+        composeRule.onNodeWithTag("account_drive_backup_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_backup_now_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_backup_restore_button").performScrollTo().assertIsDisplayed()
+
         composeRule.onNodeWithTag("account_cloud_sync_card").performScrollTo().assertIsDisplayed()
-        val localTop = composeRule.onNodeWithTag("account_local_backup_card").fetchSemanticsNode().boundsInRoot.top
+        val driveTop = composeRule.onNodeWithTag("account_drive_backup_card").fetchSemanticsNode().boundsInRoot.top
         val cloudTop = composeRule.onNodeWithTag("account_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
         assertTrue(
-            "Cloud Sync (top=$cloudTop) should be below Local Backup (top=$localTop)",
-            cloudTop > localTop
+            "Cloud Sync (top=$cloudTop) should be below Drive Backup (top=$driveTop)",
+            cloudTop > driveTop
         )
 
         // Switch signed-in user to charfeddine23aa@gmail.com (isPremium = true, isAdmin = true)
@@ -1023,14 +1036,16 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
         composeRule.onNodeWithTag("admin_console_open_btn").performScrollTo().assertIsDisplayed()
 
-        // 5. Cloud Sync Active moved below Local Backup at bottom of Account & Cloud container
+        // 5. Cloud Sync Active moved below Google Drive Backup at bottom of Account & Cloud container
+        composeRule.onNodeWithTag("settings_drive_backup_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_drive_auto_backup_switch").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_cloud_sync_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Cloud Sync Active").assertIsDisplayed()
-        val localTop = composeRule.onNodeWithTag("settings_local_backup_card").fetchSemanticsNode().boundsInRoot.top
+        val driveTop = composeRule.onNodeWithTag("settings_drive_backup_card").fetchSemanticsNode().boundsInRoot.top
         val cloudTop = composeRule.onNodeWithTag("settings_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
         assertTrue(
-            "Cloud Sync (top=$cloudTop) must be below Local Backup (top=$localTop)",
-            cloudTop > localTop
+            "Cloud Sync (top=$cloudTop) must be below Drive Backup (top=$driveTop)",
+            cloudTop > driveTop
         )
 
         // 2 & 3. Switching to Premium hides Fluffy Crown VIP and shows standalone Premium icon without container pill
@@ -1361,5 +1376,104 @@ class NewFeaturesIntegrationTest {
 
         realDb.noteDao().deleteAllNotes()
         LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+    }
+
+    @Test
+    fun `google drive backup bundle schema v3 preserves folders hierarchy and notes folderId`(): Unit = runBlocking {
+        val settings = FluffySettingsSnapshot(
+            isDarkMode = true,
+            isArabic = false,
+            isGridView = true,
+            isBiometricEnabled = false,
+            selectedCategory = "ALL"
+        )
+        val rootFolder = NoteFolderEntity(
+            id = 10L,
+            name = "Work",
+            parentFolderId = null,
+            colorArgb = 0xFF3B82F6L
+        )
+        val childFolder = NoteFolderEntity(
+            id = 11L,
+            name = "Q4 Planning",
+            parentFolderId = 10L,
+            colorArgb = 0xFF10B981L
+        )
+        val note = NoteEntity(
+            id = 55L,
+            syncId = "sync_drive_folder_note",
+            title = "Roadmap",
+            content = "Ship Google Drive Auto Backup",
+            folderId = 11L
+        )
+
+        val json = LocalDeviceStorageManager.buildAndPersistFullBackupJson(
+            context = app,
+            settings = settings,
+            notes = listOf(note),
+            vaultItems = emptyList(),
+            folders = listOf(rootFolder, childFolder)
+        )
+        val parsed = LocalDeviceStorageManager.parseFullBackupBundle(json)
+
+        assertEquals(3, parsed.schemaVersion)
+        assertEquals(2, parsed.folders.size)
+        val parsedChild = parsed.folders.firstOrNull { it.id == 11L }
+        assertNotNull(parsedChild)
+        assertEquals(10L, parsedChild?.parentFolderId)
+        assertEquals("Q4 Planning", parsedChild?.name)
+        assertEquals(1, parsed.notes.size)
+        assertEquals(11L, parsed.notes.first().folderId)
+
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+    }
+
+    @Test
+    fun `google drive repository prefs persistence and account reset roundtrip`() {
+        val prefs = app.getSharedPreferences("fluffy_prefs_drive_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val savedState = GoogleDriveBackupUiState(
+            autoBackupEnabled = true,
+            isAuthorized = true,
+            needsConsent = false,
+            isBusy = true,
+            isRestoring = true,
+            lastBackupAt = 1_735_000_123_000L,
+            lastBackupSizeBytes = 12_345L,
+            lastError = "Temporary error"
+        )
+        GoogleDriveBackupRepository.saveStatusToPrefs(prefs, savedState)
+
+        val loaded = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
+        assertTrue(loaded.autoBackupEnabled)
+        assertTrue(loaded.isAuthorized)
+        assertFalse(loaded.needsConsent)
+        assertFalse(loaded.isBusy)
+        assertFalse(loaded.isRestoring)
+        assertEquals(1_735_000_123_000L, loaded.lastBackupAt)
+        assertEquals(12_345L, loaded.lastBackupSizeBytes)
+        assertEquals("Temporary error", loaded.lastError)
+
+        GoogleDriveBackupRepository.clearAccountDrivePrefs(prefs)
+        val cleared = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
+        assertFalse(cleared.autoBackupEnabled)
+        assertFalse(cleared.isAuthorized)
+        assertFalse(cleared.needsConsent)
+        assertEquals(0L, cleared.lastBackupAt)
+        assertEquals(0L, cleared.lastBackupSizeBytes)
+        assertNull(cleared.lastError)
+    }
+
+    @Test
+    fun `google drive repository rfc3339 parser handles drive timestamps`() {
+        val withMillis = GoogleDriveBackupRepository.parseRfc3339Millis("2026-12-13T14:40:10.123Z")
+        val withoutMillis = GoogleDriveBackupRepository.parseRfc3339Millis("2026-12-13T14:40:10Z")
+        val invalid = GoogleDriveBackupRepository.parseRfc3339Millis("not-a-timestamp")
+
+        assertTrue(withMillis > 0L)
+        assertTrue(withoutMillis > 0L)
+        assertEquals(123L, withMillis - withoutMillis)
+        assertEquals(0L, invalid)
     }
 }
