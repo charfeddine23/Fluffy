@@ -37,7 +37,7 @@ android {
     }
 
   defaultConfig {
-    applicationId = "com.aistudio.fluffy.ntexpa"
+    applicationId = "com.aistudio.fluffy.krvmpx"
     minSdk = 24
     targetSdk = 36
     versionCode = resolvedVersionCode
