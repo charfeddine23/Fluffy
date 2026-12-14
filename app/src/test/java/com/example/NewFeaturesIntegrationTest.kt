@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -52,6 +53,7 @@ import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.FirebaseUserInfo
 import com.example.data.repository.GoogleDriveBackupRepository
 import com.example.data.repository.GoogleDriveBackupUiState
+import com.example.data.repository.LocalFileBackupUiState
 import com.example.data.repository.OperationType
 import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
@@ -64,6 +66,7 @@ import com.example.ui.components.GraphNodeKind
 import com.example.ui.components.KnowledgeGraphBuilder
 import com.example.ui.components.KnowledgeGraphSheet
 import com.example.ui.components.LuxuryPremiumProfileCard
+import com.example.ui.components.ManualBackupRestoreCard
 import com.example.ui.components.PremiumUpgradeDialog
 import com.example.ui.components.SettingsDrawer
 import com.example.ui.screens.AccountProfileScreen
@@ -1708,5 +1711,160 @@ class NewFeaturesIntegrationTest {
 
         composeRule.onNodeWithTag("drive_enable_api_button").assertIsDisplayed()
         composeRule.onNodeWithText("Enable Google Drive API").assertIsDisplayed()
+    }
+
+    @Test
+    fun `localBackupStatus prefs round-trip persists timestamps and clears busy flags`() {
+        val prefs = app.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
+        GoogleDriveBackupRepository.saveLocalBackupStatusToPrefs(
+            prefs,
+            LocalFileBackupUiState(
+                isExporting = true,
+                isImporting = true,
+                lastBackupAt = 1_700_000_000_000L,
+                lastBackupSizeBytes = 4096L,
+                lastRestoreAt = 1_700_000_500_000L,
+                lastError = "Disk full"
+            )
+        )
+
+        val restored = GoogleDriveBackupRepository.loadLocalBackupStatusFromPrefs(prefs)
+        assertFalse(restored.isExporting)
+        assertFalse(restored.isImporting)
+        assertEquals(1_700_000_000_000L, restored.lastBackupAt)
+        assertEquals(4096L, restored.lastBackupSizeBytes)
+        assertEquals(1_700_000_500_000L, restored.lastRestoreAt)
+        assertEquals("Disk full", restored.lastError)
+
+        GoogleDriveBackupRepository.saveLocalBackupStatusToPrefs(prefs, restored.copy(lastError = null))
+        assertNull(GoogleDriveBackupRepository.loadLocalBackupStatusFromPrefs(prefs).lastError)
+    }
+
+    @Test
+    fun `validateAndParseManualBackupJson validates structure and suggested file name format`() = runBlocking {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val suggested = vm.suggestedManualBackupFileName()
+        assertTrue(suggested.startsWith("Fluffy_Backup_"))
+        assertTrue(suggested.endsWith(".json"))
+
+        listOf("", "   ", "{broken-json", """{"unrelated":"payload"}""").forEach { bad ->
+            var threw = false
+            try {
+                vm.driveDelegate.validateAndParseManualBackupJson(bad)
+            } catch (_: IllegalArgumentException) {
+                threw = true
+            }
+            assertTrue("Expected IllegalArgumentException for payload: $bad", threw)
+        }
+
+        val note = NoteEntity(
+            id = 1L,
+            syncId = "manual_test_note_1",
+            title = "Manual Backup Note",
+            content = "Saved into JSON file",
+            createdAt = 1_000L,
+            updatedAt = 2_000L
+        )
+        val validJson = LocalDeviceStorageManager.buildAndPersistFullBackupJson(
+            context = app,
+            settings = FluffySettingsSnapshot(
+                isDarkMode = true,
+                isArabic = false,
+                isGridView = false,
+                isBiometricEnabled = false,
+                selectedCategory = "ALL"
+            ),
+            notes = listOf(note),
+            vaultItems = emptyList(),
+            folders = emptyList()
+        )
+        val parsed = vm.driveDelegate.validateAndParseManualBackupJson(validJson)
+        assertEquals(1, parsed.notes.size)
+        assertEquals("Manual Backup Note", parsed.notes.first().title)
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+    }
+
+    @Test
+    fun `manual backup card shows Arabic status and disables actions while exporting`() {
+        var isExporting by mutableStateOf(false)
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ARABIC) {
+                    ManualBackupRestoreCard(
+                        state = LocalFileBackupUiState(
+                            isExporting = isExporting,
+                            lastBackupAt = System.currentTimeMillis(),
+                            lastBackupSizeBytes = 2048L
+                        ),
+                        isDark = true,
+                        isArabic = true,
+                        onExportToUri = {},
+                        onImportFromUri = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("manual_backup_card").assertIsDisplayed()
+        composeRule.onNodeWithText("النسخ والاستعادة اليدوية (ملفات / Drive)").assertIsDisplayed()
+        composeRule.onNodeWithTag("manual_backup_export_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("manual_backup_restore_button").assertIsDisplayed()
+
+        isExporting = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("جاري تجهيز وحفظ ملف النسخة الاحتياطية...").assertIsDisplayed()
+        composeRule.onNodeWithTag("manual_backup_export_button").assertIsNotEnabled()
+        composeRule.onNodeWithTag("manual_backup_restore_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `account profile screen renders manual backup card below drive card`() {
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    AccountProfileScreen(
+                        currentUser = FirebaseUserInfo(
+                            uid = "uid_123",
+                            displayName = "Test User",
+                            email = "test@example.com",
+                            photoUrl = null
+                        ),
+                        isGuestMode = false,
+                        firstName = "Test",
+                        lastName = "User",
+                        avatarChoice = "",
+                        useGoogleAccountName = true,
+                        cloudSyncStatus = CloudSyncStatus.Disconnected,
+                        isDark = true,
+                        isArabic = false,
+                        onUpdateProfileName = { _, _ -> },
+                        onToggleUseGoogleAccountName = {},
+                        onSelectCustomPhoto = {},
+                        onSelectPresetAvatar = {},
+                        onUseGooglePhoto = {},
+                        onUseInitialsAvatar = {},
+                        onOpenAuthDialog = {},
+                        onSyncCloudNow = {},
+                        onSignOutFirebase = {},
+                        driveBackupState = GoogleDriveBackupUiState(),
+                        localBackupState = LocalFileBackupUiState(),
+                        onToggleDriveAutoBackup = {},
+                        onBackupToDriveNow = {},
+                        onRestoreFromDriveNow = {},
+                        onExportManualBackup = {},
+                        onImportManualBackup = {},
+                        onBack = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("account_manual_backup_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("account_manual_backup_export_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("account_manual_backup_restore_button").performScrollTo().assertIsDisplayed()
     }
 }

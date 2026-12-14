@@ -84,12 +84,14 @@ import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseUserInfo
 import com.example.data.repository.GoogleDriveBackupUiState
+import com.example.data.repository.LocalFileBackupUiState
 import com.example.ui.components.AccountTierBadge
 import com.example.ui.components.AdminConsoleActionButton
 import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.AvatarPickerSheet
 import com.example.ui.components.GoogleDriveBackupCard
 import com.example.ui.components.LuxuryPremiumProfileCard
+import com.example.ui.components.ManualBackupRestoreCard
 import com.example.ui.components.ProfileAvatar
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
@@ -144,6 +146,10 @@ fun AccountProfileScreen(
     onBackupToDriveNow: () -> Unit = {},
     onRestoreFromDriveNow: () -> Unit = {},
     onChangeDriveAccount: () -> Unit = {},
+    localBackupState: LocalFileBackupUiState = LocalFileBackupUiState(),
+    onExportManualBackup: (android.net.Uri) -> Unit = {},
+    onImportManualBackup: (android.net.Uri) -> Unit = {},
+    suggestedManualBackupFileName: () -> String = { "Fluffy_Backup.json" },
     snackbarMessage: String? = null,
     onClearSnackbar: () -> Unit = {},
     onBack: () -> Unit,
@@ -680,6 +686,35 @@ fun AccountProfileScreen(
                             backupButtonTestTag = "drive_backup_now_button",
                             restoreButtonTestTag = "drive_backup_restore_button",
                             changeAccountButtonTestTag = "account_drive_change_account_button",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 520.dp)
+                        )
+                    }
+
+                    // 2B. TRADITIONAL MANUAL BACKUP & RESTORE (DEVICE FILES / DRIVE PICKER)
+                    AnimatedVisibility(
+                        visible = contentVisible,
+                        enter = fadeIn(tween(575, delayMillis = 135)) + slideInVertically(
+                            initialOffsetY = { 62 },
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
+                        )
+                    ) {
+                        ManualBackupRestoreCard(
+                            state = localBackupState,
+                            isDark = isDark,
+                            isArabic = isArabic,
+                            onExportToUri = onExportManualBackup,
+                            onImportFromUri = onImportManualBackup,
+                            suggestedFileName = suggestedManualBackupFileName,
+                            cardShape = RoundedCornerShape(26.dp),
+                            cardPadding = 18.dp,
+                            borderWidth = 1.4.dp,
+                            customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
+                            usePillButtons = true,
+                            cardTestTag = "account_manual_backup_card",
+                            exportButtonTestTag = "account_manual_backup_export_button",
+                            restoreButtonTestTag = "account_manual_backup_restore_button",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 520.dp)

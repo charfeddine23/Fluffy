@@ -80,6 +80,7 @@ import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.GoogleDriveBackupUiState
+import com.example.data.repository.LocalFileBackupUiState
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.AppFontCatalog
@@ -181,6 +182,10 @@ fun SettingsDrawer(
     onBackupToDriveNow: () -> Unit = {},
     onRestoreFromDriveNow: () -> Unit = {},
     onChangeDriveAccount: () -> Unit = {},
+    localBackupState: LocalFileBackupUiState = LocalFileBackupUiState(),
+    onExportManualBackup: (Uri) -> Unit = {},
+    onImportManualBackup: (Uri) -> Unit = {},
+    suggestedManualBackupFileName: () -> String = { "Fluffy_Backup.json" },
     initialSubPage: String? = null,
     onConsumeInitialSubPage: () -> Unit = {},
     appearanceConfig: AppearanceConfig = LocalAppearanceConfig.current,
@@ -647,6 +652,7 @@ fun SettingsDrawer(
                                         profileLastName = profileLastName,
                                         useGoogleAccountName = useGoogleAccountName,
                                         driveBackupState = driveBackupState,
+                                        localBackupState = localBackupState,
                                         activePreset = activePreset,
                                         cardTileColor = cardTileColor,
                                         dividerColor = dividerColor,
@@ -666,6 +672,9 @@ fun SettingsDrawer(
                                         onBackupToDriveNow = onBackupToDriveNow,
                                         onRestoreFromDriveNow = onRestoreFromDriveNow,
                                         onChangeDriveAccount = onChangeDriveAccount,
+                                        onExportManualBackup = onExportManualBackup,
+                                        onImportManualBackup = onImportManualBackup,
+                                        suggestedManualBackupFileName = suggestedManualBackupFileName,
                                         onOpenCloudAuth = onOpenCloudAuth,
                                         onSyncCloudNow = onSyncCloudNow,
                                         onSignOutFirebase = onSignOutFirebase,

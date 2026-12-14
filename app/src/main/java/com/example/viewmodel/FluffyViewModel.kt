@@ -246,6 +246,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     internal enum class DrivePendingAction { BACKUP_NOW, RESTORE_NOW, ENABLE_AUTO, SWITCH_ACCOUNT }
     val driveBackupState = MutableStateFlow(GoogleDriveBackupRepository.loadStatusFromPrefs(prefs))
+    val localBackupState = MutableStateFlow(GoogleDriveBackupRepository.loadLocalBackupStatusFromPrefs(prefs))
     val pendingDriveConsentIntent = MutableStateFlow<PendingIntent?>(null)
     val pendingDriveAccountPicker = MutableStateFlow(false)
     internal var pendingDriveAction: DrivePendingAction? = null
@@ -900,6 +901,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     fun onGoogleDriveConsentLaunchFailed(errorMessage: String?) = driveDelegate.onGoogleDriveConsentLaunchFailed(errorMessage)
     fun onGoogleDriveConsentResult(data: Intent?, isCancelled: Boolean) = driveDelegate.onGoogleDriveConsentResult(data, isCancelled)
     internal suspend fun applyRestoredBackupBundle(jsonString: String) = driveDelegate.applyRestoredBackupBundle(jsonString)
+
+    // --- Manual File Backup & Restore (Device Storage / Drive Document Picker) ---
+    fun suggestedManualBackupFileName(): String = driveDelegate.suggestedManualBackupFileName()
+    fun exportManualBackupToUri(destUri: Uri) = driveDelegate.exportManualBackupToUri(destUri)
+    fun importManualBackupFromUri(srcUri: Uri) = driveDelegate.importManualBackupFromUri(srcUri)
 
     // --- Security, Biometrics & Passkey ---
     fun setBiometricEnabled(enabled: Boolean) = securityUpdateDelegate.setBiometricEnabled(enabled)

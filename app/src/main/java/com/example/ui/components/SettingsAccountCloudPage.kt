@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.net.Uri
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.GlassTint
@@ -66,6 +67,7 @@ import com.example.data.model.PremiumRequestItem
 import com.example.data.model.PremiumRequestStatus
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.GoogleDriveBackupUiState
+import com.example.data.repository.LocalFileBackupUiState
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.AppThemePreset
@@ -99,6 +101,7 @@ internal fun SettingsAccountCloudPage(
     profileLastName: String,
     useGoogleAccountName: Boolean,
     driveBackupState: GoogleDriveBackupUiState,
+    localBackupState: LocalFileBackupUiState,
     activePreset: AppThemePreset,
     cardTileColor: Color,
     dividerColor: Color,
@@ -118,6 +121,9 @@ internal fun SettingsAccountCloudPage(
     onBackupToDriveNow: () -> Unit,
     onRestoreFromDriveNow: () -> Unit,
     onChangeDriveAccount: () -> Unit,
+    onExportManualBackup: (Uri) -> Unit,
+    onImportManualBackup: (Uri) -> Unit,
+    suggestedManualBackupFileName: () -> String,
     onOpenCloudAuth: () -> Unit,
     onSyncCloudNow: () -> Unit,
     onSignOutFirebase: () -> Unit,
@@ -505,6 +511,26 @@ internal fun SettingsAccountCloudPage(
         backupButtonTestTag = "settings_drive_backup_now",
         restoreButtonTestTag = "settings_drive_backup_restore",
         changeAccountButtonTestTag = "settings_drive_change_account_button"
+    )
+
+    Spacer(modifier = Modifier.height(14.dp))
+
+    // 2B. Traditional Manual Backup & Restore (.json via Device Files or Google Drive picker)
+    ManualBackupRestoreCard(
+        state = localBackupState,
+        isDark = effectiveDark,
+        isArabic = isArabic,
+        onExportToUri = onExportManualBackup,
+        onImportFromUri = onImportManualBackup,
+        suggestedFileName = suggestedManualBackupFileName,
+        cardShape = RoundedCornerShape(20.dp),
+        cardPadding = 16.dp,
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        usePillButtons = false,
+        cardTestTag = "settings_manual_backup_card",
+        exportButtonTestTag = "settings_manual_backup_export",
+        restoreButtonTestTag = "settings_manual_backup_restore"
     )
 
     Spacer(modifier = Modifier.height(14.dp))

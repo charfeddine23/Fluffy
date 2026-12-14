@@ -153,6 +153,7 @@ fun FluffyHomeScreen(
     val currentUser by viewModel.currentUser.collectAsState()
     val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsState()
     val driveBackupState by viewModel.driveBackupState.collectAsState()
+    val localBackupState by viewModel.localBackupState.collectAsState()
     val isGuestMode by viewModel.isGuestMode.collectAsState()
     val isPremium by viewModel.isPremium.collectAsState()
     val pendingAdminRequestsCount by viewModel.pendingAdminRequestsCount.collectAsState()
@@ -1599,6 +1600,10 @@ fun FluffyHomeScreen(
                 onBackupToDriveNow = { viewModel.backUpToGoogleDriveNow() },
                 onRestoreFromDriveNow = { viewModel.restoreFromGoogleDriveNow() },
                 onChangeDriveAccount = { viewModel.changeGoogleDriveAccount() },
+                localBackupState = localBackupState,
+                onExportManualBackup = { uri -> viewModel.exportManualBackupToUri(uri) },
+                onImportManualBackup = { uri -> viewModel.importManualBackupFromUri(uri) },
+                suggestedManualBackupFileName = { viewModel.suggestedManualBackupFileName() },
                 initialSubPage = requestedSettingsPage,
                 onConsumeInitialSubPage = { viewModel.clearRequestedSettingsPage() },
                 appearanceConfig = appearanceConfig,

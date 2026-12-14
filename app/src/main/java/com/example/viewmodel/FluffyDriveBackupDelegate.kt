@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.DriveApiDisabledException
 import com.example.data.repository.DriveTokenResult
@@ -9,6 +10,8 @@ import com.example.data.repository.DriveUnauthorizedException
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.GoogleDriveBackupRepository
 import com.example.data.repository.GoogleDriveBackupUiState
+import com.example.data.repository.LocalFileBackupUiState
+import com.example.data.storage.FluffyBackupBundle
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.reminders.NoteReminderScheduler
 import com.example.ui.theme.translateText
@@ -17,6 +20,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 internal class FluffyDriveBackupDelegate(
@@ -30,6 +37,155 @@ internal class FluffyDriveBackupDelegate(
         val next = transform(vm.driveBackupState.value)
         vm.driveBackupState.value = next
         GoogleDriveBackupRepository.saveStatusToPrefs(vm.prefs, next)
+    }
+
+    fun updateLocalBackupState(transform: (LocalFileBackupUiState) -> LocalFileBackupUiState) {
+        val next = transform(vm.localBackupState.value)
+        vm.localBackupState.value = next
+        GoogleDriveBackupRepository.saveLocalBackupStatusToPrefs(vm.prefs, next)
+    }
+
+    fun suggestedManualBackupFileName(): String {
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(Date())
+        return "Fluffy_Backup_$stamp.json"
+    }
+
+    fun exportManualBackupToUri(destUri: Uri) {
+        val current = vm.localBackupState.value
+        if (current.isExporting || current.isImporting) return
+        val app = vm.getApplication<Application>()
+        updateLocalBackupState { it.copy(isExporting = true, isImporting = false, lastError = null) }
+        vm.viewModelScope.launch {
+            try {
+                val json = buildCurrentFullBackupJson()
+                LocalDeviceStorageManager.exportJsonToUri(app, json, destUri)
+                val sizeBytes = json.toByteArray(Charsets.UTF_8).size.toLong()
+                updateLocalBackupState {
+                    it.copy(
+                        isExporting = false,
+                        isImporting = false,
+                        lastBackupAt = System.currentTimeMillis(),
+                        lastBackupSizeBytes = sizeBytes,
+                        lastError = null
+                    )
+                }
+                vm.showSnackbar(
+                    translateText(
+                        vm.appLanguage.value,
+                        ar = "تم حفظ ملف النسخة الاحتياطية بنجاح 📁✨",
+                        fr = "Fichier de sauvegarde enregistré avec succès 📁✨",
+                        en = "Backup file saved successfully 📁✨",
+                        tzm = "Afaylu n usekles yettwasekles akken iwata 📁✨"
+                    )
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Failed to export backup file"
+                updateLocalBackupState {
+                    it.copy(
+                        isExporting = false,
+                        isImporting = false,
+                        lastError = msg
+                    )
+                }
+                vm.showSnackbar(
+                    translateText(
+                        vm.appLanguage.value,
+                        ar = "تعذر حفظ ملف النسخة الاحتياطية: $msg",
+                        fr = "Échec de l'exportation : $msg",
+                        en = "Failed to export backup: $msg",
+                        tzm = "Yella wugur deg usekles n ufaylu: $msg"
+                    )
+                )
+            }
+        }
+    }
+
+    fun importManualBackupFromUri(srcUri: Uri) {
+        val current = vm.localBackupState.value
+        if (current.isExporting || current.isImporting) return
+        val app = vm.getApplication<Application>()
+        updateLocalBackupState { it.copy(isExporting = false, isImporting = true, lastError = null) }
+        vm.viewModelScope.launch {
+            try {
+                val rawJson = LocalDeviceStorageManager.readUtf8FromUri(app, srcUri)
+                val bundle = validateAndParseManualBackupJson(rawJson)
+                applyRestoredBackupBundle(rawJson)
+                updateLocalBackupState {
+                    it.copy(
+                        isExporting = false,
+                        isImporting = false,
+                        lastRestoreAt = System.currentTimeMillis(),
+                        lastError = null
+                    )
+                }
+                val noteCount = bundle.notes.size
+                val vaultCount = bundle.vaultItems.size
+                vm.showSnackbar(
+                    translateText(
+                        vm.appLanguage.value,
+                        ar = "تمت استعادة النسخة بنجاح ✨ ($noteCount ملاحظة، $vaultCount في الخزنة)",
+                        fr = "Sauvegarde restaurée ✨ ($noteCount notes, $vaultCount coffre)",
+                        en = "Backup restored successfully ✨ ($noteCount notes, $vaultCount vault)",
+                        tzm = "Tririt tedda akken iwata ✨ ($noteCount tizmilin, $vaultCount Vault)"
+                    )
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: IllegalArgumentException) {
+                val invalidMsg = translateText(
+                    vm.appLanguage.value,
+                    ar = "الملف المختار ليس نسخة احتياطية صالحة لتطبيق Fluffy",
+                    fr = "Le fichier sélectionné n'est pas une sauvegarde Fluffy valide",
+                    en = "Selected file is not a valid Fluffy backup",
+                    tzm = "Afaylu yettwafernen mačči d asekles ameɣtu n Fluffy"
+                )
+                updateLocalBackupState {
+                    it.copy(
+                        isExporting = false,
+                        isImporting = false,
+                        lastError = invalidMsg
+                    )
+                }
+                vm.showSnackbar(invalidMsg)
+            } catch (e: Exception) {
+                val msg = e.localizedMessage ?: "Failed to restore backup file"
+                updateLocalBackupState {
+                    it.copy(
+                        isExporting = false,
+                        isImporting = false,
+                        lastError = msg
+                    )
+                }
+                vm.showSnackbar(
+                    translateText(
+                        vm.appLanguage.value,
+                        ar = "تعذرت استعادة الملف: $msg",
+                        fr = "Échec de la restauration : $msg",
+                        en = "Failed to restore backup: $msg",
+                        tzm = "Yella wugur deg tririt n ufaylu: $msg"
+                    )
+                )
+            }
+        }
+    }
+
+    internal fun validateAndParseManualBackupJson(rawJson: String): FluffyBackupBundle {
+        val trimmed = rawJson.trim()
+        require(trimmed.isNotEmpty()) { "Backup file is empty" }
+        val root = try {
+            JSONObject(trimmed)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Invalid JSON format", e)
+        }
+        val hasFluffyKeys = root.has("notes") ||
+            root.has("folders") ||
+            root.has("vaultItems") ||
+            root.has("settings") ||
+            root.has("schemaVersion")
+        require(hasFluffyKeys) { "Unrecognized backup format" }
+        return LocalDeviceStorageManager.parseFullBackupBundle(trimmed)
     }
 
     fun scheduleDebouncedDriveBackupIfEnabled() {

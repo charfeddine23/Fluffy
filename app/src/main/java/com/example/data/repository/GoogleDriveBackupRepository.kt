@@ -38,6 +38,15 @@ data class GoogleDriveBackupUiState(
     val disabledProjectUrl: String? = null
 )
 
+data class LocalFileBackupUiState(
+    val isExporting: Boolean = false,
+    val isImporting: Boolean = false,
+    val lastBackupAt: Long = 0L,
+    val lastBackupSizeBytes: Long = 0L,
+    val lastRestoreAt: Long = 0L,
+    val lastError: String? = null
+)
+
 sealed interface DriveTokenResult {
     data class Authorized(
         val accessToken: String,
@@ -76,6 +85,10 @@ object GoogleDriveBackupRepository {
     private const val PREF_LAST_BACKUP_SIZE = "drive_last_backup_size_bytes"
     private const val PREF_LAST_ERROR = "drive_last_error"
     private const val PREF_LINKED_ACCOUNT_EMAIL = "drive_linked_account_email"
+    private const val PREF_LOCAL_LAST_BACKUP_AT = "local_file_last_backup_at"
+    private const val PREF_LOCAL_LAST_BACKUP_SIZE = "local_file_last_backup_size_bytes"
+    private const val PREF_LOCAL_LAST_RESTORE_AT = "local_file_last_restore_at"
+    private const val PREF_LOCAL_LAST_ERROR = "local_file_last_error"
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val multipartRelatedMediaType = "multipart/related".toMediaType()
@@ -132,6 +145,30 @@ object GoogleDriveBackupRepository {
             remove(PREF_LAST_ERROR)
             remove(PREF_LINKED_ACCOUNT_EMAIL)
         }.commit()
+    }
+
+    fun loadLocalBackupStatusFromPrefs(prefs: SharedPreferences): LocalFileBackupUiState {
+        return LocalFileBackupUiState(
+            isExporting = false,
+            isImporting = false,
+            lastBackupAt = prefs.getLong(PREF_LOCAL_LAST_BACKUP_AT, 0L).coerceAtLeast(0L),
+            lastBackupSizeBytes = prefs.getLong(PREF_LOCAL_LAST_BACKUP_SIZE, 0L).coerceAtLeast(0L),
+            lastRestoreAt = prefs.getLong(PREF_LOCAL_LAST_RESTORE_AT, 0L).coerceAtLeast(0L),
+            lastError = prefs.getString(PREF_LOCAL_LAST_ERROR, null)?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    fun saveLocalBackupStatusToPrefs(prefs: SharedPreferences, state: LocalFileBackupUiState) {
+        prefs.edit().apply {
+            putLong(PREF_LOCAL_LAST_BACKUP_AT, state.lastBackupAt.coerceAtLeast(0L))
+            putLong(PREF_LOCAL_LAST_BACKUP_SIZE, state.lastBackupSizeBytes.coerceAtLeast(0L))
+            putLong(PREF_LOCAL_LAST_RESTORE_AT, state.lastRestoreAt.coerceAtLeast(0L))
+            if (state.lastError.isNullOrBlank()) {
+                remove(PREF_LOCAL_LAST_ERROR)
+            } else {
+                putString(PREF_LOCAL_LAST_ERROR, state.lastError)
+            }
+        }.apply()
     }
 
     suspend fun requestSilentAccessToken(
