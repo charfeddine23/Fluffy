@@ -19,7 +19,6 @@ import com.example.data.model.ChecklistItem
 import com.example.data.model.NotePagesCodec
 import com.example.data.storage.NoteImageStorageManager
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
