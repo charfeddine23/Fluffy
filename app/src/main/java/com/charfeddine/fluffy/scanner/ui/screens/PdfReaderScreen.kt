@@ -1838,7 +1838,7 @@ fun PdfReaderScreen(
                                         )
                                     } catch (ce: CancellationException) {
                                         throw ce
-                                    } catch (_: Throwable) {
+                                    } catch (_: Exception) {
                                         scannerViewModel.postMessage(
                                             if (isArabic) "تعذر حفظ الملف" else "Unable to save PDF"
                                         )
@@ -1916,7 +1916,7 @@ fun PdfReaderScreen(
                                 )
                             } catch (ce: CancellationException) {
                                 throw ce
-                            } catch (_: Throwable) {
+                            } catch (_: Exception) {
                                 scannerViewModel.postMessage(
                                     if (isArabic) "تعذر حفظ الصورة" else "Unable to save image"
                                 )
@@ -1949,7 +1949,7 @@ fun PdfReaderScreen(
                                 )
                             } catch (ce: CancellationException) {
                                 throw ce
-                            } catch (_: Throwable) {
+                            } catch (_: Exception) {
                                 scannerViewModel.postMessage(
                                     if (isArabic) "تعذر حفظ الصورة" else "Unable to save image"
                                 )
@@ -1982,7 +1982,7 @@ fun PdfReaderScreen(
                                 )
                             } catch (ce: CancellationException) {
                                 throw ce
-                            } catch (_: Throwable) {
+                            } catch (_: Exception) {
                                 scannerViewModel.postMessage(
                                     if (isArabic) "تعذر حفظ الصفحة" else "Unable to save PDF"
                                 )
@@ -2020,7 +2020,7 @@ fun PdfReaderScreen(
                                     )
                                 } catch (ce: CancellationException) {
                                     throw ce
-                                } catch (_: Throwable) {
+                                } catch (_: Exception) {
                                     scannerViewModel.postMessage(
                                         if (isArabic) "تعذر التصدير" else "Unable to export PDF"
                                     )
@@ -2059,7 +2059,7 @@ fun PdfReaderScreen(
                                 }
                             } catch (ce: CancellationException) {
                                 throw ce
-                            } catch (_: Throwable) {
+                            } catch (_: Exception) {
                                 scannerViewModel.postMessage(
                                     if (isArabic) "تعذر استخراج النص" else "Unable to extract text"
                                 )
@@ -2094,7 +2094,7 @@ fun PdfReaderScreen(
                                 }
                             } catch (ce: CancellationException) {
                                 throw ce
-                            } catch (_: Throwable) {
+                            } catch (_: Exception) {
                                 scannerViewModel.postMessage(
                                     if (isArabic) "تعذر مشاركة الصفحة" else "Unable to share page"
                                 )

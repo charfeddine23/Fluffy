@@ -18,6 +18,8 @@ import androidx.core.content.FileProvider
 import com.example.data.model.ChecklistItem
 import com.example.data.model.NotePagesCodec
 import com.example.data.storage.NoteImageStorageManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -53,7 +55,7 @@ object NoteExportManager {
         checklist: List<ChecklistItem>,
         isArabic: Boolean
     ): ExportedArtifact? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val dir = ensureExportDir(context)
             val baseName = safeBaseFileName(title, "fluffy_note")
             val outFile = File(dir, "${baseName}_${System.currentTimeMillis()}.md")
@@ -85,7 +87,12 @@ object NoteExportManager {
                 mimeType = "text/markdown",
                 displayName = outFile.name
             )
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            android.util.Log.w("NoteExportManager", "exportAsMarkdown failed: ${e.message}", e)
+            null
+        }
     }
 
     suspend fun exportAsPdf(
@@ -243,8 +250,10 @@ object NoteExportManager {
                 mimeType = "application/pdf",
                 displayName = outFile.name
             )
-        } catch (t: Throwable) {
-            android.util.Log.w("NoteExportManager", "exportAsPdf failed: ${t.message}", t)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            android.util.Log.w("NoteExportManager", "exportAsPdf failed: ${e.message}", e)
             null
         } finally {
             runCatching { doc.close() }
@@ -261,7 +270,7 @@ object NoteExportManager {
         isArabic: Boolean,
         tags: List<String> = emptyList()
     ): ExportedArtifact? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val width = 1080
             val outerPad = 48f
             val innerPad = 44f
@@ -405,7 +414,12 @@ object NoteExportManager {
                 mimeType = "image/png",
                 displayName = outFile.name
             )
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            android.util.Log.w("NoteExportManager", "exportAsLongImageCard failed: ${e.message}", e)
+            null
+        }
     }
 
     fun shareExportedArtifact(

@@ -79,6 +79,8 @@ import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.update.ReleaseUpdateInfo
 import com.example.update.UpdateUiState
 import java.util.Locale
@@ -585,47 +587,59 @@ private fun LiquidGlassRocketBadge(
     isDownloading: Boolean,
     progress: Float
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "rocket_anim")
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val hoverOffset: Float
+    val ringPulse: Float
+    val flameFlicker: Float
+    val starTwinkle: Float
+    if (reduceMotion) {
+        hoverOffset = 0f
+        ringPulse = 1f
+        flameFlicker = 1f
+        starTwinkle = 0.7f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "rocket_anim")
 
-    val hoverOffset by infiniteTransition.animateFloat(
-        initialValue = -3.5f,
-        targetValue = 3.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isDownloading) 550 else 1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "rocket_hover"
-    )
+        hoverOffset = infiniteTransition.animateFloat(
+            initialValue = -3.5f,
+            targetValue = 3.5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(if (isDownloading) 550 else 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "rocket_hover"
+        ).value
 
-    val ringPulse by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ring_pulse"
-    )
+        ringPulse = infiniteTransition.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "ring_pulse"
+        ).value
 
-    val flameFlicker by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(280, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "flame_flicker"
-    )
+        flameFlicker = infiniteTransition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 1.25f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(280, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "flame_flicker"
+        ).value
 
-    val starTwinkle by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "star_twinkle"
-    )
+        starTwinkle = infiniteTransition.animateFloat(
+            initialValue = 0.3f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "star_twinkle"
+        ).value
+    }
 
     Box(
         modifier = Modifier.size(124.dp),

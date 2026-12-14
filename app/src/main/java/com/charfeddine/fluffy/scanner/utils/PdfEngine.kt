@@ -448,7 +448,7 @@ object PdfEngine {
             dest.absolutePath
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -510,7 +510,7 @@ object PdfEngine {
             dest.absolutePath
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         }
     }

@@ -20,6 +20,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import com.example.ui.theme.LocalAppearanceConfig
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.utils.AppLockSuppression
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -467,19 +469,27 @@ fun CameraScannerScreen(
 
     val animStability by animateFloatAsState(edgeState.stabilityProgress, spring(stiffness = 240f), label = "stability_ring")
 
-    val infiniteTransition = rememberInfiniteTransition(label = "scanner_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
-        label = "pulse_alpha"
-    )
-    val scanSweepFraction by infiniteTransition.animateFloat(
-        initialValue = 0.24f,
-        targetValue = 0.72f,
-        animationSpec = infiniteRepeatable(tween(1900), RepeatMode.Reverse),
-        label = "laser_sweep"
-    )
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val pulseAlpha: Float
+    val scanSweepFraction: Float
+    if (reduceMotion) {
+        pulseAlpha = 0.65f
+        scanSweepFraction = 0.48f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "scanner_pulse")
+        pulseAlpha = infiniteTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.90f,
+            animationSpec = infiniteRepeatable(tween(1100), RepeatMode.Reverse),
+            label = "pulse_alpha"
+        ).value
+        scanSweepFraction = infiniteTransition.animateFloat(
+            initialValue = 0.24f,
+            targetValue = 0.72f,
+            animationSpec = infiniteRepeatable(tween(1900), RepeatMode.Reverse),
+            label = "laser_sweep"
+        ).value
+    }
 
     if (!hasCameraPermission) {
         ScannerDarkLiquidBackdrop {

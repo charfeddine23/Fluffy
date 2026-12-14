@@ -213,7 +213,9 @@ class ScannerRepository(
             }
             if (plain.isEmpty()) return null
             BitmapFactory.decodeByteArray(plain, 0, plain.size)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
             null
         }
     }
@@ -256,7 +258,9 @@ class ScannerRepository(
             }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
             DocumentImageProcessor.applyExifOrientation(decoded, orientation)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
             null
         }
     }

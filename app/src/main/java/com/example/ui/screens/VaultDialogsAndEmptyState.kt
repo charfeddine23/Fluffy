@@ -83,6 +83,7 @@ import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -466,25 +467,33 @@ internal fun VaultEmptyPlaceholder(
     metaColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val emptyTransition = rememberInfiniteTransition(label = "vault_pulse")
-    val pulseScale by emptyTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "vault_halo_scale"
-    )
-    val floatOffset by emptyTransition.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "vault_float"
-    )
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val pulseScale: Float
+    val floatOffset: Float
+    if (reduceMotion) {
+        pulseScale = 1f
+        floatOffset = 0f
+    } else {
+        val emptyTransition = rememberInfiniteTransition(label = "vault_pulse")
+        pulseScale = emptyTransition.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "vault_halo_scale"
+        ).value
+        floatOffset = emptyTransition.animateFloat(
+            initialValue = -3f,
+            targetValue = 3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "vault_float"
+        ).value
+    }
     val ringSweepBrush = remember {
         Brush.sweepGradient(
             colors = listOf(

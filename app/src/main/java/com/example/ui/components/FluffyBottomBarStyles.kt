@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
+import com.example.ui.theme.LocalAppearanceConfig
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -646,16 +648,21 @@ internal fun OrbitalRadialDialMenu(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (isExpanded || expandProgress > 0.01f) {
-                    val infiniteTransition = rememberInfiniteTransition(label = "orbital_dial_anim")
-                    val sweepPhase by infiniteTransition.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 14000, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
-                        ),
-                        label = "dial_sweep"
-                    )
+                    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+                    val sweepPhase: Float = if (reduceMotion) {
+                        0f
+                    } else {
+                        val infiniteTransition = rememberInfiniteTransition(label = "orbital_dial_anim")
+                        infiniteTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 14000, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "dial_sweep"
+                        ).value
+                    }
                     val cornerAlign = if (isArabic) Alignment.BottomStart else Alignment.BottomEnd
                     val sectorShape = remember(isArabic) { quarterCircleCornerShape(isLeftCorner = isArabic) }
 

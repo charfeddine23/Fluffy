@@ -12,6 +12,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.googlecode.tesseract.android.TessBaseAPI
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -149,8 +151,10 @@ object OfflineOcrAndBarcodeEngine {
                             cont.resume(OcrExtractionResult(fullText = "", lines = emptyList()))
                         }
                     }
-            } catch (t: Throwable) {
-                Log.w(TAG, "ML Kit Latin OCR unavailable, skipping cleanly", t)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "ML Kit Latin OCR unavailable, skipping cleanly", e)
                 if (cont.isActive) {
                     cont.resume(OcrExtractionResult(fullText = "", lines = emptyList()))
                 }
@@ -214,8 +218,13 @@ object OfflineOcrAndBarcodeEngine {
                     fullText = lineStrings.joinToString("\n").trim(),
                     lines = boxes
                 )
-            } catch (t: Throwable) {
-                Log.w(TAG, "Tesseract Arabic OCR failed cleanly", t)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w(TAG, "Tesseract Arabic OCR failed cleanly", e)
+                OcrExtractionResult("", emptyList())
+            } catch (e: LinkageError) {
+                Log.w(TAG, "Tesseract native library unavailable", e)
                 OcrExtractionResult("", emptyList())
             } finally {
                 runCatching { api.clear() }
@@ -257,8 +266,11 @@ object OfflineOcrAndBarcodeEngine {
             tessApi = api
             tessReady = true
             api
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed setting up Tesseract4Android", t)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed setting up Tesseract4Android", e)
+            null
+        } catch (e: LinkageError) {
+            Log.w(TAG, "Failed loading Tesseract native library", e)
             null
         }
     }

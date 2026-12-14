@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.FabMenuStyle
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
 import kotlin.math.roundToInt
 
@@ -326,25 +327,33 @@ private fun ConstellationCornerMenu(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (isExpanded || expandProgress > 0.01f) {
-                    val infiniteTransition = rememberInfiniteTransition(label = "prism_constellation_anim")
-                    val orbitSpinDeg by infiniteTransition.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 12000, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
-                        ),
-                        label = "orbit_spin"
-                    )
-                    val pulseBreath by infiniteTransition.animateFloat(
-                        initialValue = 0.85f,
-                        targetValue = 1.15f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 2400),
-                            repeatMode = RepeatMode.Reverse
-                        ),
-                        label = "constellation_breath"
-                    )
+                    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+                    val orbitSpinDeg: Float
+                    val pulseBreath: Float
+                    if (reduceMotion) {
+                        orbitSpinDeg = 0f
+                        pulseBreath = 1f
+                    } else {
+                        val infiniteTransition = rememberInfiniteTransition(label = "prism_constellation_anim")
+                        orbitSpinDeg = infiniteTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 360f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "orbit_spin"
+                        ).value
+                        pulseBreath = infiniteTransition.animateFloat(
+                            initialValue = 0.85f,
+                            targetValue = 1.15f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 2400),
+                                repeatMode = RepeatMode.Reverse
+                            ),
+                            label = "constellation_breath"
+                        ).value
+                    }
 
                     val sectorShape = remember(isArabic) { quarterCircleCornerShape(isLeftCorner = isArabic) }
                     val cornerAlignment = if (isArabic) Alignment.BottomStart else Alignment.BottomEnd

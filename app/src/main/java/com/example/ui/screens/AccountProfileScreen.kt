@@ -95,6 +95,7 @@ import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
+import com.example.ui.theme.LocalAppearanceConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -193,44 +194,56 @@ fun AccountProfileScreen(
         label = "status_light_deep"
     )
 
-    // Continuous smooth motion transitions
-    val infiniteTransition = rememberInfiniteTransition(label = "profile_luxury_lights")
-    val haloRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "halo_rotation"
-    )
-    val orbPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI * 2.0).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "orb_phase"
-    )
-    val auraPulse by infiniteTransition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "aura_pulse"
-    )
-    val beaconScale by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.32f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "beacon_scale"
-    )
+    // Continuous smooth motion transitions (disabled when reduceMotionEnabled is active)
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val haloRotation: Float
+    val orbPhase: Float
+    val auraPulse: Float
+    val beaconScale: Float
+    if (reduceMotion) {
+        haloRotation = 0f
+        orbPhase = 0f
+        auraPulse = 0.95f
+        beaconScale = 1.0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "profile_luxury_lights")
+        haloRotation = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 7500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "halo_rotation"
+        ).value
+        orbPhase = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (Math.PI * 2.0).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orb_phase"
+        ).value
+        auraPulse = infiniteTransition.animateFloat(
+            initialValue = 0.72f,
+            targetValue = 1.12f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "aura_pulse"
+        ).value
+        beaconScale = infiniteTransition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 1.32f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "beacon_scale"
+        ).value
+    }
 
     val fullDisplayName = remember(firstName, lastName, useGoogleAccountName, currentUser, isGuestMode, isArabic) {
         val googleName = currentUser?.displayName?.trim().orEmpty()

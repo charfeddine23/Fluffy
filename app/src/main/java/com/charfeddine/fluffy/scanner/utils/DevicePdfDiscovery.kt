@@ -653,7 +653,7 @@ object DevicePdfDiscovery {
             )
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         } finally {
             if (bmp != null && !bmp.isRecycled) bmp.recycle()
@@ -708,7 +708,7 @@ object DevicePdfDiscovery {
             )
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             null
         } finally {
             runCatching { pdfDoc.close() }
@@ -739,7 +739,7 @@ object DevicePdfDiscovery {
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             false
         } finally {
             if (bmp != null && !bmp.isRecycled) bmp.recycle()
@@ -952,7 +952,7 @@ object DevicePdfDiscovery {
             } else {
                 failedEntries.add(entry)
             }
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             failedEntries.add(entry)
         }
     }

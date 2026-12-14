@@ -1540,34 +1540,44 @@ private fun LuxuryUpdateArrowAction(
     val isDownloading = updateState is UpdateUiState.Downloading
     val downloadProgress = (updateState as? UpdateUiState.Downloading)?.progress ?: 0f
 
-    val infiniteTransition = rememberInfiniteTransition(label = "luxury_update_arrow")
-    val arrowFloat by infiniteTransition.animateFloat(
-        initialValue = -2.2f,
-        targetValue = 2.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (isDownloading) 550 else 1150, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "arrow_float"
-    )
-    val shimmerAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "border_shimmer"
-    )
-    val haloPulse by infiniteTransition.animateFloat(
-        initialValue = 0.38f,
-        targetValue = 0.88f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "halo_pulse"
-    )
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val arrowFloat: Float
+    val shimmerAngle: Float
+    val haloPulse: Float
+    if (reduceMotion) {
+        arrowFloat = 0f
+        shimmerAngle = 45f
+        haloPulse = 0.65f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "luxury_update_arrow")
+        arrowFloat = infiniteTransition.animateFloat(
+            initialValue = -2.2f,
+            targetValue = 2.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(if (isDownloading) 550 else 1150, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "arrow_float"
+        ).value
+        shimmerAngle = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "border_shimmer"
+        ).value
+        haloPulse = infiniteTransition.animateFloat(
+            initialValue = 0.38f,
+            targetValue = 0.88f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "halo_pulse"
+        ).value
+    }
 
     val pillShape = RoundedCornerShape(19.dp)
     val statusLabel = when (updateState) {

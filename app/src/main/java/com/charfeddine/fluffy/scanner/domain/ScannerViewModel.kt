@@ -502,7 +502,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 block()
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 // Keep background mutations safe without crashing process
             }
         }
@@ -597,7 +597,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 // Keep exit navigation smooth if background media write fails on restricted storage
             } finally {
                 autoSavingDocIds.remove(docId)
@@ -632,7 +632,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 statusMessage.value = if (isArabic) "تم إنشاء المجلد \"$clean\"" else "Folder \"$clean\" created"
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر إنشاء المجلد" else "Unable to create folder"
             }
         }
@@ -649,7 +649,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر تحديث قفل المجلد" else "Unable to update folder lock"
             }
         }
@@ -662,7 +662,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 if (currentFolderId.value == folderId) setCurrentFolderId(null)
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 // Ignore transient DB deletion errors
             }
         }
@@ -914,7 +914,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر معالجة الصورة، حاول مجدداً" else "Unable to process captured photo, please retry"
             } finally {
                 isBusy.value = false
@@ -1013,7 +1013,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر استيراد الملف المحدد" else "Unable to import selected file"
             } finally {
                 isBusy.value = false
@@ -1162,7 +1162,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر معالجة المسح، حاول مجدداً" else "Unable to process scan, please retry"
             } finally {
                 isBusy.value = false
@@ -1562,7 +1562,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر حفظ بعض الصفحات، حاول مجدداً" else "Failed to save document, please try again"
             } finally {
                 isBusy.value = false
@@ -1771,7 +1771,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) {
                     "تعذر حفظ تعديل الصفحة، حاول مجدداً"
                 } else {
@@ -1824,7 +1824,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر تحديث المستند" else "Unable to update document"
             }
         }
@@ -1888,7 +1888,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 // Ignore transient sort persistence errors
             }
         }
@@ -1907,7 +1907,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر تغيير حالة قفل المستند" else "Unable to change document lock"
             } finally {
                 isBusy.value = false
@@ -1926,7 +1926,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 statusMessage.value = if (isArabic) "تم النقل إلى سلة المهملات (تحذف تلقائياً بعد 30 يوماً)" else "Moved to Trash (30-day retention)"
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر النقل إلى سلة المهملات" else "Unable to move to Trash"
             }
         }
@@ -1956,7 +1956,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر النقل إلى سلة المهملات" else "Unable to move selected documents to Trash"
             }
         }
@@ -1990,7 +1990,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر تفريغ سلة المهملات" else "Unable to empty Recycle Bin"
             } finally {
                 isBusy.value = false
@@ -2121,7 +2121,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر استخراج الصفحة، حاول مجدداً" else "Unable to extract page, please retry"
             } finally {
                 isBusy.value = false
@@ -2154,7 +2154,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 statusMessage.value = if (isArabic) "تم حفظ التوقيع مشفراً محلياً ✍️" else "Signature saved encrypted locally ✍️"
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر حفظ التوقيع" else "Unable to save signature"
             }
         }
@@ -2189,7 +2189,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر استخراج النص من الصفحة" else "Unable to extract text from page"
             } finally {
                 isBusy.value = false
@@ -2329,7 +2329,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 statusMessage.value = resultMsg
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر تصدير المستند، حاول مجدداً" else "Unable to export document, please retry"
             } finally {
                 isBusy.value = false
@@ -2356,7 +2356,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر دمج ملفات PDF" else "Unable to merge selected PDFs"
             } finally {
                 isBusy.value = false
@@ -2387,7 +2387,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر تقسيم ملف PDF" else "Unable to split PDF file"
             } finally {
                 isBusy.value = false
@@ -2418,7 +2418,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر ضغط ملف PDF" else "Unable to compress PDF file"
             } finally {
                 isBusy.value = false
@@ -2448,7 +2448,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 statusMessage.value = if (isArabic) "تعذر تشفير ملف PDF" else "Unable to password-protect PDF"
             } finally {
                 isBusy.value = false

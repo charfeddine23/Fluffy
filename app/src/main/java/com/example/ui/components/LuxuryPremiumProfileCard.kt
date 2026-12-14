@@ -118,6 +118,8 @@ import com.example.data.model.PremiumRequestStatus
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
+import com.example.ui.theme.LocalAppearanceConfig
+import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
@@ -197,25 +199,33 @@ fun LuxuryPremiumProfileCard(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "luxury_vip_card")
-    val shimmerShift by infiniteTransition.animateFloat(
-        initialValue = -120f,
-        targetValue = 420f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3400, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "gold_shimmer"
-    )
-    val crownHaloRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "crown_halo_rot"
-    )
+    val reduceMotion = LocalAppearanceConfig.current.reduceMotionEnabled
+    val shimmerShift: Float
+    val crownHaloRotation: Float
+    if (reduceMotion) {
+        shimmerShift = 160f
+        crownHaloRotation = 0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "luxury_vip_card")
+        shimmerShift = infiniteTransition.animateFloat(
+            initialValue = -120f,
+            targetValue = 420f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "gold_shimmer"
+        ).value
+        crownHaloRotation = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "crown_halo_rot"
+        ).value
+    }
     val burstScale by animateFloatAsState(
         targetValue = if (justUnlockedBurst) 1.04f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),

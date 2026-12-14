@@ -1476,4 +1476,136 @@ class NewFeaturesIntegrationTest {
         assertEquals(123L, withMillis - withoutMillis)
         assertEquals(0L, invalid)
     }
+
+    @Test
+    fun `google drive backup schema v3 preserves and restores vault note metadata json`(): Unit = runBlocking {
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+        val originalNote = NoteEntity(
+            id = 88L,
+            syncId = "vault_meta_sync_88",
+            title = "Secret Vault Blueprint",
+            content = "Encrypted architectural plan #vault",
+            category = "Work",
+            colorPreset = "amethyst",
+            isPinned = true,
+            isFavorite = true,
+            reminderAt = 1_800_000_000_000L
+        )
+        val savedVaultItem = LocalDeviceStorageManager.saveNoteAsVaultItem(app, originalNote)
+        val settings = FluffySettingsSnapshot(
+            isDarkMode = true,
+            isArabic = false,
+            isGridView = true,
+            isBiometricEnabled = false,
+            selectedCategory = "ALL"
+        )
+
+        val backupJson = LocalDeviceStorageManager.buildAndPersistFullBackupJson(
+            context = app,
+            settings = settings,
+            notes = emptyList(),
+            vaultItems = listOf(savedVaultItem),
+            folders = emptyList()
+        )
+        val parsed = LocalDeviceStorageManager.parseFullBackupBundle(backupJson)
+        assertEquals(1, parsed.vaultItems.size)
+        val restorable = parsed.vaultItems.first()
+        assertFalse(restorable.noteMetaJson.isNullOrBlank())
+
+        // Simulate fresh device restore from Drive JSON
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+        assertNull(LocalDeviceStorageManager.loadVaultNoteMetadata(app, savedVaultItem.id))
+
+        LocalDeviceStorageManager.restoreVaultRawFileFromBase64WriteOnce(
+            context = app,
+            item = restorable.entity,
+            base64Data = restorable.rawFileBase64,
+            noteMetaJson = restorable.noteMetaJson
+        )
+        val restoredMeta = LocalDeviceStorageManager.loadVaultNoteMetadata(app, savedVaultItem.id)
+        assertNotNull(restoredMeta)
+        assertEquals("Work", restoredMeta?.category)
+        assertEquals(true, restoredMeta?.isPinned)
+        assertEquals(true, restoredMeta?.isFavorite)
+        assertEquals(1_800_000_000_000L, restoredMeta?.reminderAt)
+
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+    }
+
+    @Test
+    fun `applyRestoredBackupBundle updates existing note by syncId when backup is newer`(): Unit = runBlocking {
+        val realDb = FluffyDatabase.getDatabase(app)
+        realDb.noteDao().deleteAllNotes()
+        realDb.noteFolderDao().deleteAllFolders()
+        realDb.vaultDao().deleteAllVaultItems()
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val oldNote = NoteEntity(
+            id = 0L,
+            syncId = "sync_merge_note_1",
+            title = "Old Local Title",
+            content = "Old body",
+            sortOrder = 2500L,
+            createdAt = 1_000L,
+            updatedAt = 2_000L
+        )
+        realDb.noteDao().insertNote(oldNote)
+
+        val newerNote = oldNote.copy(
+            id = 999L,
+            title = "Newer Drive Title",
+            content = "Updated content from Google Drive",
+            sortOrder = 0L,
+            updatedAt = 9_000L
+        )
+        val settings = FluffySettingsSnapshot(
+            isDarkMode = true,
+            isArabic = false,
+            isGridView = true,
+            isBiometricEnabled = false,
+            selectedCategory = "ALL"
+        )
+        val backupJson = LocalDeviceStorageManager.buildAndPersistFullBackupJson(
+            context = app,
+            settings = settings,
+            notes = listOf(newerNote),
+            vaultItems = emptyList(),
+            folders = emptyList()
+        )
+
+        vm.applyRestoredBackupBundle(backupJson)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val allAfter = realDb.noteDao().getAllNotesOnce().filter { it.syncId == "sync_merge_note_1" }
+        assertEquals(1, allAfter.size)
+        assertEquals("Newer Drive Title", allAfter.first().title)
+        assertEquals("Updated content from Google Drive", allAfter.first().content)
+        assertEquals(2500L, allAfter.first().sortOrder)
+
+        realDb.noteDao().deleteAllNotes()
+        LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+    }
+
+    @Test
+    fun `cancelling google drive consent resets pending auto backup toggle`() {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        vm.pendingDriveAction = FluffyViewModel.DrivePendingAction.ENABLE_AUTO
+        vm.driveDelegate.updateDriveState {
+            it.copy(autoBackupEnabled = true, isAuthorized = false, needsConsent = true, isBusy = true)
+        }
+        assertTrue(vm.driveBackupState.value.autoBackupEnabled)
+
+        vm.onGoogleDriveConsentResult(data = null, isCancelled = true)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertFalse(vm.driveBackupState.value.autoBackupEnabled)
+        assertFalse(vm.driveBackupState.value.isBusy)
+        assertFalse(vm.driveBackupState.value.isRestoring)
+        assertNull(vm.pendingDriveAction)
+    }
 }

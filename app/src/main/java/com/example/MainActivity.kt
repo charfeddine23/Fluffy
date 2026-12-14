@@ -62,7 +62,6 @@ import com.example.ui.components.NoteVersionHistorySheet
 import com.example.ui.components.PremiumUpgradeDialog
 import com.example.ui.components.SingleNoteUnlockDialog
 import com.example.ui.components.UpdateAvailableDialog
-import com.example.ui.screens.AccountProfileScreen
 import com.example.ui.screens.ArchiveScreen
 import com.example.ui.screens.AuthWelcomeScreen
 import com.example.ui.screens.BiometricLockScreen
@@ -100,7 +99,6 @@ private sealed interface FluffyScreenState {
     data object Themes : FluffyScreenState
     data object Trash : FluffyScreenState
     data object Archive : FluffyScreenState
-    data object Account : FluffyScreenState
     data object ScannerHub : FluffyScreenState
     data class Editor(val note: NoteEntity) : FluffyScreenState
     data object Vault : FluffyScreenState
@@ -188,7 +186,6 @@ class MainActivity : FragmentActivity() {
             val isThemesScreenOpen by viewModel.isThemesScreenOpen.collectAsState()
             val isTrashScreenOpen by viewModel.isTrashScreenOpen.collectAsState()
             val isArchiveScreenOpen by viewModel.isArchiveScreenOpen.collectAsState()
-            val isAccountScreenOpen by viewModel.isAccountScreenOpen.collectAsState()
             val isScannerHubOpen by viewModel.isScannerHubOpen.collectAsState()
             val trashedNotes by viewModel.trashedNotes.collectAsState()
             val archivedNotes by viewModel.archivedNotes.collectAsState()
@@ -483,7 +480,6 @@ class MainActivity : FragmentActivity() {
                                 isVaultOpen -> FluffyScreenState.Vault
                                 isScannerHubOpen -> FluffyScreenState.ScannerHub
                                 currentEditingNote != null -> FluffyScreenState.Editor(currentEditingNote)
-                                isAccountScreenOpen -> FluffyScreenState.Account
                                 isTrashScreenOpen -> FluffyScreenState.Trash
                                 isArchiveScreenOpen -> FluffyScreenState.Archive
                                 isThemesScreenOpen -> FluffyScreenState.Themes
@@ -500,7 +496,6 @@ class MainActivity : FragmentActivity() {
                                             FluffyScreenState.Themes -> "themes"
                                             FluffyScreenState.Trash -> "trash"
                                             FluffyScreenState.Archive -> "archive"
-                                            FluffyScreenState.Account -> "account"
                                             FluffyScreenState.ScannerHub -> "scanner_hub"
                                             FluffyScreenState.Vault -> "vault"
                                             is FluffyScreenState.Editor -> "editor_${screen.note.syncId.ifBlank { screen.note.id }}"
@@ -526,7 +521,6 @@ class MainActivity : FragmentActivity() {
                                                     targetState is FluffyScreenState.Themes ||
                                                     targetState is FluffyScreenState.Trash ||
                                                     targetState is FluffyScreenState.Archive ||
-                                                    targetState is FluffyScreenState.Account ||
                                                     targetState is FluffyScreenState.ScannerHub -> {
                                                     (slideInHorizontally { width -> if (appLanguage.isRtl) -width else width } + fadeIn())
                                                         .togetherWith(slideOutHorizontally { width -> if (appLanguage.isRtl) width else -width } + fadeOut())
@@ -609,77 +603,6 @@ class MainActivity : FragmentActivity() {
                                                 onMoveToVaultBatch = { notes -> viewModel.moveNotesToVaultBatch(notes) },
                                                 onMoveToTrashBatch = { notes -> viewModel.deleteNotesBatch(notes) },
                                                 onBack = { viewModel.closeArchiveScreen() }
-                                            )
-                                        }
-                                        FluffyScreenState.Account -> {
-                                            AccountProfileScreen(
-                                                currentUser = currentUser,
-                                                isGuestMode = isGuestMode,
-                                                firstName = profileFirstName,
-                                                lastName = profileLastName,
-                                                avatarChoice = profileAvatarChoice,
-                                                useGoogleAccountName = useGoogleAccountName,
-                                                cloudSyncStatus = cloudSyncStatus,
-                                                isDark = effectiveIsDark,
-                                                isArabic = isArabic,
-                                                isPremium = isPremium,
-                                                ownPremiumRequest = ownPremiumRequest,
-                                                isSubmittingPremiumRequest = isSubmittingPremiumRequest,
-                                                isAdminUser = isAdminUser,
-                                                isPrimaryAdmin = isPrimaryAdminUser,
-                                                adminPremiumRequests = adminPremiumRequests,
-                                                reviewingRequestUserId = reviewingRequestUserId,
-                                                secondaryAdmins = secondaryAdmins,
-                                                isManagingAdmins = isManagingAdmins,
-                                                onOpenPremiumUpgrade = { viewModel.openPremiumUpgradeDialog() },
-                                                onSubmitPremiumRequest = { note -> viewModel.submitPremiumActivationRequest(note) },
-                                                onSubmitPremiumRequestWithPlan = { note, plan ->
-                                                    viewModel.submitPremiumActivationRequest(note, plan)
-                                                },
-                                                onReviewPremiumRequest = { uid, approve -> viewModel.reviewPremiumRequest(uid, approve) },
-                                                onReviewPremiumRequestDetailed = { uid, approve, reason, plan ->
-                                                    viewModel.reviewPremiumRequest(uid, approve, reason, plan)
-                                                },
-                                                onDeletePremiumRequest = { uid -> viewModel.deletePremiumRequest(uid) },
-                                                onAddSecondaryAdmin = { email -> viewModel.addSecondaryAdmin(email) },
-                                                onRemoveSecondaryAdmin = { email -> viewModel.removeSecondaryAdmin(email) },
-                                                onUpdateProfileName = { first, last ->
-                                                    viewModel.updateProfileName(first, last)
-                                                },
-                                                onToggleUseGoogleAccountName = { enabled ->
-                                                    viewModel.setUseGoogleAccountName(enabled)
-                                                },
-                                                onSelectCustomPhoto = { uri ->
-                                                    viewModel.selectCustomProfilePhoto(uri)
-                                                },
-                                                onSelectPresetAvatar = { presetId ->
-                                                    viewModel.selectPresetAvatar(presetId)
-                                                },
-                                                onUseGooglePhoto = {
-                                                    viewModel.useGoogleProfilePhoto()
-                                                },
-                                                onUseInitialsAvatar = {
-                                                    viewModel.resetProfileAvatarToInitials()
-                                                },
-                                                onOpenAuthDialog = { viewModel.openAuthDialog() },
-                                                onSyncCloudNow = { viewModel.syncCloudNow() },
-                                                onSignOutFirebase = {
-                                                    viewModel.closeAccountScreen()
-                                                    viewModel.signOutFirebase()
-                                                },
-                                                driveBackupState = driveBackupState,
-                                                onToggleDriveAutoBackup = { enabled ->
-                                                    viewModel.setDriveAutoBackupEnabled(enabled)
-                                                },
-                                                onBackupToDriveNow = {
-                                                    viewModel.backUpToGoogleDriveNow()
-                                                },
-                                                onRestoreFromDriveNow = {
-                                                    viewModel.restoreFromGoogleDriveNow()
-                                                },
-                                                snackbarMessage = snackbarMessage,
-                                                onClearSnackbar = { viewModel.clearSnackbar() },
-                                                onBack = { viewModel.closeAccountScreen() }
                                             )
                                         }
                                         FluffyScreenState.ScannerHub -> {
