@@ -14,6 +14,7 @@ import com.example.data.local.FluffyDatabase
 import com.example.data.model.FabMenuStyle
 import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
+import com.example.data.repository.DriveApiDisabledException
 import com.example.data.repository.DriveTokenResult
 import com.example.data.repository.DriveUnauthorizedException
 import com.example.data.repository.GoogleDriveBackupRepository
@@ -46,7 +47,12 @@ class GoogleDriveAutoBackupWorker(
             return Result.success()
         }
 
-        return when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(applicationContext)) {
+        return when (
+            val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(
+                context = applicationContext,
+                accountEmail = currentState.linkedAccountEmail
+            )
+        ) {
             is DriveTokenResult.NeedsConsent -> {
                 GoogleDriveBackupRepository.saveStatusToPrefs(
                     prefs,
@@ -97,11 +103,26 @@ class GoogleDriveAutoBackupWorker(
                             isRestoring = false,
                             lastBackupAt = updatedAt,
                             lastBackupSizeBytes = sizeBytes,
-                            lastError = null
+                            lastError = null,
+                            disabledProjectUrl = null
                         )
                     )
                     Result.success()
+                } catch (disabled: DriveApiDisabledException) {
+                    GoogleDriveBackupRepository.clearCachedAccessToken(applicationContext, tokenResult.accessToken)
+                    val latestState = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
+                    GoogleDriveBackupRepository.saveStatusToPrefs(
+                        prefs,
+                        latestState.copy(
+                            isBusy = false,
+                            isRestoring = false,
+                            lastError = disabled.message,
+                            disabledProjectUrl = disabled.activationUrl
+                        )
+                    )
+                    Result.failure()
                 } catch (unauth: DriveUnauthorizedException) {
+                    GoogleDriveBackupRepository.clearCachedAccessToken(applicationContext, tokenResult.accessToken)
                     val latestState = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
                     GoogleDriveBackupRepository.saveStatusToPrefs(
                         prefs,
@@ -110,7 +131,8 @@ class GoogleDriveAutoBackupWorker(
                             needsConsent = true,
                             isBusy = false,
                             isRestoring = false,
-                            lastError = unauth.message
+                            lastError = unauth.message,
+                            disabledProjectUrl = null
                         )
                     )
                     Result.failure()
@@ -121,7 +143,8 @@ class GoogleDriveAutoBackupWorker(
                         latestState.copy(
                             isBusy = false,
                             isRestoring = false,
-                            lastError = e.localizedMessage ?: "Drive auto-backup failed"
+                            lastError = e.localizedMessage ?: "Drive auto-backup failed",
+                            disabledProjectUrl = null
                         )
                     )
                     if (runAttemptCount < MAX_RETRY_ATTEMPTS) Result.retry() else Result.failure()

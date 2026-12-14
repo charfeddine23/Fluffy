@@ -117,6 +117,7 @@ internal fun SettingsAccountCloudPage(
     onToggleDriveAutoBackup: (Boolean) -> Unit,
     onBackupToDriveNow: () -> Unit,
     onRestoreFromDriveNow: () -> Unit,
+    onChangeDriveAccount: () -> Unit,
     onOpenCloudAuth: () -> Unit,
     onSyncCloudNow: () -> Unit,
     onSignOutFirebase: () -> Unit,
@@ -493,6 +494,7 @@ internal fun SettingsAccountCloudPage(
         onToggleAutoBackup = onToggleDriveAutoBackup,
         onBackupNow = onBackupToDriveNow,
         onRestoreNow = onRestoreFromDriveNow,
+        onChangeAccount = onChangeDriveAccount,
         cardShape = RoundedCornerShape(20.dp),
         cardPadding = 16.dp,
         borderWidth = 1.dp,
@@ -501,7 +503,8 @@ internal fun SettingsAccountCloudPage(
         cardTestTag = "settings_drive_backup_card",
         switchTestTag = "settings_drive_auto_backup_switch",
         backupButtonTestTag = "settings_drive_backup_now",
-        restoreButtonTestTag = "settings_drive_backup_restore"
+        restoreButtonTestTag = "settings_drive_backup_restore",
+        changeAccountButtonTestTag = "settings_drive_change_account_button"
     )
 
     Spacer(modifier = Modifier.height(14.dp))

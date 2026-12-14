@@ -20,6 +20,8 @@ import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +61,7 @@ fun GoogleDriveBackupCard(
     onToggleAutoBackup: (Boolean) -> Unit,
     onBackupNow: () -> Unit,
     onRestoreNow: () -> Unit,
+    onChangeAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
     cardShape: Shape = RoundedCornerShape(20.dp),
     cardPadding: Dp = 16.dp,
@@ -67,7 +71,8 @@ fun GoogleDriveBackupCard(
     cardTestTag: String = "drive_backup_card",
     switchTestTag: String = "drive_auto_backup_switch",
     backupButtonTestTag: String = "drive_backup_now_button",
-    restoreButtonTestTag: String = "drive_backup_restore_button"
+    restoreButtonTestTag: String = "drive_backup_restore_button",
+    changeAccountButtonTestTag: String = "drive_change_account_button"
 ) {
     val activePreset = LocalAppThemePreset.current
     val effectiveDark = activePreset.isDark || isDark
@@ -124,10 +129,10 @@ fun GoogleDriveBackupCard(
             "Asekles aneggaru: $formattedTime"
         )
         state.autoBackupEnabled && state.isAuthorized -> tr(
-            "تلقائي في مجلد التطبيق المخفي (15 GB مجاني)",
-            "Automatique dans le dossier privé Drive (15 Go gratuit)",
-            "Auto backup to hidden Drive app folder (free 15 GB quota)",
-            "Asekles awurman deg ukaram uffir n Drive (baṭel)"
+            "مساحة 15 GB مجانية",
+            "Quota gratuit de 15 Go",
+            "Free 15 GB quota",
+            "15 GB baṭel"
         )
         else -> tr(
             "نسخ تلقائي آمن في مجلد التطبيق الخاص على Google Drive",
@@ -190,12 +195,7 @@ fun GoogleDriveBackupCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = tr(
-                                "النسخ التلقائي Google Drive",
-                                "Sauvegarde Google Drive",
-                                "Google Drive Auto Backup",
-                                "Asekles Google Drive"
-                            ),
+                            text = "Google Drive",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor,
@@ -224,7 +224,7 @@ fun GoogleDriveBackupCard(
                         text = statusLine,
                         fontSize = 11.5.sp,
                         color = statusColor,
-                        maxLines = 2,
+                        maxLines = if (!state.lastError.isNullOrBlank()) 4 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -330,6 +330,90 @@ fun GoogleDriveBackupCard(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = blueTint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            val linkedEmail = state.linkedAccountEmail?.trim().orEmpty()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(changeAccountButtonTestTag)
+                    .clip(buttonShape)
+                    .background(metaColor.copy(alpha = if (effectiveDark) 0.12f else 0.08f))
+                    .border(1.dp, metaColor.copy(alpha = 0.24f), buttonShape)
+                    .clickable(enabled = !state.isBusy && !state.isRestoring) { onChangeAccount() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SwapHoriz,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (linkedEmail.isNotEmpty()) {
+                        tr(
+                            "تغيير الحساب ($linkedEmail)",
+                            "Changer de compte ($linkedEmail)",
+                            "Switch account ($linkedEmail)",
+                            "Beddel amiḍan ($linkedEmail)"
+                        )
+                    } else {
+                        tr(
+                            "تغيير حساب المزامنة",
+                            "Changer le compte Drive",
+                            "Change Drive account",
+                            "Beddel amiḍan n Drive"
+                        )
+                    },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            val disabledUrl = state.disabledProjectUrl?.trim().orEmpty()
+            if (disabledUrl.isNotEmpty()) {
+                val uriHandler = LocalUriHandler.current
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("drive_enable_api_button")
+                        .clip(buttonShape)
+                        .background(amberTint.copy(alpha = if (effectiveDark) 0.16f else 0.12f))
+                        .border(1.dp, amberTint.copy(alpha = 0.42f), buttonShape)
+                        .clickable { runCatching { uriHandler.openUri(disabledUrl) } }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = amberTint,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = tr(
+                            "فتح صفحة تفعيل Drive API للمشروع",
+                            "Activer Google Drive API",
+                            "Enable Google Drive API",
+                            "Ssermed Google Drive API"
+                        ),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = amberTint,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

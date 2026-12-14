@@ -143,6 +143,7 @@ fun AccountProfileScreen(
     onToggleDriveAutoBackup: (Boolean) -> Unit = {},
     onBackupToDriveNow: () -> Unit = {},
     onRestoreFromDriveNow: () -> Unit = {},
+    onChangeDriveAccount: () -> Unit = {},
     snackbarMessage: String? = null,
     onClearSnackbar: () -> Unit = {},
     onBack: () -> Unit,
@@ -668,6 +669,7 @@ fun AccountProfileScreen(
                             onToggleAutoBackup = onToggleDriveAutoBackup,
                             onBackupNow = onBackupToDriveNow,
                             onRestoreNow = onRestoreFromDriveNow,
+                            onChangeAccount = onChangeDriveAccount,
                             cardShape = RoundedCornerShape(26.dp),
                             cardPadding = 18.dp,
                             borderWidth = 1.4.dp,
@@ -677,6 +679,7 @@ fun AccountProfileScreen(
                             switchTestTag = "account_drive_auto_backup_switch",
                             backupButtonTestTag = "drive_backup_now_button",
                             restoreButtonTestTag = "drive_backup_restore_button",
+                            changeAccountButtonTestTag = "account_drive_change_account_button",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 520.dp)

@@ -1,10 +1,13 @@
 package com.example
 
+import android.accounts.Account
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.WindowManager
+import com.google.android.gms.common.AccountPicker
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -206,6 +209,7 @@ class MainActivity : FragmentActivity() {
             val cloudSyncStatus by viewModel.cloudSyncStatus.collectAsState()
             val driveBackupState by viewModel.driveBackupState.collectAsState()
             val pendingDriveConsentIntent by viewModel.pendingDriveConsentIntent.collectAsState()
+            val pendingDriveAccountPicker by viewModel.pendingDriveAccountPicker.collectAsState()
             val showAuthDialog by viewModel.showAuthDialog.collectAsState()
             val showPremiumUpgradeDialog by viewModel.showPremiumUpgradeDialog.collectAsState()
             val isPremium by viewModel.isPremium.collectAsState()
@@ -299,6 +303,39 @@ class MainActivity : FragmentActivity() {
                     data = result.data,
                     isCancelled = result.resultCode != Activity.RESULT_OK
                 )
+            }
+
+            val driveAccountPickerLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartActivityForResult()
+            ) { result ->
+                if (result.resultCode == Activity.RESULT_OK) {
+                    val selectedEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+                    if (!selectedEmail.isNullOrBlank()) {
+                        viewModel.onGoogleDriveAccountSelected(selectedEmail)
+                    } else {
+                        viewModel.onGoogleDriveAccountPickerCancelled()
+                    }
+                } else {
+                    viewModel.onGoogleDriveAccountPickerCancelled()
+                }
+            }
+
+            LaunchedEffect(pendingDriveAccountPicker) {
+                if (!pendingDriveAccountPicker) return@LaunchedEffect
+                viewModel.consumePendingDriveAccountPicker()
+                AppLockSuppression.markExternalSystemFlow()
+                runCatching {
+                    val optionsBuilder = AccountPicker.AccountChooserOptions.Builder()
+                        .setAllowableAccountsTypes(listOf("com.google"))
+                        .setAlwaysShowAccountPicker(true)
+                    driveBackupState.linkedAccountEmail?.trim()?.takeIf { it.isNotEmpty() }?.let { email ->
+                        optionsBuilder.setSelectedAccount(Account(email, "com.google"))
+                    }
+                    val intent = AccountPicker.newChooseAccountIntent(optionsBuilder.build())
+                    driveAccountPickerLauncher.launch(intent)
+                }.onFailure { err ->
+                    viewModel.onGoogleDriveAccountPickerLaunchFailed(err.localizedMessage)
+                }
             }
 
             LaunchedEffect(pendingDriveConsentIntent) {

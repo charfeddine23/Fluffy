@@ -244,9 +244,10 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val profileAvatarChoice = MutableStateFlow(prefs.getString("profile_avatar_choice", "") ?: "")
     val useGoogleAccountName = MutableStateFlow(prefs.getBoolean("use_google_account_name", false))
 
-    internal enum class DrivePendingAction { BACKUP_NOW, RESTORE_NOW, ENABLE_AUTO }
+    internal enum class DrivePendingAction { BACKUP_NOW, RESTORE_NOW, ENABLE_AUTO, SWITCH_ACCOUNT }
     val driveBackupState = MutableStateFlow(GoogleDriveBackupRepository.loadStatusFromPrefs(prefs))
     val pendingDriveConsentIntent = MutableStateFlow<PendingIntent?>(null)
+    val pendingDriveAccountPicker = MutableStateFlow(false)
     internal var pendingDriveAction: DrivePendingAction? = null
 
     internal var cloudSyncJob: Job? = null
@@ -888,6 +889,14 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         pendingDriveConsentIntent.value = null
     }
 
+    fun changeGoogleDriveAccount() = driveDelegate.changeGoogleDriveAccount()
+    fun consumePendingDriveAccountPicker() {
+        pendingDriveAccountPicker.value = false
+    }
+
+    fun onGoogleDriveAccountSelected(email: String?) = driveDelegate.onGoogleDriveAccountSelected(email)
+    fun onGoogleDriveAccountPickerCancelled() = driveDelegate.onGoogleDriveAccountPickerCancelled()
+    fun onGoogleDriveAccountPickerLaunchFailed(errorMessage: String?) = driveDelegate.onGoogleDriveAccountPickerLaunchFailed(errorMessage)
     fun onGoogleDriveConsentLaunchFailed(errorMessage: String?) = driveDelegate.onGoogleDriveConsentLaunchFailed(errorMessage)
     fun onGoogleDriveConsentResult(data: Intent?, isCancelled: Boolean) = driveDelegate.onGoogleDriveConsentResult(data, isCancelled)
     internal suspend fun applyRestoredBackupBundle(jsonString: String) = driveDelegate.applyRestoredBackupBundle(jsonString)

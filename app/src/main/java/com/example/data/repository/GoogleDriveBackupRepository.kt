@@ -1,9 +1,11 @@
 package com.example.data.repository
 
+import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
@@ -31,16 +33,27 @@ data class GoogleDriveBackupUiState(
     val isRestoring: Boolean = false,
     val lastBackupAt: Long = 0L,
     val lastBackupSizeBytes: Long = 0L,
-    val lastError: String? = null
+    val lastError: String? = null,
+    val linkedAccountEmail: String? = null,
+    val disabledProjectUrl: String? = null
 )
 
 sealed interface DriveTokenResult {
-    data class Authorized(val accessToken: String) : DriveTokenResult
+    data class Authorized(
+        val accessToken: String,
+        val accountEmail: String? = null
+    ) : DriveTokenResult
     data class NeedsConsent(val pendingIntent: PendingIntent) : DriveTokenResult
     data class Failed(val message: String) : DriveTokenResult
 }
 
 class DriveUnauthorizedException(message: String) : Exception(message)
+
+class DriveApiDisabledException(
+    val projectIdOrNumber: String?,
+    val activationUrl: String?,
+    message: String
+) : Exception(message)
 
 data class DriveBackupFileInfo(
     val fileId: String,
@@ -62,6 +75,7 @@ object GoogleDriveBackupRepository {
     private const val PREF_LAST_BACKUP_AT = "drive_last_backup_at"
     private const val PREF_LAST_BACKUP_SIZE = "drive_last_backup_size_bytes"
     private const val PREF_LAST_ERROR = "drive_last_error"
+    private const val PREF_LINKED_ACCOUNT_EMAIL = "drive_linked_account_email"
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val multipartRelatedMediaType = "multipart/related".toMediaType()
@@ -83,7 +97,8 @@ object GoogleDriveBackupRepository {
             isRestoring = false,
             lastBackupAt = prefs.getLong(PREF_LAST_BACKUP_AT, 0L).coerceAtLeast(0L),
             lastBackupSizeBytes = prefs.getLong(PREF_LAST_BACKUP_SIZE, 0L).coerceAtLeast(0L),
-            lastError = prefs.getString(PREF_LAST_ERROR, null)?.takeIf { it.isNotBlank() }
+            lastError = prefs.getString(PREF_LAST_ERROR, null)?.takeIf { it.isNotBlank() },
+            linkedAccountEmail = prefs.getString(PREF_LINKED_ACCOUNT_EMAIL, null)?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -99,6 +114,11 @@ object GoogleDriveBackupRepository {
             } else {
                 putString(PREF_LAST_ERROR, state.lastError)
             }
+            if (state.linkedAccountEmail.isNullOrBlank()) {
+                remove(PREF_LINKED_ACCOUNT_EMAIL)
+            } else {
+                putString(PREF_LINKED_ACCOUNT_EMAIL, state.linkedAccountEmail.trim())
+            }
         }.apply()
     }
 
@@ -110,16 +130,23 @@ object GoogleDriveBackupRepository {
             remove(PREF_LAST_BACKUP_AT)
             remove(PREF_LAST_BACKUP_SIZE)
             remove(PREF_LAST_ERROR)
+            remove(PREF_LINKED_ACCOUNT_EMAIL)
         }.commit()
     }
 
-    suspend fun requestSilentAccessToken(context: Context): DriveTokenResult {
+    suspend fun requestSilentAccessToken(
+        context: Context,
+        accountEmail: String? = null
+    ): DriveTokenResult {
         return try {
-            val request = AuthorizationRequest.builder()
+            val requestBuilder = AuthorizationRequest.builder()
                 .setRequestedScopes(listOf(Scope(DRIVE_APP_DATA_SCOPE)))
-                .build()
+            val cleanEmail = accountEmail?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanEmail != null) {
+                requestBuilder.setAccount(Account(cleanEmail, "com.google"))
+            }
             val result = Identity.getAuthorizationClient(context.applicationContext)
-                .authorize(request)
+                .authorize(requestBuilder.build())
                 .await()
             val pendingIntent = result.pendingIntent
             if (result.hasResolution() && pendingIntent != null) {
@@ -127,7 +154,9 @@ object GoogleDriveBackupRepository {
             } else {
                 val token = result.accessToken
                 if (!token.isNullOrBlank()) {
-                    DriveTokenResult.Authorized(token)
+                    val resolvedEmail = result.toGoogleSignInAccount()?.email?.takeIf { it.isNotBlank() }
+                        ?: cleanEmail
+                    DriveTokenResult.Authorized(token, resolvedEmail)
                 } else {
                     DriveTokenResult.Failed("Google Drive did not return an access token")
                 }
@@ -140,11 +169,28 @@ object GoogleDriveBackupRepository {
     }
 
     fun extractTokenFromIntent(context: Context, data: Intent): Result<String> {
+        return extractAuthDetailsFromIntent(context, data).map { it.first }
+    }
+
+    fun extractAuthDetailsFromIntent(context: Context, data: Intent): Result<Pair<String, String?>> {
         return runCatching {
             val result = Identity.getAuthorizationClient(context.applicationContext)
                 .getAuthorizationResultFromIntent(data)
-            result.accessToken?.takeIf { it.isNotBlank() }
+            val token = result.accessToken?.takeIf { it.isNotBlank() }
                 ?: error("Google Drive access token missing from authorization response")
+            val email = result.toGoogleSignInAccount()?.email?.takeIf { it.isNotBlank() }
+            token to email
+        }
+    }
+
+    suspend fun clearCachedAccessToken(context: Context, accessToken: String) = withContext(Dispatchers.IO) {
+        val clean = accessToken.trim()
+        if (clean.isEmpty()) return@withContext
+        try {
+            GoogleAuthUtil.clearToken(context.applicationContext, clean)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
         }
     }
 
@@ -272,10 +318,73 @@ object GoogleDriveBackupRepository {
         if (code == 401) {
             throw DriveUnauthorizedException(extractDriveErrorMessage(bodyText) ?: "Unauthorized (HTTP 401)")
         }
+        if (code == 403) {
+            val detail = extractDriveErrorMessage(bodyText) ?: message.ifBlank { "HTTP 403" }
+            val (projectIdOrNumber, activationUrl) = parseDriveApiDisabledInfo(bodyText)
+            val isDisabledError = projectIdOrNumber != null ||
+                activationUrl != null ||
+                detail.contains("has not been used in project", ignoreCase = true) ||
+                detail.contains("it is disabled", ignoreCase = true) ||
+                bodyText.contains("accessNotConfigured", ignoreCase = true) ||
+                bodyText.contains("SERVICE_DISABLED", ignoreCase = true)
+            if (isDisabledError) {
+                throw DriveApiDisabledException(
+                    projectIdOrNumber = projectIdOrNumber,
+                    activationUrl = activationUrl ?: projectIdOrNumber?.let {
+                        "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=$it"
+                    },
+                    message = detail
+                )
+            }
+            throw IllegalStateException("Drive API error (403): $detail")
+        }
         if (code !in 200..299) {
             val detail = extractDriveErrorMessage(bodyText) ?: message.ifBlank { "HTTP $code" }
             throw IllegalStateException("Drive API error ($code): $detail")
         }
+    }
+
+    internal fun parseDriveApiDisabledInfo(bodyText: String): Pair<String?, String?> {
+        if (bodyText.isBlank()) return null to null
+        val jsonInfo = runCatching {
+            val errObj = JSONObject(bodyText).optJSONObject("error")
+            val msg = errObj?.optString("message").orEmpty()
+            var projectRef: String? = null
+            var activationUrl: String? = null
+
+            val details = errObj?.optJSONArray("details")
+            if (details != null) {
+                for (i in 0 until details.length()) {
+                    val item = details.optJSONObject(i) ?: continue
+                    val meta = item.optJSONObject("metadata") ?: continue
+                    if (projectRef == null) {
+                        projectRef = meta.optString("consumer")
+                            .removePrefix("projects/")
+                            .trim()
+                            .takeIf { it.isNotEmpty() }
+                            ?: meta.optString("containerInfo").trim().takeIf { it.isNotEmpty() }
+                    }
+                    if (activationUrl == null) {
+                        activationUrl = meta.optString("activationUrl").trim().takeIf { it.isNotEmpty() }
+                    }
+                }
+            }
+            if (projectRef == null) {
+                val match = Regex("""project\s+([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(msg)
+                projectRef = match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+            }
+            if (activationUrl == null) {
+                val urlMatch = Regex("""https://console\.developers\.google\.com/[^\s,"']+""").find(msg)
+                activationUrl = urlMatch?.value?.trim()?.takeIf { it.isNotEmpty() }
+            }
+            projectRef to activationUrl
+        }.getOrNull()
+        if (jsonInfo != null && (jsonInfo.first != null || jsonInfo.second != null)) {
+            return jsonInfo
+        }
+        val projectMatch = Regex("""project\s+([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE).find(bodyText)
+        val urlMatch = Regex("""https://console\.developers\.google\.com/[^\s,"']+""").find(bodyText)
+        return projectMatch?.groupValues?.getOrNull(1) to urlMatch?.value
     }
 
     private fun extractDriveErrorMessage(bodyText: String): String? {

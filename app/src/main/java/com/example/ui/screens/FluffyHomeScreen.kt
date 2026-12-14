@@ -1598,6 +1598,7 @@ fun FluffyHomeScreen(
                 onToggleDriveAutoBackup = { enabled -> viewModel.setDriveAutoBackupEnabled(enabled) },
                 onBackupToDriveNow = { viewModel.backUpToGoogleDriveNow() },
                 onRestoreFromDriveNow = { viewModel.restoreFromGoogleDriveNow() },
+                onChangeDriveAccount = { viewModel.changeGoogleDriveAccount() },
                 initialSubPage = requestedSettingsPage,
                 onConsumeInitialSubPage = { viewModel.clearRequestedSettingsPage() },
                 appearanceConfig = appearanceConfig,

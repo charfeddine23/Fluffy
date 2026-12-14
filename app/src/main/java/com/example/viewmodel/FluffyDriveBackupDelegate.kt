@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.viewModelScope
+import com.example.data.repository.DriveApiDisabledException
 import com.example.data.repository.DriveTokenResult
 import com.example.data.repository.DriveUnauthorizedException
 import com.example.data.repository.FirebaseSyncRepository
@@ -21,6 +22,9 @@ import java.util.UUID
 internal class FluffyDriveBackupDelegate(
     private val vm: FluffyViewModel
 ) {
+
+    private fun preferredDriveAccountEmail(): String? =
+        vm.driveBackupState.value.linkedAccountEmail?.trim()?.takeIf { it.isNotEmpty() }
 
     fun updateDriveState(transform: (GoogleDriveBackupUiState) -> GoogleDriveBackupUiState) {
         val next = transform(vm.driveBackupState.value)
@@ -73,14 +77,20 @@ internal class FluffyDriveBackupDelegate(
                 return@launch
             }
 
-            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+            when (
+                val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(
+                    context = app,
+                    accountEmail = preferredDriveAccountEmail()
+                )
+            ) {
                 is DriveTokenResult.Authorized -> {
                     updateDriveState {
                         it.copy(
                             autoBackupEnabled = true,
                             isAuthorized = true,
                             needsConsent = false,
-                            lastError = null
+                            lastError = null,
+                            linkedAccountEmail = tokenResult.accountEmail ?: it.linkedAccountEmail
                         )
                     }
                     GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
@@ -122,7 +132,12 @@ internal class FluffyDriveBackupDelegate(
     fun refreshGoogleDriveBackupStatus() {
         vm.viewModelScope.launch {
             val app = vm.getApplication<Application>()
-            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+            when (
+                val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(
+                    context = app,
+                    accountEmail = preferredDriveAccountEmail()
+                )
+            ) {
                 is DriveTokenResult.Authorized -> {
                     val info = GoogleDriveBackupRepository.findLatestBackup(tokenResult.accessToken).getOrNull()
                     updateDriveState { cur ->
@@ -133,7 +148,8 @@ internal class FluffyDriveBackupDelegate(
                             needsConsent = false,
                             lastBackupAt = bestTime,
                             lastBackupSizeBytes = bestSize,
-                            lastError = null
+                            lastError = null,
+                            linkedAccountEmail = tokenResult.accountEmail ?: cur.linkedAccountEmail
                         )
                     }
                     if (vm.driveBackupState.value.autoBackupEnabled) {
@@ -150,12 +166,230 @@ internal class FluffyDriveBackupDelegate(
         }
     }
 
+    fun changeGoogleDriveAccount() {
+        if (vm.driveBackupState.value.isBusy || vm.driveBackupState.value.isRestoring) return
+        vm.pendingDriveAccountPicker.value = true
+    }
+
+    fun onGoogleDriveAccountPickerCancelled() {
+        vm.pendingDriveAccountPicker.value = false
+    }
+
+    fun onGoogleDriveAccountPickerLaunchFailed(errorMessage: String?) {
+        vm.pendingDriveAccountPicker.value = false
+        val msg = errorMessage?.takeIf { it.isNotBlank() } ?: translateText(
+            vm.appLanguage.value,
+            ar = "تعذر فتح قائمة حسابات Google",
+            fr = "Impossible d'ouvrir le sélecteur de compte Google",
+            en = "Unable to open Google account picker",
+            tzm = "Yella wugur deg ufran n umiḍan Google"
+        )
+        updateDriveState { it.copy(lastError = msg) }
+        vm.showSnackbar(msg)
+    }
+
+    fun onGoogleDriveAccountSelected(email: String?) {
+        vm.pendingDriveAccountPicker.value = false
+        val cleanEmail = email?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val previousEmail = vm.driveBackupState.value.linkedAccountEmail?.trim()
+        val isDifferentAccount = !cleanEmail.equals(previousEmail, ignoreCase = true)
+
+        updateDriveState { cur ->
+            cur.copy(
+                linkedAccountEmail = cleanEmail,
+                isAuthorized = false,
+                needsConsent = false,
+                isBusy = true,
+                isRestoring = false,
+                lastBackupAt = if (isDifferentAccount) 0L else cur.lastBackupAt,
+                lastBackupSizeBytes = if (isDifferentAccount) 0L else cur.lastBackupSizeBytes,
+                lastError = null
+            )
+        }
+
+        vm.viewModelScope.launch {
+            val app = vm.getApplication<Application>()
+            when (
+                val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(
+                    context = app,
+                    accountEmail = cleanEmail
+                )
+            ) {
+                is DriveTokenResult.Authorized -> {
+                    val resolvedEmail = tokenResult.accountEmail ?: cleanEmail
+                    refreshAuthorizedDriveAccount(
+                        accessToken = tokenResult.accessToken,
+                        resolvedEmail = resolvedEmail,
+                        showConnectedSnackbar = true
+                    )
+                }
+                is DriveTokenResult.NeedsConsent -> {
+                    vm.pendingDriveAction = FluffyViewModel.DrivePendingAction.SWITCH_ACCOUNT
+                    updateDriveState {
+                        it.copy(
+                            linkedAccountEmail = cleanEmail,
+                            isAuthorized = false,
+                            needsConsent = true,
+                            isBusy = false,
+                            isRestoring = false,
+                            lastError = null
+                        )
+                    }
+                    vm.pendingDriveConsentIntent.value = tokenResult.pendingIntent
+                }
+                is DriveTokenResult.Failed -> {
+                    updateDriveState {
+                        it.copy(
+                            linkedAccountEmail = cleanEmail,
+                            isAuthorized = false,
+                            isBusy = false,
+                            isRestoring = false,
+                            lastError = tokenResult.message
+                        )
+                    }
+                    vm.showSnackbar(
+                        translateText(
+                            vm.appLanguage.value,
+                            ar = "تعذر ربط حساب Google Drive ($cleanEmail): ${tokenResult.message}",
+                            fr = "Impossible de lier Google Drive ($cleanEmail) : ${tokenResult.message}",
+                            en = "Unable to connect Drive account ($cleanEmail): ${tokenResult.message}",
+                            tzm = "Ur yezmir ara ad yeqqen ɣer Google Drive ($cleanEmail) : ${tokenResult.message}"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun refreshTokenAfterCacheClear(oldToken: String): String? {
+        val app = vm.getApplication<Application>()
+        GoogleDriveBackupRepository.clearCachedAccessToken(app, oldToken)
+        return when (
+            val refreshed = GoogleDriveBackupRepository.requestSilentAccessToken(
+                context = app,
+                accountEmail = preferredDriveAccountEmail()
+            )
+        ) {
+            is DriveTokenResult.Authorized -> refreshed.accessToken.takeIf { it.isNotBlank() && it != oldToken }
+            else -> null
+        }
+    }
+
+    private fun handleDriveApiDisabled(err: DriveApiDisabledException) {
+        val projectRef = err.projectIdOrNumber?.takeIf { it.isNotBlank() }
+        val url = err.activationUrl?.takeIf { it.isNotBlank() }
+            ?: projectRef?.let { "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=$it" }
+        val localized = if (projectRef != null) {
+            translateText(
+                vm.appLanguage.value,
+                ar = "Google Drive API غير مفعّل في المشروع رقم $projectRef أو ما زال قيد الانتشار. فعّله عبر الرابط ثم أعد المحاولة.",
+                fr = "Google Drive API désactivée dans le projet $projectRef (ou en cours d'activation).",
+                en = "Google Drive API is disabled or still propagating in project $projectRef.",
+                tzm = "Google Drive API ur yermid ara deg usenfar $projectRef."
+            )
+        } else {
+            err.message ?: "Google Drive API is disabled"
+        }
+        updateDriveState {
+            it.copy(
+                isBusy = false,
+                isRestoring = false,
+                lastError = localized,
+                disabledProjectUrl = url
+            )
+        }
+        vm.showSnackbar(localized)
+    }
+
+    private suspend fun refreshAuthorizedDriveAccount(
+        accessToken: String,
+        resolvedEmail: String?,
+        showConnectedSnackbar: Boolean,
+        allowCacheRetry: Boolean = true
+    ) {
+        val app = vm.getApplication<Application>()
+        try {
+            val info = GoogleDriveBackupRepository.findLatestBackup(accessToken).getOrThrow()
+            updateDriveState { cur ->
+                cur.copy(
+                    isAuthorized = true,
+                    needsConsent = false,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastBackupAt = info?.modifiedTimeMs ?: 0L,
+                    lastBackupSizeBytes = info?.sizeBytes ?: 0L,
+                    lastError = null,
+                    disabledProjectUrl = null,
+                    linkedAccountEmail = resolvedEmail ?: cur.linkedAccountEmail
+                )
+            }
+            if (vm.driveBackupState.value.autoBackupEnabled) {
+                GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+            }
+            if (showConnectedSnackbar) {
+                val label = resolvedEmail ?: vm.driveBackupState.value.linkedAccountEmail.orEmpty()
+                vm.showSnackbar(
+                    translateText(
+                        vm.appLanguage.value,
+                        ar = if (label.isNotBlank()) "تم ربط Google Drive بحساب $label ☁️✨" else "تم تغيير حساب Google Drive بنجاح ☁️✨",
+                        fr = if (label.isNotBlank()) "Google Drive lié à $label ☁️✨" else "Compte Google Drive modifié ☁️✨",
+                        en = if (label.isNotBlank()) "Google Drive linked to $label ☁️✨" else "Google Drive account updated ☁️✨",
+                        tzm = if (label.isNotBlank()) "Google Drive yeqqen ɣer $label ☁️✨" else "Amiḍan Google Drive yettubeddel ☁️✨"
+                    )
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (disabled: DriveApiDisabledException) {
+            if (allowCacheRetry) {
+                val refreshed = refreshTokenAfterCacheClear(accessToken)
+                if (refreshed != null) {
+                    refreshAuthorizedDriveAccount(refreshed, resolvedEmail, showConnectedSnackbar, allowCacheRetry = false)
+                    return
+                }
+            }
+            handleDriveApiDisabled(disabled)
+        } catch (unauth: DriveUnauthorizedException) {
+            GoogleDriveBackupRepository.clearCachedAccessToken(app, accessToken)
+            updateDriveState {
+                it.copy(
+                    isAuthorized = false,
+                    needsConsent = true,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastError = unauth.message,
+                    disabledProjectUrl = null,
+                    linkedAccountEmail = resolvedEmail ?: it.linkedAccountEmail
+                )
+            }
+        } catch (e: Exception) {
+            val msg = e.localizedMessage ?: "Drive connection failed"
+            updateDriveState {
+                it.copy(
+                    isAuthorized = true,
+                    needsConsent = false,
+                    isBusy = false,
+                    isRestoring = false,
+                    lastError = msg,
+                    disabledProjectUrl = null,
+                    linkedAccountEmail = resolvedEmail ?: it.linkedAccountEmail
+                )
+            }
+            vm.showSnackbar(msg)
+        }
+    }
+
     fun backUpToGoogleDriveNow() {
         if (vm.driveBackupState.value.isBusy || vm.driveBackupState.value.isRestoring) return
         vm.viewModelScope.launch {
             val app = vm.getApplication<Application>()
             updateDriveState { it.copy(isBusy = true, isRestoring = false, lastError = null) }
-            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+            when (
+                val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(
+                    context = app,
+                    accountEmail = preferredDriveAccountEmail()
+                )
+            ) {
                 is DriveTokenResult.NeedsConsent -> {
                     vm.pendingDriveAction = FluffyViewModel.DrivePendingAction.BACKUP_NOW
                     updateDriveState {
@@ -176,6 +410,9 @@ internal class FluffyDriveBackupDelegate(
                     )
                 }
                 is DriveTokenResult.Authorized -> {
+                    if (!tokenResult.accountEmail.isNullOrBlank()) {
+                        updateDriveState { it.copy(linkedAccountEmail = tokenResult.accountEmail) }
+                    }
                     performDriveBackupWithToken(tokenResult.accessToken)
                 }
             }
@@ -187,7 +424,12 @@ internal class FluffyDriveBackupDelegate(
         vm.viewModelScope.launch {
             val app = vm.getApplication<Application>()
             updateDriveState { it.copy(isBusy = true, isRestoring = true, lastError = null) }
-            when (val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(app)) {
+            when (
+                val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(
+                    context = app,
+                    accountEmail = preferredDriveAccountEmail()
+                )
+            ) {
                 is DriveTokenResult.NeedsConsent -> {
                     vm.pendingDriveAction = FluffyViewModel.DrivePendingAction.RESTORE_NOW
                     updateDriveState {
@@ -210,6 +452,9 @@ internal class FluffyDriveBackupDelegate(
                     )
                 }
                 is DriveTokenResult.Authorized -> {
+                    if (!tokenResult.accountEmail.isNullOrBlank()) {
+                        updateDriveState { it.copy(linkedAccountEmail = tokenResult.accountEmail) }
+                    }
                     performDriveRestoreWithToken(tokenResult.accessToken)
                 }
             }
@@ -253,10 +498,12 @@ internal class FluffyDriveBackupDelegate(
         }
 
         val app = vm.getApplication<Application>()
-        val tokenResult = GoogleDriveBackupRepository.extractTokenFromIntent(app, data)
-        val token = tokenResult.getOrNull()
+        val authDetailsResult = GoogleDriveBackupRepository.extractAuthDetailsFromIntent(app, data)
+        val details = authDetailsResult.getOrNull()
+        val token = details?.first
+        val resolvedEmail = details?.second ?: vm.driveBackupState.value.linkedAccountEmail
         if (token.isNullOrBlank()) {
-            val msg = tokenResult.exceptionOrNull()?.localizedMessage ?: "Authorization failed"
+            val msg = authDetailsResult.exceptionOrNull()?.localizedMessage ?: "Authorization failed"
             updateDriveState {
                 it.copy(
                     autoBackupEnabled = if (action == FluffyViewModel.DrivePendingAction.ENABLE_AUTO) false else it.autoBackupEnabled,
@@ -273,7 +520,8 @@ internal class FluffyDriveBackupDelegate(
             it.copy(
                 isAuthorized = true,
                 needsConsent = false,
-                lastError = null
+                lastError = null,
+                linkedAccountEmail = resolvedEmail ?: it.linkedAccountEmail
             )
         }
         if (vm.driveBackupState.value.autoBackupEnabled) {
@@ -282,6 +530,13 @@ internal class FluffyDriveBackupDelegate(
 
         vm.viewModelScope.launch {
             when (action) {
+                FluffyViewModel.DrivePendingAction.SWITCH_ACCOUNT -> {
+                    refreshAuthorizedDriveAccount(
+                        accessToken = token,
+                        resolvedEmail = resolvedEmail,
+                        showConnectedSnackbar = true
+                    )
+                }
                 FluffyViewModel.DrivePendingAction.RESTORE_NOW -> performDriveRestoreWithToken(token)
                 FluffyViewModel.DrivePendingAction.BACKUP_NOW,
                 FluffyViewModel.DrivePendingAction.ENABLE_AUTO,
@@ -290,9 +545,12 @@ internal class FluffyDriveBackupDelegate(
         }
     }
 
-    private suspend fun performDriveBackupWithToken(accessToken: String) {
+    private suspend fun performDriveBackupWithToken(
+        accessToken: String,
+        allowCacheRetry: Boolean = true
+    ) {
         val app = vm.getApplication<Application>()
-        updateDriveState { it.copy(isBusy = true, isRestoring = false, lastError = null) }
+        updateDriveState { it.copy(isBusy = true, isRestoring = false, lastError = null, disabledProjectUrl = null) }
         try {
             val json = buildCurrentFullBackupJson()
             val info = GoogleDriveBackupRepository.uploadBackupJson(
@@ -311,7 +569,8 @@ internal class FluffyDriveBackupDelegate(
                     isRestoring = false,
                     lastBackupAt = now,
                     lastBackupSizeBytes = sizeBytes,
-                    lastError = null
+                    lastError = null,
+                    disabledProjectUrl = null
                 )
             }
             if (vm.driveBackupState.value.autoBackupEnabled) {
@@ -328,14 +587,25 @@ internal class FluffyDriveBackupDelegate(
             )
         } catch (ce: CancellationException) {
             throw ce
+        } catch (disabled: DriveApiDisabledException) {
+            if (allowCacheRetry) {
+                val refreshed = refreshTokenAfterCacheClear(accessToken)
+                if (refreshed != null) {
+                    performDriveBackupWithToken(refreshed, allowCacheRetry = false)
+                    return
+                }
+            }
+            handleDriveApiDisabled(disabled)
         } catch (unauth: DriveUnauthorizedException) {
+            GoogleDriveBackupRepository.clearCachedAccessToken(app, accessToken)
             updateDriveState {
                 it.copy(
                     isAuthorized = false,
                     needsConsent = true,
                     isBusy = false,
                     isRestoring = false,
-                    lastError = unauth.message
+                    lastError = unauth.message,
+                    disabledProjectUrl = null
                 )
             }
             vm.showSnackbar(
@@ -354,7 +624,8 @@ internal class FluffyDriveBackupDelegate(
                     isAuthorized = true,
                     isBusy = false,
                     isRestoring = false,
-                    lastError = msg
+                    lastError = msg,
+                    disabledProjectUrl = null
                 )
             }
             vm.showSnackbar(
@@ -369,8 +640,12 @@ internal class FluffyDriveBackupDelegate(
         }
     }
 
-    private suspend fun performDriveRestoreWithToken(accessToken: String) {
-        updateDriveState { it.copy(isBusy = true, isRestoring = true, lastError = null) }
+    private suspend fun performDriveRestoreWithToken(
+        accessToken: String,
+        allowCacheRetry: Boolean = true
+    ) {
+        val app = vm.getApplication<Application>()
+        updateDriveState { it.copy(isBusy = true, isRestoring = true, lastError = null, disabledProjectUrl = null) }
         try {
             val latest = GoogleDriveBackupRepository.findLatestBackup(accessToken).getOrThrow()
             if (latest == null || latest.fileId.isBlank()) {
@@ -380,7 +655,8 @@ internal class FluffyDriveBackupDelegate(
                         needsConsent = false,
                         isBusy = false,
                         isRestoring = false,
-                        lastError = null
+                        lastError = null,
+                        disabledProjectUrl = null
                     )
                 }
                 vm.showSnackbar(
@@ -409,7 +685,8 @@ internal class FluffyDriveBackupDelegate(
                     isRestoring = false,
                     lastBackupAt = maxOf(cur.lastBackupAt, latest.modifiedTimeMs),
                     lastBackupSizeBytes = latest.sizeBytes.takeIf { it > 0L } ?: cur.lastBackupSizeBytes,
-                    lastError = null
+                    lastError = null,
+                    disabledProjectUrl = null
                 )
             }
             vm.showSnackbar(
@@ -423,14 +700,25 @@ internal class FluffyDriveBackupDelegate(
             )
         } catch (ce: CancellationException) {
             throw ce
+        } catch (disabled: DriveApiDisabledException) {
+            if (allowCacheRetry) {
+                val refreshed = refreshTokenAfterCacheClear(accessToken)
+                if (refreshed != null) {
+                    performDriveRestoreWithToken(refreshed, allowCacheRetry = false)
+                    return
+                }
+            }
+            handleDriveApiDisabled(disabled)
         } catch (unauth: DriveUnauthorizedException) {
+            GoogleDriveBackupRepository.clearCachedAccessToken(app, accessToken)
             updateDriveState {
                 it.copy(
                     isAuthorized = false,
                     needsConsent = true,
                     isBusy = false,
                     isRestoring = false,
-                    lastError = unauth.message
+                    lastError = unauth.message,
+                    disabledProjectUrl = null
                 )
             }
             vm.showSnackbar(
@@ -448,7 +736,8 @@ internal class FluffyDriveBackupDelegate(
                 it.copy(
                     isBusy = false,
                     isRestoring = false,
-                    lastError = msg
+                    lastError = msg,
+                    disabledProjectUrl = null
                 )
             }
             vm.showSnackbar(

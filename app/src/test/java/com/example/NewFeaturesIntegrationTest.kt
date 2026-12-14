@@ -59,6 +59,7 @@ import com.example.widget.FluffyWidgetCache
 import com.example.ui.components.AdminPremiumRequestsCard
 import com.example.ui.components.FlashcardDeckParser
 import com.example.ui.components.FluffyTopBar
+import com.example.ui.components.GoogleDriveBackupCard
 import com.example.ui.components.GraphNodeKind
 import com.example.ui.components.KnowledgeGraphBuilder
 import com.example.ui.components.KnowledgeGraphSheet
@@ -1441,7 +1442,8 @@ class NewFeaturesIntegrationTest {
             isRestoring = true,
             lastBackupAt = 1_735_000_123_000L,
             lastBackupSizeBytes = 12_345L,
-            lastError = "Temporary error"
+            lastError = "Temporary error",
+            linkedAccountEmail = "backup.user@gmail.com"
         )
         GoogleDriveBackupRepository.saveStatusToPrefs(prefs, savedState)
 
@@ -1454,6 +1456,7 @@ class NewFeaturesIntegrationTest {
         assertEquals(1_735_000_123_000L, loaded.lastBackupAt)
         assertEquals(12_345L, loaded.lastBackupSizeBytes)
         assertEquals("Temporary error", loaded.lastError)
+        assertEquals("backup.user@gmail.com", loaded.linkedAccountEmail)
 
         GoogleDriveBackupRepository.clearAccountDrivePrefs(prefs)
         val cleared = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
@@ -1463,6 +1466,7 @@ class NewFeaturesIntegrationTest {
         assertEquals(0L, cleared.lastBackupAt)
         assertEquals(0L, cleared.lastBackupSizeBytes)
         assertNull(cleared.lastError)
+        assertNull(cleared.linkedAccountEmail)
     }
 
     @Test
@@ -1607,5 +1611,102 @@ class NewFeaturesIntegrationTest {
         assertFalse(vm.driveBackupState.value.isBusy)
         assertFalse(vm.driveBackupState.value.isRestoring)
         assertNull(vm.pendingDriveAction)
+    }
+
+    @Test
+    fun `google drive card displays concise labels and triggers change account action`() {
+        var changeAccountClicks = 0
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                    GoogleDriveBackupCard(
+                        state = GoogleDriveBackupUiState(
+                            autoBackupEnabled = true,
+                            isAuthorized = true,
+                            linkedAccountEmail = "second.drive@gmail.com"
+                        ),
+                        isDark = true,
+                        isArabic = false,
+                        onToggleAutoBackup = {},
+                        onBackupNow = {},
+                        onRestoreNow = {},
+                        onChangeAccount = { changeAccountClicks++ }
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Google Drive").assertIsDisplayed()
+        composeRule.onNodeWithText("Free 15 GB quota").assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_change_account_button").assertIsDisplayed().performClick()
+        assertEquals(1, changeAccountClicks)
+    }
+
+    @Test
+    fun `changeGoogleDriveAccount triggers pendingDriveAccountPicker and consumes cleanly`() {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertFalse(vm.pendingDriveAccountPicker.value)
+        vm.changeGoogleDriveAccount()
+        assertTrue(vm.pendingDriveAccountPicker.value)
+
+        vm.consumePendingDriveAccountPicker()
+        assertFalse(vm.pendingDriveAccountPicker.value)
+    }
+
+    @Test
+    fun `parseDriveApiDisabledInfo extracts project number and activation url from 403 json`() {
+        val sample403Json = """
+            {
+              "error": {
+                "code": 403,
+                "message": "Google Drive API has not been used in project 373915482886 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=373915482886 then retry.",
+                "details": [
+                  {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": "SERVICE_DISABLED",
+                    "metadata": {
+                      "consumer": "projects/373915482886",
+                      "activationUrl": "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=373915482886"
+                    }
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val (projectRef, url) = GoogleDriveBackupRepository.parseDriveApiDisabledInfo(sample403Json)
+        assertEquals("373915482886", projectRef)
+        assertEquals(
+            "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=373915482886",
+            url
+        )
+    }
+
+    @Test
+    fun `google drive card shows enable api button when disabledProjectUrl is set`() {
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                    GoogleDriveBackupCard(
+                        state = GoogleDriveBackupUiState(
+                            lastError = "Google Drive API is disabled or still propagating in project 373915482886.",
+                            disabledProjectUrl = "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=373915482886"
+                        ),
+                        isDark = true,
+                        isArabic = false,
+                        onToggleAutoBackup = {},
+                        onBackupNow = {},
+                        onRestoreNow = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("drive_enable_api_button").assertIsDisplayed()
+        composeRule.onNodeWithText("Enable Google Drive API").assertIsDisplayed()
     }
 }
