@@ -611,9 +611,9 @@ fun VaultScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (activeEditorState != null && resolvedEditorItem != null) {
-            val editorState = activeEditorState!!
-            val currentItem = resolvedEditorItem
+        val editorState = activeEditorState
+        val currentItem = resolvedEditorItem
+        if (editorState != null && currentItem != null) {
             val currentMeta = vaultNoteMetaMap[currentItem.id]
             key(editorState.itemId) {
                 val initialEditorNote = remember(editorState.itemId) {

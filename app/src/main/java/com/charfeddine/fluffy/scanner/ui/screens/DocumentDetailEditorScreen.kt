@@ -1821,7 +1821,9 @@ private fun DocumentPagerStageSlot(
                     }
                 }
 
-                if (targetBmp == null || targetPage == null) {
+                val safeBmp = targetBmp
+                val safePage = targetPage
+                if (safeBmp == null || safePage == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = ScannerGlassPalette.CyanGlow)
                     }
@@ -1829,14 +1831,14 @@ private fun DocumentPagerStageSlot(
                     val pageOffset = ((pagePagerState.currentPage - targetIdx) + pagePagerState.currentPageOffsetFraction)
                         .coerceIn(-1f, 1f)
                     val absPageOffset = abs(pageOffset)
-                    val slotAnnotations = remember(targetPage.annotationsJson) {
-                        PageAnnotations.fromJson(targetPage.annotationsJson)
+                    val slotAnnotations = remember(safePage.annotationsJson) {
+                        PageAnnotations.fromJson(safePage.annotationsJson)
                     }
-                    val slotSignatures = remember(targetPage.signaturesJson) {
-                        SignaturePlacement.listFromJson(targetPage.signaturesJson)
+                    val slotSignatures = remember(safePage.signaturesJson) {
+                        SignaturePlacement.listFromJson(safePage.signaturesJson)
                     }
-                    val slotWatermark = remember(targetPage.watermarkJson) {
-                        WatermarkConfig.fromJson(targetPage.watermarkJson)
+                    val slotWatermark = remember(safePage.watermarkJson) {
+                        WatermarkConfig.fromJson(safePage.watermarkJson)
                     }
                     val isPageSelected = isSlotCurrent && targetIdx == displayPageIndex
                     Box(
@@ -1851,8 +1853,8 @@ private fun DocumentPagerStageSlot(
                         contentAlignment = Alignment.Center
                     ) {
                         InteractiveAnnotatedPageCanvas(
-                            pageId = targetPage.id,
-                            bitmap = targetBmp!!,
+                            pageId = safePage.id,
+                            bitmap = safeBmp,
                             isActiveDocumentPage = isPageSelected,
                             annotations = slotAnnotations,
                             signatures = slotSignatures,

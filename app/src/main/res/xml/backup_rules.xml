@@ -1,13 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="fluffy_prefs.xml" />
+    <exclude domain="sharedpref" path="fluffy_scanner_vault_prefs.xml" />
+    <exclude domain="sharedpref" path="fluffy_notes_vault_fallback_prefs.xml" />
+    <exclude domain="sharedpref" path="fluffy_scanner_prefs.xml" />
+    <exclude domain="file" path="vault_raw" />
+    <exclude domain="file" path="scanner_docs" />
+    <exclude domain="database" path="." />
 </full-backup-content>

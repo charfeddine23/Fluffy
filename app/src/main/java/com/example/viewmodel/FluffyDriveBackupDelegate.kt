@@ -109,9 +109,11 @@ internal class FluffyDriveBackupDelegate(
         updateLocalBackupState { it.copy(isExporting = false, isImporting = true, lastError = null) }
         vm.viewModelScope.launch {
             try {
-                val rawJson = LocalDeviceStorageManager.readUtf8FromUri(app, srcUri)
-                val bundle = validateAndParseManualBackupJson(rawJson)
-                applyRestoredBackupBundle(rawJson)
+                val bundle = withContext(Dispatchers.IO) {
+                    val rawJson = LocalDeviceStorageManager.readUtf8FromUri(app, srcUri)
+                    validateAndParseManualBackupJson(rawJson)
+                }
+                applyRestoredBackupBundle(bundle)
                 updateLocalBackupState {
                     it.copy(
                         isExporting = false,
@@ -923,6 +925,10 @@ internal class FluffyDriveBackupDelegate(
 
     suspend fun applyRestoredBackupBundle(jsonString: String) = withContext(Dispatchers.IO) {
         val bundle = LocalDeviceStorageManager.parseFullBackupBundle(jsonString)
+        applyRestoredBackupBundle(bundle)
+    }
+
+    suspend fun applyRestoredBackupBundle(bundle: FluffyBackupBundle) = withContext(Dispatchers.IO) {
 
         bundle.settings?.let { restoredSettings ->
             vm.settingsDelegate.applyRestoredSettings(restoredSettings, fromRemote = false)

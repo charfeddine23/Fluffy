@@ -14,7 +14,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Synchronous-commit SharedPreferences store for per-PDF reading progress,
+ * SharedPreferences store for per-PDF reading progress,
  * bookmarked pages, viewer preferences, and persisted SAF document/folder grants.
  */
 class PdfReadingProgressStore(context: Context) {
@@ -37,7 +37,7 @@ class PdfReadingProgressStore(context: Context) {
 
     fun setLibrarySort(sort: PdfLibrarySort) {
         _librarySort.value = sort
-        prefs.edit().putString(KEY_LIBRARY_SORT, sort.id).commit()
+        prefs.edit().putString(KEY_LIBRARY_SORT, sort.id).apply()
     }
 
     fun getProgress(pdfKey: String): PdfReadingProgress? = _progressMap.value[pdfKey]
@@ -48,7 +48,7 @@ class PdfReadingProgressStore(context: Context) {
         if (uris.isEmpty()) return
         val next = (_manualDocUris.value + uris).toSet()
         _manualDocUris.value = next
-        prefs.edit().putStringSet(KEY_MANUAL_URIS, next).commit()
+        prefs.edit().putStringSet(KEY_MANUAL_URIS, next).apply()
     }
 
     fun savePageProgress(
@@ -139,7 +139,7 @@ class PdfReadingProgressStore(context: Context) {
         }
         if (nextMap.size != currentMap.size) {
             _progressMap.value = nextMap
-            prefs.edit().putString(KEY_PROGRESS_MAP, encodeProgressMap(nextMap)).commit()
+            prefs.edit().putString(KEY_PROGRESS_MAP, encodeProgressMap(nextMap)).apply()
         }
 
         if (uriSet.isNotEmpty()) {
@@ -147,7 +147,7 @@ class PdfReadingProgressStore(context: Context) {
             val nextManual = currentManual.filterNot { it in uriSet }.toSet()
             if (nextManual.size != currentManual.size) {
                 _manualDocUris.value = nextManual
-                prefs.edit().putStringSet(KEY_MANUAL_URIS, nextManual).commit()
+                prefs.edit().putStringSet(KEY_MANUAL_URIS, nextManual).apply()
             }
         }
     }
@@ -155,7 +155,7 @@ class PdfReadingProgressStore(context: Context) {
     private fun persistEntry(progress: PdfReadingProgress) {
         val nextMap = _progressMap.value + (progress.pdfKey to progress)
         _progressMap.value = nextMap
-        prefs.edit().putString(KEY_PROGRESS_MAP, encodeProgressMap(nextMap)).commit()
+        prefs.edit().putString(KEY_PROGRESS_MAP, encodeProgressMap(nextMap)).apply()
     }
 
     private fun loadManualUris(): Set<String> =

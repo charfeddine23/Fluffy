@@ -30,10 +30,8 @@
 # Biometric
 -keep class androidx.biometric.** { *; }
 
-# ML Kit, CameraX & Tesseract OCR (JNI native callbacks)
+# ML Kit & CameraX (JNI native callbacks)
 -keep class com.google.mlkit.** { *; }
--keep class com.googlecode.tesseract.android.** { *; }
--keep class cz.adaptech.tesseract4android.** { *; }
 -keepclassmembers class * {
     native <methods>;
 }
