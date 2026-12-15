@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,12 +42,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -76,6 +80,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.GlassTint
@@ -98,6 +104,7 @@ import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
+import com.example.ui.theme.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -171,6 +178,8 @@ fun AccountProfileScreen(
     val isLinked = currentUser != null
 
     var showAvatarPicker by remember { mutableStateOf(false) }
+    var showBackupRestoreSheet by remember { mutableStateOf(false) }
+    var showCloudSyncSheet by remember { mutableStateOf(false) }
     var contentVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -692,7 +701,7 @@ fun AccountProfileScreen(
                         )
                     }
 
-                    // 2B. TRADITIONAL MANUAL BACKUP & RESTORE (DEVICE FILES / DRIVE PICKER)
+                    // 2B. COMPACT ENTRY CARD -> BACKUP & RESTORE (FILES / DRIVE)
                     AnimatedVisibility(
                         visible = contentVisible,
                         enter = fadeIn(tween(575, delayMillis = 135)) + slideInVertically(
@@ -700,28 +709,110 @@ fun AccountProfileScreen(
                             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
                         )
                     ) {
-                        ManualBackupRestoreCard(
-                            state = localBackupState,
+                        val backupStatusSubtitle = when {
+                            localBackupState.isExporting -> tr(
+                                "جاري تجهيز وحفظ ملف النسخة الاحتياطية...",
+                                "Création et exportation du fichier...",
+                                "Creating and saving backup file...",
+                                "Aheggi d usekles n ufaylu..."
+                            )
+                            localBackupState.isImporting -> tr(
+                                "جاري قراءة واستعادة البيانات...",
+                                "Lecture et restauration du fichier...",
+                                "Reading and restoring backup file...",
+                                "Taɣuri d tririt seg ufaylu..."
+                            )
+                            !localBackupState.lastError.isNullOrBlank() -> localBackupState.lastError
+                            localBackupState.lastBackupAt > 0L -> {
+                                val t = SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault())
+                                    .format(Date(localBackupState.lastBackupAt))
+                                tr(
+                                    "آخر تصدير: $t",
+                                    "Dernier export : $t",
+                                    "Last backup: $t",
+                                    "Asekles aneggaru: $t"
+                                )
+                            }
+                            else -> tr(
+                                "تصدير أو استعادة عبر ملفات الهاتف أو Drive",
+                                "Exporter ou restaurer via Fichiers ou Drive",
+                                "Export or restore via Phone Files or Drive",
+                                "Sifeḍ neɣ err-d s yifuyla neɣ Drive"
+                            )
+                        }
+
+                        LiquidGlassCard(
                             isDark = isDark,
-                            isArabic = isArabic,
-                            onExportToUri = onExportManualBackup,
-                            onImportFromUri = onImportManualBackup,
-                            suggestedFileName = suggestedManualBackupFileName,
-                            cardShape = RoundedCornerShape(26.dp),
-                            cardPadding = 18.dp,
+                            tint = GlassTint.FROST,
+                            shape = RoundedCornerShape(26.dp),
                             borderWidth = 1.4.dp,
                             customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
-                            usePillButtons = true,
-                            cardTestTag = "account_manual_backup_card",
-                            exportButtonTestTag = "account_manual_backup_export_button",
-                            restoreButtonTestTag = "account_manual_backup_restore_button",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 520.dp)
-                        )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 68.dp)
+                                    .testTag("account_manual_backup_card")
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(bounded = true)
+                                    ) { showBackupRestoreSheet = true }
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(activePreset.primary.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FolderCopy,
+                                        contentDescription = null,
+                                        tint = activePreset.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tr(
+                                            "النسخ والاستعادة (ملفات / Drive)",
+                                            "Sauvegarde & Restauration (Fichiers / Drive)",
+                                            "Backup & Restore (Files / Drive)",
+                                            "Asekles & Tririt (Ifuyla / Drive)"
+                                        ),
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = backupStatusSubtitle,
+                                        fontSize = 11.5.sp,
+                                        color = if (!localBackupState.lastError.isNullOrBlank()) amberTint else metaColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = metaColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                     }
 
-                    // 3. CLOUD SYNC & LINK CARD (Bottom of Account Container)
+                    // 3. COMPACT ENTRY CARD -> CLOUD SYNC SETTINGS (Bottom of Account Container)
                     AnimatedVisibility(
                         visible = contentVisible,
                         enter = fadeIn(tween(600, delayMillis = 160)) + slideInVertically(
@@ -729,7 +820,26 @@ fun AccountProfileScreen(
                             animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy)
                         )
                     ) {
-                        val isSyncBusy = cloudSyncStatus is CloudSyncStatus.Syncing
+                        val subText = if (isLinked) {
+                            when (cloudSyncStatus) {
+                                CloudSyncStatus.Syncing ->
+                                    if (isArabic) "جاري المزامنة الفورية..." else "Syncing..."
+                                is CloudSyncStatus.Synced -> {
+                                    val formatted = SimpleDateFormat("HH:mm", Locale.getDefault())
+                                        .format(Date(cloudSyncStatus.lastSyncAt))
+                                    if (isArabic)
+                                        "${cloudSyncStatus.syncedCount} ملاحظة • $formatted"
+                                    else
+                                        "${cloudSyncStatus.syncedCount} notes • $formatted"
+                                }
+                                is CloudSyncStatus.Error ->
+                                    if (isArabic) cloudSyncStatus.messageAr else cloudSyncStatus.messageEn
+                                CloudSyncStatus.Disconnected ->
+                                    if (isArabic) "متصل بالسحابة" else "Connected"
+                            }
+                        } else {
+                            if (isArabic) "الحفظ محلي حالياً — اضغط للربط" else "Local storage only — tap to link"
+                        }
 
                         Box(
                             modifier = Modifier
@@ -741,7 +851,6 @@ fun AccountProfileScreen(
                                     color = lightPrimary.copy(alpha = 0.42f),
                                     shape = RoundedCornerShape(26.dp)
                                 )
-                                .testTag("account_cloud_sync_card")
                         ) {
                             LiquidGlassCard(
                                 isDark = isDark,
@@ -751,186 +860,67 @@ fun AccountProfileScreen(
                                 customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        .defaultMinSize(minHeight = 68.dp)
+                                        .testTag("account_cloud_sync_card")
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = ripple(bounded = true)
+                                        ) { showCloudSyncSheet = true }
+                                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(lightPrimary.copy(alpha = 0.18f))
+                                            .border(
+                                                width = 1.dp,
+                                                color = lightPrimary.copy(alpha = 0.40f),
+                                                shape = RoundedCornerShape(15.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(46.dp)
-                                                .clip(RoundedCornerShape(15.dp))
-                                                .background(lightPrimary.copy(alpha = 0.18f))
-                                                .border(
-                                                    width = 1.dp,
-                                                    color = lightPrimary.copy(alpha = 0.40f),
-                                                    shape = RoundedCornerShape(15.dp)
-                                                ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isLinked) Icons.Default.CloudDone else Icons.Default.GppBad,
-                                                contentDescription = null,
-                                                tint = lightSecondary,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = if (isLinked) Icons.Default.CloudDone else Icons.Default.GppBad,
+                                            contentDescription = null,
+                                            tint = lightSecondary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
 
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = if (isLinked) {
-                                                    if (isArabic) "مرتبط بالسحابة" else "Cloud Sync Active"
-                                                } else {
-                                                    if (isArabic) "غير مرتبط بحساب Google" else "Google Not Linked"
-                                                },
-                                                fontSize = 14.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = textColor
-                                            )
-
-                                            val subText = if (isLinked) {
-                                                when (cloudSyncStatus) {
-                                                    CloudSyncStatus.Syncing ->
-                                                        if (isArabic) "جاري المزامنة الفورية..." else "Syncing..."
-                                                    is CloudSyncStatus.Synced -> {
-                                                        val formatted = SimpleDateFormat("HH:mm", Locale.getDefault())
-                                                            .format(Date(cloudSyncStatus.lastSyncAt))
-                                                        if (isArabic)
-                                                            "${cloudSyncStatus.syncedCount} ملاحظة • $formatted"
-                                                        else
-                                                            "${cloudSyncStatus.syncedCount} notes • $formatted"
-                                                    }
-                                                    is CloudSyncStatus.Error ->
-                                                        if (isArabic) cloudSyncStatus.messageAr else cloudSyncStatus.messageEn
-                                                    CloudSyncStatus.Disconnected ->
-                                                        if (isArabic) "متصل" else "Connected"
-                                                }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isLinked) {
+                                                if (isArabic) "مرتبط بالسحابة" else "Cloud Sync Active"
                                             } else {
-                                                if (isArabic) "الحفظ محلي حالياً" else "Local storage only"
-                                            }
-
-                                            Text(
-                                                text = subText,
-                                                fontSize = 11.5.sp,
-                                                color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor
-                                            )
-                                        }
+                                                if (isArabic) "غير مرتبط بحساب Google" else "Google Not Linked"
+                                            },
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = subText,
+                                            fontSize = 11.5.sp,
+                                            color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
 
-                                    HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
-
-                                    if (!isLinked) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("firebase_auth_open_button")
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Brush.horizontalGradient(
-                                                        listOf(
-                                                            roseTint.copy(alpha = if (effectiveDark) 0.22f else 0.14f),
-                                                            emeraldBase.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
-                                                        )
-                                                    )
-                                                )
-                                                .border(
-                                                    width = 1.dp,
-                                                    color = lightPrimary.copy(alpha = 0.45f),
-                                                    shape = CircleShape
-                                                )
-                                                .clickable(onClick = onOpenAuthDialog)
-                                                .padding(horizontal = 14.dp, vertical = 13.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Login,
-                                                contentDescription = null,
-                                                tint = emeraldTint,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = if (isArabic) "ربط الحساب بـ Google" else "Link Google Account",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = textColor
-                                            )
-                                        }
-                                    } else {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("firebase_sync_now_button")
-                                                    .clip(CircleShape)
-                                                    .background(emeraldBase.copy(alpha = if (effectiveDark) 0.18f else 0.13f))
-                                                    .border(1.dp, emeraldBase.copy(alpha = 0.42f), CircleShape)
-                                                    .clickable(enabled = !isSyncBusy, onClick = onSyncCloudNow)
-                                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.Center
-                                            ) {
-                                                if (isSyncBusy) {
-                                                    CircularProgressIndicator(
-                                                        modifier = Modifier.size(16.dp),
-                                                        strokeWidth = 2.dp,
-                                                        color = emeraldTint
-                                                    )
-                                                } else {
-                                                    Icon(
-                                                        imageVector = Icons.Default.Sync,
-                                                        contentDescription = "Sync Now",
-                                                        tint = emeraldTint,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = if (isArabic) "مزامنة الآن" else "Sync Now",
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = emeraldTint
-                                                )
-                                            }
-
-                                            Row(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("firebase_sign_out_button")
-                                                    .clip(CircleShape)
-                                                    .background(roseTint.copy(alpha = if (effectiveDark) 0.16f else 0.11f))
-                                                    .border(1.dp, roseTint.copy(alpha = 0.35f), CircleShape)
-                                                    .clickable(onClick = onSignOutFirebase)
-                                                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Logout,
-                                                    contentDescription = "Sign Out",
-                                                    tint = roseTint,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = if (isArabic) "تسجيل الخروج" else "Sign Out",
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = roseTint
-                                                )
-                                            }
-                                        }
-                                    }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = metaColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                         }
@@ -961,6 +951,308 @@ fun AccountProfileScreen(
                         fontWeight = FontWeight.Bold,
                         color = textColor
                     )
+                }
+            }
+        }
+
+        if (showBackupRestoreSheet) {
+            Dialog(
+                onDismissRequest = { showBackupRestoreSheet = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .widthIn(max = 520.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(activePreset.surface.copy(alpha = 0.92f))
+                                .border(1.dp, metaColor.copy(alpha = 0.24f), CircleShape)
+                                .clickable { showBackupRestoreSheet = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = if (isArabic) "إغلاق" else "Close",
+                                tint = textColor,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    ManualBackupRestoreCard(
+                        state = localBackupState,
+                        isDark = isDark,
+                        isArabic = isArabic,
+                        onExportToUri = onExportManualBackup,
+                        onImportFromUri = onImportManualBackup,
+                        suggestedFileName = suggestedManualBackupFileName,
+                        cardShape = RoundedCornerShape(26.dp),
+                        cardPadding = 18.dp,
+                        borderWidth = 1.4.dp,
+                        customFill = activePreset.surface.copy(alpha = if (isDark) 0.92f else 0.96f),
+                        usePillButtons = true,
+                        cardTestTag = "account_manual_backup_detail_card",
+                        exportButtonTestTag = "account_manual_backup_export_button",
+                        restoreButtonTestTag = "account_manual_backup_restore_button",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        if (showCloudSyncSheet) {
+            val isSyncBusy = cloudSyncStatus is CloudSyncStatus.Syncing
+            Dialog(
+                onDismissRequest = { showCloudSyncSheet = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .widthIn(max = 520.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(activePreset.surface.copy(alpha = 0.92f))
+                                .border(1.dp, metaColor.copy(alpha = 0.24f), CircleShape)
+                                .clickable { showCloudSyncSheet = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = if (isArabic) "إغلاق" else "Close",
+                                tint = textColor,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(26.dp))
+                            .border(
+                                width = 1.4.dp,
+                                color = lightPrimary.copy(alpha = 0.42f),
+                                shape = RoundedCornerShape(26.dp)
+                            )
+                            .testTag("account_cloud_sync_detail_card")
+                    ) {
+                        LiquidGlassCard(
+                            isDark = isDark,
+                            tint = if (isLinked) GlassTint.EMERALD else GlassTint.FROST,
+                            shape = RoundedCornerShape(26.dp),
+                            borderWidth = 0.dp,
+                            customFill = activePreset.surface.copy(alpha = if (isDark) 0.92f else 0.96f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(46.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(lightPrimary.copy(alpha = 0.18f))
+                                            .border(
+                                                width = 1.dp,
+                                                color = lightPrimary.copy(alpha = 0.40f),
+                                                shape = RoundedCornerShape(15.dp)
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isLinked) Icons.Default.CloudDone else Icons.Default.GppBad,
+                                            contentDescription = null,
+                                            tint = lightSecondary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isLinked) {
+                                                if (isArabic) "مرتبط بالسحابة" else "Cloud Sync Active"
+                                            } else {
+                                                if (isArabic) "غير مرتبط بحساب Google" else "Google Not Linked"
+                                            },
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor
+                                        )
+                                        Text(
+                                            text = if (isLinked) {
+                                                when (cloudSyncStatus) {
+                                                    CloudSyncStatus.Syncing ->
+                                                        if (isArabic) "جاري المزامنة الفورية..." else "Syncing..."
+                                                    is CloudSyncStatus.Synced -> {
+                                                        val formatted = SimpleDateFormat("HH:mm", Locale.getDefault())
+                                                            .format(Date(cloudSyncStatus.lastSyncAt))
+                                                        if (isArabic)
+                                                            "${cloudSyncStatus.syncedCount} ملاحظة • $formatted"
+                                                        else
+                                                            "${cloudSyncStatus.syncedCount} notes • $formatted"
+                                                    }
+                                                    is CloudSyncStatus.Error ->
+                                                        if (isArabic) cloudSyncStatus.messageAr else cloudSyncStatus.messageEn
+                                                    CloudSyncStatus.Disconnected ->
+                                                        if (isArabic) "متصل" else "Connected"
+                                                }
+                                            } else {
+                                                if (isArabic) "الحفظ محلي حالياً" else "Local storage only"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
+
+                                if (!isLinked) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("firebase_auth_open_button")
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.horizontalGradient(
+                                                    listOf(
+                                                        roseTint.copy(alpha = if (effectiveDark) 0.22f else 0.14f),
+                                                        emeraldBase.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
+                                                    )
+                                                )
+                                            )
+                                            .border(
+                                                width = 1.dp,
+                                                color = lightPrimary.copy(alpha = 0.45f),
+                                                shape = CircleShape
+                                            )
+                                            .clickable {
+                                                showCloudSyncSheet = false
+                                                onOpenAuthDialog()
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Login,
+                                            contentDescription = null,
+                                            tint = emeraldTint,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (isArabic) "ربط الحساب بـ Google" else "Link Google Account",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor
+                                        )
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("firebase_sync_now_button")
+                                                .clip(CircleShape)
+                                                .background(emeraldBase.copy(alpha = if (effectiveDark) 0.18f else 0.13f))
+                                                .border(1.dp, emeraldBase.copy(alpha = 0.42f), CircleShape)
+                                                .clickable(enabled = !isSyncBusy, onClick = onSyncCloudNow)
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            if (isSyncBusy) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = emeraldTint
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Sync,
+                                                    contentDescription = "Sync Now",
+                                                    tint = emeraldTint,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isArabic) "مزامنة الآن" else "Sync Now",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = emeraldTint
+                                            )
+                                        }
+
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("firebase_sign_out_button")
+                                                .clip(CircleShape)
+                                                .background(roseTint.copy(alpha = if (effectiveDark) 0.16f else 0.11f))
+                                                .border(1.dp, roseTint.copy(alpha = 0.35f), CircleShape)
+                                                .clickable {
+                                                    showCloudSyncSheet = false
+                                                    onSignOutFirebase()
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Logout,
+                                                contentDescription = "Sign Out",
+                                                tint = roseTint,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (isArabic) "تسجيل الخروج" else "Sign Out",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = roseTint
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

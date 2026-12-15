@@ -139,10 +139,10 @@ fun ManualBackupRestoreCard(
             "Tririt taneggarut: $formattedTime"
         )
         else -> tr(
-            "نسخ أو استعادة يدوية كاملة (.json) عبر ملفات الهاتف أو Drive",
-            "Sauvegarde/restauration manuelle (.json) via téléphone ou Drive",
-            "Manual full backup & restore (.json) via phone files or Drive",
-            "Asekles d tririt s ufus (.json) deg tiliɣri neɣ Google Drive"
+            "نسخ أو استعادة كاملة (.json) عبر ملفات الهاتف أو Drive",
+            "Sauvegarde ou restauration complète (.json) via téléphone ou Drive",
+            "Full backup & restore (.json) via phone files or Drive",
+            "Asekles d tririt ummid (.json) deg tiliɣri neɣ Google Drive"
         )
     }
 
@@ -194,10 +194,10 @@ fun ManualBackupRestoreCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = tr(
-                            "النسخ والاستعادة اليدوية (ملفات / Drive)",
-                            "Sauvegarde manuelle (Fichiers / Drive)",
-                            "Manual Backup & Restore (Files / Drive)",
-                            "Asekles & Tririt s ufus (Ifuyla / Drive)"
+                            "النسخ والاستعادة (ملفات / Drive)",
+                            "Sauvegarde & Restauration (Fichiers / Drive)",
+                            "Backup & Restore (Files / Drive)",
+                            "Asekles & Tririt (Ifuyla / Drive)"
                         ),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,

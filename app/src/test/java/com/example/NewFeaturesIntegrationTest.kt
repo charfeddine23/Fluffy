@@ -1038,17 +1038,39 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
         composeRule.onNodeWithTag("admin_console_open_btn").performScrollTo().assertIsDisplayed()
 
-        // 5. Cloud Sync Active moved below Google Drive Backup at bottom of Account & Cloud container
+        // 5. Compact Backup & Restore (Files / Drive) and Cloud Sync Active cards sit below Google Drive Backup and open dedicated settings sub-pages when tapped
         composeRule.onNodeWithTag("settings_drive_backup_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_drive_auto_backup_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_manual_backup_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Backup & Restore (Files / Drive)").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_manual_backup_export").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_cloud_sync_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Cloud Sync Active").assertIsDisplayed()
+        composeRule.onNodeWithTag("firebase_sync_now_button").assertDoesNotExist()
         val driveTop = composeRule.onNodeWithTag("settings_drive_backup_card").fetchSemanticsNode().boundsInRoot.top
         val cloudTop = composeRule.onNodeWithTag("settings_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
         assertTrue(
             "Cloud Sync (top=$cloudTop) must be below Drive Backup (top=$driveTop)",
             cloudTop > driveTop
         )
+
+        // Tap Backup & Restore card -> enters dedicated Backup & Restore settings page
+        composeRule.onNodeWithTag("settings_manual_backup_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_backup_restore_detail_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_manual_backup_export").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_manual_backup_restore").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+
+        // Tap Cloud Sync Active card -> enters dedicated Cloud Sync settings page
+        composeRule.onNodeWithTag("settings_cloud_sync_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_cloud_sync_detail_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("firebase_sync_now_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("firebase_sign_out_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
 
         // 2 & 3. Switching to Premium hides Fluffy Crown VIP and shows standalone Premium icon without container pill
         premiumState = true
@@ -1807,7 +1829,7 @@ class NewFeaturesIntegrationTest {
         }
 
         composeRule.onNodeWithTag("manual_backup_card").assertIsDisplayed()
-        composeRule.onNodeWithText("النسخ والاستعادة اليدوية (ملفات / Drive)").assertIsDisplayed()
+        composeRule.onNodeWithText("النسخ والاستعادة (ملفات / Drive)").assertIsDisplayed()
         composeRule.onNodeWithTag("manual_backup_export_button").assertIsDisplayed()
         composeRule.onNodeWithTag("manual_backup_restore_button").assertIsDisplayed()
 
@@ -1819,7 +1841,7 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
-    fun `account profile screen renders manual backup card below drive card`() {
+    fun `account profile screen renders compact backup card and opens backup settings on click`() {
         composeRule.setContent {
             val preset = AppThemeRegistry.defaultDark
             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
@@ -1862,7 +1884,11 @@ class NewFeaturesIntegrationTest {
         }
 
         composeRule.onNodeWithTag("account_manual_backup_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("account_manual_backup_export_button").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("account_manual_backup_restore_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Backup & Restore (Files / Drive)").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_manual_backup_export_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("account_manual_backup_card").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("account_manual_backup_export_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_manual_backup_restore_button").assertIsDisplayed()
     }
 }

@@ -27,9 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Sync
@@ -121,12 +124,9 @@ internal fun SettingsAccountCloudPage(
     onBackupToDriveNow: () -> Unit,
     onRestoreFromDriveNow: () -> Unit,
     onChangeDriveAccount: () -> Unit,
-    onExportManualBackup: (Uri) -> Unit,
-    onImportManualBackup: (Uri) -> Unit,
-    suggestedManualBackupFileName: () -> String,
+    onOpenBackupRestore: () -> Unit,
+    onOpenCloudSync: () -> Unit,
     onOpenCloudAuth: () -> Unit,
-    onSyncCloudNow: () -> Unit,
-    onSignOutFirebase: () -> Unit,
     onClose: () -> Unit
 ) {
     val isLinked = isCloudSignedIn
@@ -515,7 +515,237 @@ internal fun SettingsAccountCloudPage(
 
     Spacer(modifier = Modifier.height(14.dp))
 
-    // 2B. Traditional Manual Backup & Restore (.json via Device Files or Google Drive picker)
+    // 2B. Compact Entry Card -> Backup & Restore (Files / Drive)
+    val backupFormattedTime = remember(localBackupState.lastBackupAt, localBackupState.lastRestoreAt) {
+        val latest = maxOf(localBackupState.lastBackupAt, localBackupState.lastRestoreAt)
+        if (latest > 0L) {
+            SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(Date(latest))
+        } else {
+            ""
+        }
+    }
+    val backupSubtitle = when {
+        localBackupState.isExporting -> tr(
+            "جاري تجهيز وحفظ ملف النسخة الاحتياطية...",
+            "Création et exportation du fichier...",
+            "Creating and saving backup file...",
+            "Aheggi d usekles n ufaylu..."
+        )
+        localBackupState.isImporting -> tr(
+            "جاري قراءة واستعادة البيانات...",
+            "Lecture et restauration du fichier...",
+            "Reading and restoring backup file...",
+            "Taɣuri d tririt seg ufaylu..."
+        )
+        !localBackupState.lastError.isNullOrBlank() -> localBackupState.lastError
+        localBackupState.lastBackupAt > 0L && localBackupState.lastBackupAt >= localBackupState.lastRestoreAt -> tr(
+            "آخر تصدير: $backupFormattedTime",
+            "Dernier export : $backupFormattedTime",
+            "Last backup: $backupFormattedTime",
+            "Asekles aneggaru: $backupFormattedTime"
+        )
+        localBackupState.lastRestoreAt > 0L -> tr(
+            "آخر استعادة: $backupFormattedTime",
+            "Dernière restauration : $backupFormattedTime",
+            "Last restore: $backupFormattedTime",
+            "Tririt taneggarut: $backupFormattedTime"
+        )
+        else -> tr(
+            "تصدير أو استعادة عبر ملفات الهاتف أو Drive",
+            "Exporter ou restaurer via Fichiers ou Drive",
+            "Export or restore via Phone Files or Drive",
+            "Sifeḍ neɣ err-d s yifuyla neɣ Drive"
+        )
+    }
+
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(20.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 64.dp)
+                .testTag("settings_manual_backup_card")
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true)
+                ) { onOpenBackupRestore() }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FolderCopy,
+                    contentDescription = null,
+                    tint = primaryAccent,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tr(
+                        "النسخ والاستعادة (ملفات / Drive)",
+                        "Sauvegarde & Restauration (Fichiers / Drive)",
+                        "Backup & Restore (Files / Drive)",
+                        "Asekles & Tririt (Ifuyla / Drive)"
+                    ),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = backupSubtitle,
+                    fontSize = 11.5.sp,
+                    color = if (!localBackupState.lastError.isNullOrBlank()) {
+                        if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+                    } else {
+                        subTextColor
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = subTextColor,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+
+    // 3. Compact Entry Card -> Cloud Sync Settings (Bottom of Account & Cloud Container)
+    val syncSubtitle = rememberCloudSyncSubtitle(
+        isLinked = isLinked,
+        isArabic = isArabic,
+        cloudSyncStatus = cloudSyncStatus
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .border(
+                width = 1.1.dp,
+                color = lightPrimary.copy(alpha = 0.38f),
+                shape = RoundedCornerShape(20.dp)
+            )
+    ) {
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = if (isLinked) GlassTint.EMERALD else GlassTint.FROST,
+            shape = RoundedCornerShape(20.dp),
+            borderWidth = 0.dp,
+            customFill = cardTileColor,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .testTag("settings_cloud_sync_card")
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true)
+                    ) { onOpenCloudSync() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(lightPrimary.copy(alpha = 0.16f))
+                        .border(
+                            width = 1.dp,
+                            color = lightPrimary.copy(alpha = 0.36f),
+                            shape = RoundedCornerShape(13.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isLinked) Icons.Rounded.CloudDone else Icons.Rounded.GppBad,
+                        contentDescription = null,
+                        tint = lightSecondary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isLinked) {
+                            tr(
+                                "مرتبط بالسحابة",
+                                "Sync cloud active",
+                                "Cloud Sync Active",
+                                "Amtawi n usigna yermed"
+                            )
+                        } else {
+                            tr(
+                                "غير مرتبط بحساب Google",
+                                "Compte Google non lié",
+                                "Google Not Linked",
+                                "Amiḍan Google ur yeqqin ara"
+                            )
+                        },
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = syncSubtitle,
+                        fontSize = 11.5.sp,
+                        color = if (cloudSyncStatus is CloudSyncStatus.Error) Color(0xFFF43F5E) else subTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = subTextColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsBackupRestoreSubPage(
+    effectiveDark: Boolean,
+    isArabic: Boolean,
+    localBackupState: LocalFileBackupUiState,
+    cardTileColor: Color,
+    primaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color,
+    onExportManualBackup: (Uri) -> Unit,
+    onImportManualBackup: (Uri) -> Unit,
+    suggestedManualBackupFileName: () -> String
+) {
     ManualBackupRestoreCard(
         state = localBackupState,
         isDark = effectiveDark,
@@ -528,15 +758,89 @@ internal fun SettingsAccountCloudPage(
         borderWidth = 1.dp,
         customFill = cardTileColor,
         usePillButtons = false,
-        cardTestTag = "settings_manual_backup_card",
+        cardTestTag = "settings_backup_restore_detail_card",
         exportButtonTestTag = "settings_manual_backup_export",
         restoreButtonTestTag = "settings_manual_backup_restore"
     )
 
     Spacer(modifier = Modifier.height(14.dp))
 
-    // 3. Cloud Sync & Link Account Card (Bottom of Account & Cloud Container)
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(18.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = primaryAccent,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = tr(
+                        "نسخ احتياطي محمول بالكامل",
+                        "Sauvegarde portable complète",
+                        "Portable Full Backup",
+                        "Asekles ummid yetteddun"
+                    ),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+                Text(
+                    text = tr(
+                        "يحفظ ملف النسخة الاحتياطية (.json) كل الملاحظات، المجلدات، الوسوم، والملفات الصوتية المرفقة لسهولة النقل بين الأجهزة.",
+                        "Le fichier .json inclut toutes vos notes, dossiers et étiquettes pour un transfert facile entre appareils.",
+                        "The .json backup includes all notes, folders, tags, and checklists for easy transfer across devices or Drive.",
+                        "Afaylu .json yesseklas akk tira, ikaramen, d ticraḍ iwakken ad ten-tawiḍ gar yibenkan."
+                    ),
+                    fontSize = 11.5.sp,
+                    color = subTextColor,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsCloudSyncSubPage(
+    effectiveDark: Boolean,
+    isArabic: Boolean,
+    isCloudSignedIn: Boolean,
+    cloudSyncStatus: CloudSyncStatus,
+    profileEmail: String?,
+    cardTileColor: Color,
+    dividerColor: Color,
+    textColor: Color,
+    subTextColor: Color,
+    onOpenCloudAuth: () -> Unit,
+    onSyncCloudNow: () -> Unit,
+    onSignOutFirebase: () -> Unit,
+    onClose: () -> Unit
+) {
+    val isLinked = isCloudSignedIn
     val isSyncBusy = cloudSyncStatus is CloudSyncStatus.Syncing
+    val lightPrimary = if (isLinked) Color(0xFF10B981) else Color(0xFFEF4444)
+    val lightSecondary = if (isLinked) Color(0xFF34D399) else Color(0xFFF43F5E)
+    val syncSubtitle = rememberCloudSyncSubtitle(
+        isLinked = isLinked,
+        isArabic = isArabic,
+        cloudSyncStatus = cloudSyncStatus
+    )
 
     Box(
         modifier = Modifier
@@ -556,7 +860,7 @@ internal fun SettingsAccountCloudPage(
             customFill = cardTileColor,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("settings_cloud_sync_card")
+                .testTag("settings_cloud_sync_detail_card")
         ) {
             Column(
                 modifier = Modifier
@@ -609,38 +913,20 @@ internal fun SettingsAccountCloudPage(
                             fontWeight = FontWeight.Bold,
                             color = textColor
                         )
-                        val syncSubtitle = if (isLinked) {
-                            when (cloudSyncStatus) {
-                                CloudSyncStatus.Syncing ->
-                                    tr("جاري المزامنة الفورية...", "Synchronisation...", "Syncing...", "Amtawi yetteddu...")
-                                is CloudSyncStatus.Synced -> {
-                                    val t = SimpleDateFormat("HH:mm", Locale.getDefault())
-                                        .format(Date(cloudSyncStatus.lastSyncAt))
-                                    tr(
-                                        "${cloudSyncStatus.syncedCount} ملاحظة • $t",
-                                        "${cloudSyncStatus.syncedCount} notes • $t",
-                                        "${cloudSyncStatus.syncedCount} notes • $t",
-                                        "${cloudSyncStatus.syncedCount} tira • $t"
-                                    )
-                                }
-                                is CloudSyncStatus.Error ->
-                                    if (isArabic) cloudSyncStatus.messageAr else cloudSyncStatus.messageEn
-                                CloudSyncStatus.Disconnected ->
-                                    tr("متصل بالسحابة", "Connecté", "Connected", "Yeqqen")
-                            }
-                        } else {
-                            tr(
-                                "الحفظ محلي حالياً — اربط حسابك للمزامنة",
-                                "Stockage local — liez votre compte",
-                                "Local storage only — link to sync",
-                                "Aḥraz adigan kan — qqen amiḍan"
-                            )
-                        }
                         Text(
                             text = syncSubtitle,
                             fontSize = 11.5.sp,
                             color = if (cloudSyncStatus is CloudSyncStatus.Error) Color(0xFFF43F5E) else subTextColor
                         )
+                        if (isLinked && !profileEmail.isNullOrBlank()) {
+                            Text(
+                                text = profileEmail,
+                                fontSize = 11.sp,
+                                color = lightSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -650,7 +936,7 @@ internal fun SettingsAccountCloudPage(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 46.dp)
+                            .defaultMinSize(minHeight = 48.dp)
                             .testTag("firebase_auth_open_button")
                             .clip(RoundedCornerShape(14.dp))
                             .background(
@@ -704,7 +990,7 @@ internal fun SettingsAccountCloudPage(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .testTag("firebase_sync_now_button")
                                 .adaptiveGlassButtonSurface(
                                     shape = RoundedCornerShape(14.dp),
@@ -750,7 +1036,7 @@ internal fun SettingsAccountCloudPage(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .testTag("firebase_sign_out_button")
                                 .adaptiveGlassButtonSurface(
                                     shape = RoundedCornerShape(14.dp),
@@ -790,5 +1076,110 @@ internal fun SettingsAccountCloudPage(
                 }
             }
         }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = GlassTint.FROST,
+        shape = RoundedCornerShape(18.dp),
+        borderWidth = 1.dp,
+        customFill = cardTileColor,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = lightSecondary,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (isLinked) {
+                        tr(
+                            "مزامنة فورية عبر الأجهزة",
+                            "Synchronisation en temps réel",
+                            "Real-time Cross-Device Sync",
+                            "Amtawi usrid gar yibenkan"
+                        )
+                    } else {
+                        tr(
+                            "الحفظ المحلي فقط",
+                            "Stockage local uniquement",
+                            "Local-Only Storage",
+                            "Aḥraz adigan kan"
+                        )
+                    },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+                Text(
+                    text = if (isLinked) {
+                        tr(
+                            "تتم مزامنة ملاحظاتك وتعديلاتك تلقائياً مع حسابك المرتبط عند توفر الإنترنت.",
+                            "Vos notes sont synchronisées automatiquement avec votre compte lié dès qu'une connexion est disponible.",
+                            "Your notes and edits stay synced automatically with your linked Google account across devices.",
+                            "Tira-inek ad ttwaḥrazent s wudem awurman deg umiḍan-inek yeqqnen."
+                        )
+                    } else {
+                        tr(
+                            "اربط حسابك بـ Google للوصول إلى ملاحظاتك من أي جهاز وحمايتها من الضياع.",
+                            "Liez votre compte Google pour accéder à vos notes depuis n'importe quel appareil.",
+                            "Link your Google account to sync notes securely across devices and avoid losing data.",
+                            "Qqen amiḍan-ik Google iwakken ad tafeḍ tira-inek deg yibenkan merra."
+                        )
+                    },
+                    fontSize = 11.5.sp,
+                    color = subTextColor,
+                    lineHeight = 16.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberCloudSyncSubtitle(
+    isLinked: Boolean,
+    isArabic: Boolean,
+    cloudSyncStatus: CloudSyncStatus
+): String {
+    return if (isLinked) {
+        when (cloudSyncStatus) {
+            CloudSyncStatus.Syncing ->
+                tr("جاري المزامنة الفورية...", "Synchronisation...", "Syncing...", "Amtawi yetteddu...")
+            is CloudSyncStatus.Synced -> {
+                val t = SimpleDateFormat("HH:mm", Locale.getDefault())
+                    .format(Date(cloudSyncStatus.lastSyncAt))
+                tr(
+                    "${cloudSyncStatus.syncedCount} ملاحظة • $t",
+                    "${cloudSyncStatus.syncedCount} notes • $t",
+                    "${cloudSyncStatus.syncedCount} notes • $t",
+                    "${cloudSyncStatus.syncedCount} tira • $t"
+                )
+            }
+            is CloudSyncStatus.Error ->
+                if (isArabic) cloudSyncStatus.messageAr else cloudSyncStatus.messageEn
+            CloudSyncStatus.Disconnected ->
+                tr("متصل بالسحابة", "Connecté", "Connected", "Yeqqen")
+        }
+    } else {
+        tr(
+            "الحفظ محلي حالياً — اضغط للربط",
+            "Stockage local — appuyez pour lier",
+            "Local storage only — tap to link",
+            "Aḥraz adigan kan — sit iwakken ad teqqneḍ"
+        )
     }
 }

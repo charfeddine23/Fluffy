@@ -200,6 +200,8 @@ fun SettingsDrawer(
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
+                "BACKUP_RESTORE" -> SettingsPage.BACKUP_RESTORE
+                "CLOUD_SYNC" -> SettingsPage.CLOUD_SYNC
                 "LANGUAGE" -> SettingsPage.LANGUAGE
                 else -> SettingsPage.ROOT
             }
@@ -219,6 +221,8 @@ fun SettingsDrawer(
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
+                "BACKUP_RESTORE" -> SettingsPage.BACKUP_RESTORE
+                "CLOUD_SYNC" -> SettingsPage.CLOUD_SYNC
                 "LANGUAGE" -> SettingsPage.LANGUAGE
                 else -> SettingsPage.ROOT
             }
@@ -237,6 +241,8 @@ fun SettingsDrawer(
             when (currentPage) {
                 SettingsPage.FAB_MENU_DESIGN,
                 SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
+                SettingsPage.BACKUP_RESTORE,
+                SettingsPage.CLOUD_SYNC -> currentPage = SettingsPage.ACCOUNT_CLOUD
                 SettingsPage.ROOT -> onClose()
                 else -> currentPage = SettingsPage.ROOT
             }
@@ -472,12 +478,12 @@ fun SettingsDrawer(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = ripple(bounded = true)
                                         ) {
-                                            currentPage = if (currentPage == SettingsPage.FAB_MENU_DESIGN ||
-                                                currentPage == SettingsPage.FONT_SELECTION
-                                            ) {
-                                                SettingsPage.APPEARANCE
-                                            } else {
-                                                SettingsPage.ROOT
+                                            currentPage = when (currentPage) {
+                                                SettingsPage.FAB_MENU_DESIGN,
+                                                SettingsPage.FONT_SELECTION -> SettingsPage.APPEARANCE
+                                                SettingsPage.BACKUP_RESTORE,
+                                                SettingsPage.CLOUD_SYNC -> SettingsPage.ACCOUNT_CLOUD
+                                                else -> SettingsPage.ROOT
                                             }
                                         },
                                     contentAlignment = Alignment.Center
@@ -497,6 +503,18 @@ fun SettingsDrawer(
                                     text = when (currentPage) {
                                         SettingsPage.ROOT -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
                                         SettingsPage.ACCOUNT_CLOUD -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
+                                        SettingsPage.BACKUP_RESTORE -> tr(
+                                            "النسخ والاستعادة",
+                                            "Sauvegarde & Restauration",
+                                            "Backup & Restore",
+                                            "Asekles & Tririt"
+                                        )
+                                        SettingsPage.CLOUD_SYNC -> tr(
+                                            "المزامنة السحابية",
+                                            "Synchronisation Cloud",
+                                            "Cloud Sync",
+                                            "Amtawi n usigna"
+                                        )
                                         SettingsPage.APPEARANCE -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
                                         SettingsPage.FAB_MENU_DESIGN -> tr(
                                             "تصميم قائمة زر (+)",
@@ -523,12 +541,12 @@ fun SettingsDrawer(
                                 )
                                 if (currentPage != SettingsPage.ROOT) {
                                     Text(
-                                        text = if (currentPage == SettingsPage.FAB_MENU_DESIGN ||
-                                            currentPage == SettingsPage.FONT_SELECTION
-                                        ) {
-                                            tr("المظهر", "Apparence", "Appearance", "Timeẓri")
-                                        } else {
-                                            tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
+                                        text = when (currentPage) {
+                                            SettingsPage.FAB_MENU_DESIGN,
+                                            SettingsPage.FONT_SELECTION -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
+                                            SettingsPage.BACKUP_RESTORE,
+                                            SettingsPage.CLOUD_SYNC -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
+                                            else -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
                                         },
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
@@ -572,6 +590,8 @@ fun SettingsDrawer(
                         transitionSpec = {
                             val forward = targetState == SettingsPage.FAB_MENU_DESIGN ||
                                 targetState == SettingsPage.FONT_SELECTION ||
+                                targetState == SettingsPage.BACKUP_RESTORE ||
+                                targetState == SettingsPage.CLOUD_SYNC ||
                                 (initialState == SettingsPage.ROOT && targetState != SettingsPage.ROOT)
                             val dir = if (forward) 1 else -1
                             (slideInHorizontally(tween(240, easing = SmoothEaseOut)) { it * dir / 3 } +
@@ -672,9 +692,39 @@ fun SettingsDrawer(
                                         onBackupToDriveNow = onBackupToDriveNow,
                                         onRestoreFromDriveNow = onRestoreFromDriveNow,
                                         onChangeDriveAccount = onChangeDriveAccount,
+                                        onOpenBackupRestore = { currentPage = SettingsPage.BACKUP_RESTORE },
+                                        onOpenCloudSync = { currentPage = SettingsPage.CLOUD_SYNC },
+                                        onOpenCloudAuth = onOpenCloudAuth,
+                                        onClose = onClose
+                                    )
+                                }
+
+                                SettingsPage.BACKUP_RESTORE -> {
+                                    SettingsBackupRestoreSubPage(
+                                        effectiveDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        localBackupState = localBackupState,
+                                        cardTileColor = cardTileColor,
+                                        primaryAccent = primaryAccent,
+                                        textColor = textColor,
+                                        subTextColor = subTextColor,
                                         onExportManualBackup = onExportManualBackup,
                                         onImportManualBackup = onImportManualBackup,
-                                        suggestedManualBackupFileName = suggestedManualBackupFileName,
+                                        suggestedManualBackupFileName = suggestedManualBackupFileName
+                                    )
+                                }
+
+                                SettingsPage.CLOUD_SYNC -> {
+                                    SettingsCloudSyncSubPage(
+                                        effectiveDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        isCloudSignedIn = isCloudSignedIn,
+                                        cloudSyncStatus = cloudSyncStatus,
+                                        profileEmail = profileEmail,
+                                        cardTileColor = cardTileColor,
+                                        dividerColor = dividerColor,
+                                        textColor = textColor,
+                                        subTextColor = subTextColor,
                                         onOpenCloudAuth = onOpenCloudAuth,
                                         onSyncCloudNow = onSyncCloudNow,
                                         onSignOutFirebase = onSignOutFirebase,
