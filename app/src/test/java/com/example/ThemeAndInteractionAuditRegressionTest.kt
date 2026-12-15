@@ -65,7 +65,6 @@ class ThemeAndInteractionAuditRegressionTest {
                     onSearchChange = {},
                     onOpenProfile = { profileClicked = true },
                     onToggleViewMode = {},
-                    onOpenStats = {},
                     onOpenSettings = {}
                 )
             }

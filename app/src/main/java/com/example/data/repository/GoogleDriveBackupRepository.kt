@@ -144,7 +144,7 @@ object GoogleDriveBackupRepository {
             remove(PREF_LAST_BACKUP_SIZE)
             remove(PREF_LAST_ERROR)
             remove(PREF_LINKED_ACCOUNT_EMAIL)
-        }.commit()
+        }.apply()
     }
 
     fun loadLocalBackupStatusFromPrefs(prefs: SharedPreferences): LocalFileBackupUiState {

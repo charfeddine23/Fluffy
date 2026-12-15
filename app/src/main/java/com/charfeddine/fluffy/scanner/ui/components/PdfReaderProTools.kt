@@ -192,9 +192,10 @@ fun PdfThumbnailScrubberBar(
                     .testTag("pdf_thumb_item_$idx"),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                if (thumb != null && !thumb!!.isRecycled) {
+                val safeThumb = thumb
+                if (safeThumb != null && !safeThumb.isRecycled) {
                     Image(
-                        bitmap = thumb!!.asImageBitmap(),
+                        bitmap = safeThumb.asImageBitmap(),
                         contentDescription = "Page ${idx + 1}",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

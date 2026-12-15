@@ -956,32 +956,6 @@ object DocumentImageProcessor {
     }
 
     /**
-     * Pre-OCR Arabic & Bilingual Binarization Filter:
-     * Upscales smaller cards/documents via Lanczos4 so Arabic diacritics & dots separate cleanly,
-     * levels uneven shadows with division normalization, and applies adaptive Bradley-Roth
-     * thresholding for ultra-crisp ink-on-white input to Tesseract4Android (`ara.traineddata`).
-     */
-    fun prepareBitmapForArabicOcr(source: Bitmap): Bitmap {
-        val upscaled = upscaleLanczos4IfNeeded(
-            source = source,
-            minLongestEdge = 2000,
-            maxScale = 2.0f
-        )
-        val leveled = applyIlluminationDivisionNormalization(
-            source = upscaled,
-            preserveSkinAndPortrait = false
-        )
-        if (upscaled !== source && !upscaled.isRecycled) {
-            upscaled.recycle()
-        }
-        val binarized = applyAdaptiveBwThreshold(leveled)
-        if (leveled !== binarized && !leveled.isRecycled) {
-            leveled.recycle()
-        }
-        return binarized
-    }
-
-    /**
      * Shadow Removal: multi-scale illumination surface normalization to erase hand/phone
      * shadows and soften specular glare hotspots while preserving paper brightness and ink clarity.
      */

@@ -231,7 +231,6 @@ class NoteReminderTest {
                 onSearchChange = {},
                 onOpenProfile = {},
                 onToggleViewMode = {},
-                onOpenStats = {},
                 onOpenSettings = {},
                 selectedNote = selected,
                 onReminderSelected = { reminderClickedForId = it.id }

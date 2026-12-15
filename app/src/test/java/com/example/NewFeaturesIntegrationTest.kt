@@ -768,7 +768,6 @@ class NewFeaturesIntegrationTest {
                         onSearchChange = {},
                         onOpenProfile = {},
                         onToggleViewMode = {},
-                        onOpenStats = {},
                         onOpenSettings = {},
                         sortOrder = pickedSort,
                         onSelectSortOrder = { pickedSort = it },
@@ -778,8 +777,7 @@ class NewFeaturesIntegrationTest {
                         folderNotes = sampleNotes,
                         selectedFolderId = pickedFolder,
                         onSelectFolder = { pickedFolder = it },
-                        onOpenFolderManager = { managerOpened = true },
-                        onOpenSpotlight = {}
+                        onOpenFolderManager = { managerOpened = true }
                     )
                 }
             }

@@ -91,13 +91,6 @@ fun rememberTwoMillimetersDp(): Dp {
 }
 
 /**
- * Preserved lightweight API for scrolling containers.
- * Visual edge misting is handled cleanly by [BlurryScreenEdges] without allocating
- * full-viewport offscreen FBO render targets every scroll frame.
- */
-fun Modifier.blurryEdgeMask(@Suppress("UNUSED_PARAMETER") edgeWidthDp: Dp): Modifier = this
-
-/**
  * Symmetric 2mm optical mist frosted edges anchored on both physical Left and Right sides.
  * Uses [drawWithCache] so zero Brush objects are reallocated during scroll or animation frames.
  */

@@ -90,13 +90,48 @@ class SecurityAndUpdateHardeningTest {
         assertEquals(expectedDigest, NotesVaultCryptoHelper.computeDecryptedFileSha256(app, outFile))
         assertArrayEquals(payload, NotesVaultCryptoHelper.readDecryptedFileBytes(app, outFile))
 
-        // Tampering with ciphertext invalidates GCM auth tag
+        // Tampering with ciphertext invalidates GCM auth tag and leaves no temp/part file behind
         val tamperedBytes = outFile.readBytes()
         tamperedBytes[tamperedBytes.size - 1] = (tamperedBytes[tamperedBytes.size - 1].toInt() xor 0xFF).toByte()
         outFile.writeBytes(tamperedBytes)
         assertNull(NotesVaultCryptoHelper.readDecryptedFileBytes(app, outFile))
         assertNull(NotesVaultCryptoHelper.computeDecryptedFileSha256(app, outFile))
+        val leakedTemp = File(app.cacheDir, "vault_tamper_dest.bin")
+        assertFalse(NotesVaultCryptoHelper.decryptFileToTempFile(app, outFile, leakedTemp))
+        assertFalse(leakedTemp.exists())
+        assertFalse(File(app.cacheDir, "vault_tamper_dest.bin.part").exists())
         outFile.delete()
+    }
+
+    @Test
+    fun scannerPinCryptoUsesPbkdf2MigratesLegacyHashAndEnforcesLockout() {
+        val prefs = app.getSharedPreferences("fluffy_scanner_vault_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper.savePin(app, "2468")
+        val stored = prefs.getString("scanner_pin_hash", "").orEmpty()
+        assertTrue("Expected PBKDF2 prefix", stored.startsWith("pbkdf2v2:"))
+        assertTrue(com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper.verifyPin(app, "2468"))
+        assertFalse(com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper.verifyPin(app, "1111"))
+
+        val legacyHash = MessageDigest.getInstance("SHA-256")
+            .digest("fluffy_scanner_pin::4321".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        prefs.edit()
+            .putString("scanner_pin_hash", legacyHash)
+            .putInt("scanner_pin_fail_count", 0)
+            .putLong("scanner_pin_lockout_until_ms", 0L)
+            .commit()
+
+        assertTrue(com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper.verifyPin(app, "4321"))
+        assertTrue(prefs.getString("scanner_pin_hash", "").orEmpty().startsWith("pbkdf2v2:"))
+
+        repeat(5) {
+            assertFalse(com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper.verifyPin(app, "0000"))
+        }
+        assertTrue(com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper.remainingLockoutSeconds(app) > 0)
+        assertFalse(com.charfeddine.fluffy.scanner.utils.CryptoVaultHelper.verifyPin(app, "4321"))
+        prefs.edit().clear().commit()
     }
 
     @Test

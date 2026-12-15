@@ -85,8 +85,8 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     private val scannerPrefs = application.getSharedPreferences("fluffy_scanner_prefs", android.content.Context.MODE_PRIVATE)
 
-    private inline fun editScannerPrefsSync(block: android.content.SharedPreferences.Editor.() -> Unit) {
-        scannerPrefs.edit().apply(block).commit()
+    private inline fun editScannerPrefs(block: android.content.SharedPreferences.Editor.() -> Unit) {
+        scannerPrefs.edit().apply(block).apply()
     }
 
     // Hub Filters, Sorting, Folder & View state (Persisted across restarts)
@@ -231,6 +231,16 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     val savedSignatures: StateFlow<List<SavedSignatureEntity>> = repository.savedSignatures
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val exportAndPdfDelegate = ScannerExportAndPdfDelegate(
+        application = application,
+        scope = viewModelScope,
+        repository = repository,
+        savedSignatures = savedSignatures,
+        isBusy = isBusy,
+        statusMessage = statusMessage,
+        markDocumentModified = ::markDocumentModified
+    )
+
     val visibleDocuments: StateFlow<List<ScannedDocumentEntity>> = combine(
         allActiveDocs,
         currentFolderId,
@@ -293,12 +303,12 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setSortOption(option: SortOption) {
         sortOption.value = option
-        editScannerPrefsSync { putString("scanner_sort_option", option.id) }
+        editScannerPrefs { putString("scanner_sort_option", option.id) }
     }
 
     fun setGridView(grid: Boolean) {
         isGridView.value = grid
-        editScannerPrefsSync { putBoolean("scanner_is_grid_view", grid) }
+        editScannerPrefs { putBoolean("scanner_is_grid_view", grid) }
     }
 
     fun toggleGridView() {
@@ -307,7 +317,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setCurrentFolderId(folderId: String?) {
         currentFolderId.value = folderId
-        editScannerPrefsSync {
+        editScannerPrefs {
             if (folderId != null) putString("scanner_current_folder_id", folderId)
             else remove("scanner_current_folder_id")
         }
@@ -315,7 +325,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setSelectedTagFilter(tag: String?) {
         selectedTagFilter.value = tag
-        editScannerPrefsSync {
+        editScannerPrefs {
             if (tag != null) putString("scanner_selected_tag_filter", tag)
             else remove("scanner_selected_tag_filter")
         }
@@ -323,13 +333,13 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setOnlyStarredFilter(onlyStarred: Boolean) {
         onlyStarredFilter.value = onlyStarred
-        editScannerPrefsSync { putBoolean("scanner_only_starred_filter", onlyStarred) }
+        editScannerPrefs { putBoolean("scanner_only_starred_filter", onlyStarred) }
     }
 
     fun clearFilters() {
         onlyStarredFilter.value = false
         selectedTagFilter.value = null
-        editScannerPrefsSync {
+        editScannerPrefs {
             putBoolean("scanner_only_starred_filter", false)
             remove("scanner_selected_tag_filter")
         }
@@ -337,47 +347,47 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun setActiveScanMode(mode: ScanMode) {
         activeScanMode.value = mode
-        editScannerPrefsSync { putString("scanner_active_scan_mode", mode.id) }
+        editScannerPrefs { putString("scanner_active_scan_mode", mode.id) }
     }
 
     fun setCameraShowGrid(show: Boolean) {
         cameraShowGrid.value = show
-        editScannerPrefsSync { putBoolean("scanner_camera_show_grid", show) }
+        editScannerPrefs { putBoolean("scanner_camera_show_grid", show) }
     }
 
     fun setCameraAutoCapture(enabled: Boolean) {
         cameraAutoCapture.value = enabled
-        editScannerPrefsSync { putBoolean("scanner_camera_auto_capture", enabled) }
+        editScannerPrefs { putBoolean("scanner_camera_auto_capture", enabled) }
     }
 
     fun setCameraFlashMode(mode: Int) {
         cameraFlashMode.value = mode
-        editScannerPrefsSync { putInt("scanner_camera_flash_mode", mode) }
+        editScannerPrefs { putInt("scanner_camera_flash_mode", mode) }
     }
 
     fun setPenColorArgb(argb: Long) {
         penColorArgb.value = argb
-        editScannerPrefsSync { putLong("scanner_pen_color_argb", argb) }
+        editScannerPrefs { putLong("scanner_pen_color_argb", argb) }
     }
 
     fun setRedactionBlack(black: Boolean) {
         redactionBlack.value = black
-        editScannerPrefsSync { putBoolean("scanner_redaction_black", black) }
+        editScannerPrefs { putBoolean("scanner_redaction_black", black) }
     }
 
     fun setPdfExportAsImages(asImages: Boolean) {
         pdfExportAsImages.value = asImages
-        editScannerPrefsSync { putBoolean("scanner_export_as_images", asImages) }
+        editScannerPrefs { putBoolean("scanner_export_as_images", asImages) }
     }
 
     fun setPdfExportPageSize(pageSize: PdfPageSizePreset) {
         pdfExportPageSize.value = pageSize
-        editScannerPrefsSync { putString("scanner_export_page_size", pageSize.id) }
+        editScannerPrefs { putString("scanner_export_page_size", pageSize.id) }
     }
 
     fun setPdfExportSearchableOcr(searchable: Boolean) {
         pdfExportSearchableOcr.value = searchable
-        editScannerPrefsSync { putBoolean("scanner_export_searchable_ocr", searchable) }
+        editScannerPrefs { putBoolean("scanner_export_searchable_ocr", searchable) }
     }
 
     fun clearStatusMessage() {
@@ -470,7 +480,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             IdCardPrintMode.RECTO
         }
         idCardPrintMode.value = next
-        editScannerPrefsSync { putString("scanner_id_card_print_mode", next.id) }
+        editScannerPrefs { putString("scanner_id_card_print_mode", next.id) }
         val current = batchFrames.value
         if (current.any { it.idCardSide != IdCardSide.NONE || it.idCardGroupId != null }) {
             batchFrames.value = current.map { frame ->
@@ -2164,40 +2174,9 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { runCatching { repository.deleteSignature(signature) } }
     }
 
-    fun runOfflineOcrOnPage(page: ScannedPageEntity, isArabic: Boolean, onResult: (String) -> Unit) {
-        viewModelScope.launch {
-            isBusy.value = true
-            try {
-                val extracted = withContext(Dispatchers.IO) {
-                    val bmp = repository.decodeSampledPageBitmap(page.processedImagePath, 2000) ?: return@withContext ""
-                    val res = try {
-                        runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(bmp) }.getOrNull()
-                    } finally {
-                        if (!bmp.isRecycled) bmp.recycle()
-                    }
-                    val fullText = res?.fullText.orEmpty()
-                    if (fullText.isNotBlank()) {
-                        repository.upsertPage(page.copy(ocrText = fullText))
-                        repository.syncDocumentStats(page.documentId)
-                        markDocumentModified(page.documentId)
-                    }
-                    fullText
-                }
-                onResult(extracted)
-                if (extracted.isBlank()) {
-                    statusMessage.value = if (isArabic) "لم يتم العثور على نص واضح في الصفحة" else "No readable text detected on this page"
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                statusMessage.value = if (isArabic) "تعذر استخراج النص من الصفحة" else "Unable to extract text from page"
-            } finally {
-                isBusy.value = false
-            }
-        }
-    }
+    fun runOfflineOcrOnPage(page: ScannedPageEntity, isArabic: Boolean, onResult: (String) -> Unit) =
+        exportAndPdfDelegate.runOfflineOcrOnPage(page, isArabic, onResult)
 
-    // --- Export & Share (PDF / JPG / PNG to Downloads/FluffyScans or Share Sheet) ---
     fun exportDocument(
         doc: ScannedDocumentEntity,
         pageSize: PdfPageSizePreset,
@@ -2206,253 +2185,25 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         password: String?,
         shareInsteadOfDownload: Boolean,
         isArabic: Boolean
-    ) {
-        viewModelScope.launch {
-            isBusy.value = true
-            try {
-                val pages = repository.getPagesOnce(doc.id)
-                val sigs = savedSignatures.value.associateBy { it.id }
+    ) = exportAndPdfDelegate.exportDocument(
+        doc = doc,
+        pageSize = pageSize,
+        asImages = asImages,
+        searchableOcr = searchableOcr,
+        password = password,
+        shareInsteadOfDownload = shareInsteadOfDownload,
+        isArabic = isArabic
+    )
 
-                val resultMsg = withContext(Dispatchers.IO) {
-                    val renderedBitmaps = mutableListOf<PdfRenderedPageInput>()
-                    try {
-                        pages.forEach { p ->
-                            val base = repository.decodeSampledPageBitmap(p.processedImagePath, 1800) ?: return@forEach
-                            val ann = PageAnnotations.fromJson(p.annotationsJson)
-                            val placements = SignaturePlacement.listFromJson(p.signaturesJson).mapNotNull { pl ->
-                                val sigEnt = sigs[pl.signatureId] ?: return@mapNotNull null
-                                val sigBmp = repository.loadEncryptedSignatureBitmap(sigEnt) ?: return@mapNotNull null
-                                pl to sigBmp
-                            }
-                            val wm = WatermarkConfig.fromJson(p.watermarkJson)
-                            val composited = DocumentImageProcessor.compositePageWithMarkups(base, ann, placements, wm)
-                            if (composited !== base && !base.isRecycled) base.recycle()
-                            placements.forEach { if (!it.second.isRecycled) it.second.recycle() }
+    fun mergePdfs(uris: List<Uri>, outputName: String, isArabic: Boolean) =
+        exportAndPdfDelegate.mergePdfs(uris, outputName, isArabic)
 
-                            val ocrLines = if (searchableOcr && !asImages) {
-                                runCatching { OfflineOcrAndBarcodeEngine.extractTextOffline(composited).lines }
-                                    .getOrDefault(emptyList())
-                            } else {
-                                emptyList()
-                            }
-                            renderedBitmaps.add(PdfRenderedPageInput(composited, ocrLines))
-                        }
+    fun splitPdf(uri: Uri, baseName: String, isArabic: Boolean) =
+        exportAndPdfDelegate.splitPdf(uri, baseName, isArabic)
 
-                        if (renderedBitmaps.isEmpty()) {
-                            return@withContext if (isArabic) "لا توجد صفحات قابلة للتصدير" else "No pages available to export"
-                        }
+    fun compressPdf(uri: Uri, quality: CompressionQuality, outputName: String, isArabic: Boolean) =
+        exportAndPdfDelegate.compressPdf(uri, quality, outputName, isArabic)
 
-                        val safeTitle = doc.title.replace(Regex("[^A-Za-z0-9\\u0600-\\u06FF_-]"), "_").ifBlank { "FluffyScan" }
-                        if (asImages) {
-                            var savedPath: String? = null
-                            var savedCount = 0
-                            val files = renderedBitmaps.mapIndexed { idx, input ->
-                                val fileName = "${safeTitle}_p${idx + 1}.jpg"
-                                val tempFile = File(repository.shareCacheDir, fileName)
-                                DocumentImageProcessor.saveBitmapAsJpeg(input.bitmap, tempFile, 94)
-                                if (!input.bitmap.isRecycled) input.bitmap.recycle()
-                                if (!shareInsteadOfDownload) {
-                                    val dest = PdfEngine.saveToDownloadsFluffyScans(
-                                        getApplication(),
-                                        tempFile,
-                                        fileName,
-                                        "image/jpeg"
-                                    )
-                                    if (dest != null) {
-                                        savedPath = dest
-                                        savedCount++
-                                    }
-                                }
-                                tempFile
-                            }
-                            if (shareInsteadOfDownload && files.isNotEmpty()) {
-                                val launched = withContext(Dispatchers.Main) {
-                                    PdfEngine.shareFileViaSheet(getApplication(), files.first(), "image/jpeg", doc.title)
-                                }
-                                if (launched) {
-                                    if (isArabic) "تم فتح قائمة المشاركة" else "Opened Share Sheet"
-                                } else {
-                                    if (isArabic) "تعذر فتح قائمة المشاركة" else "Unable to open Share Sheet"
-                                }
-                            } else if (savedCount > 0) {
-                                if (isArabic) "تم تصدير الصور إلى ${savedPath ?: "Downloads/FluffyScans"} ✓"
-                                else "Images saved to ${savedPath ?: "Downloads/FluffyScans"} ✓"
-                            } else {
-                                if (isArabic) "تعذر حفظ الصور" else "Unable to save exported images"
-                            }
-                        } else {
-                            val fileName = "$safeTitle.pdf"
-                            val outFile = File(repository.shareCacheDir, fileName)
-                            if (!password.isNullOrBlank()) {
-                                PdfEngine.writeEncryptedPdfFromBitmaps(
-                                    bitmaps = renderedBitmaps.map { it.bitmap },
-                                    userPassword = password,
-                                    destFile = outFile
-                                )
-                            } else {
-                                PdfEngine.buildPdfFromBitmaps(
-                                    destFile = outFile,
-                                    pages = renderedBitmaps,
-                                    pageSizePreset = pageSize,
-                                    searchableOcr = searchableOcr
-                                )
-                            }
-                            renderedBitmaps.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-
-                            if (shareInsteadOfDownload) {
-                                val launched = withContext(Dispatchers.Main) {
-                                    PdfEngine.shareFileViaSheet(getApplication(), outFile, "application/pdf", doc.title)
-                                }
-                                if (launched) {
-                                    if (isArabic) "تم تجهيز ملف PDF للمشاركة ✓" else "PDF ready to share ✓"
-                                } else {
-                                    if (isArabic) "تعذر فتح قائمة المشاركة" else "Unable to open Share Sheet"
-                                }
-                            } else {
-                                val saved = PdfEngine.saveToDownloadsFluffyScans(
-                                    getApplication(),
-                                    outFile,
-                                    fileName,
-                                    "application/pdf"
-                                )
-                                if (saved != null) {
-                                    if (isArabic) "تم حفظ PDF في $saved ✓" else "PDF saved to $saved ✓"
-                                } else {
-                                    if (isArabic) "تعذر حفظ ملف PDF" else "Unable to save PDF file"
-                                }
-                            }
-                        }
-                    } finally {
-                        renderedBitmaps.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
-                    }
-                }
-                statusMessage.value = resultMsg
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                statusMessage.value = if (isArabic) "تعذر تصدير المستند، حاول مجدداً" else "Unable to export document, please retry"
-            } finally {
-                isBusy.value = false
-            }
-        }
-    }
-
-    // --- PDF Utility Tools (Merge, Split, Compress, Password-Protect) ---
-    fun mergePdfs(uris: List<Uri>, outputName: String, isArabic: Boolean) {
-        if (uris.size < 2) return
-        viewModelScope.launch {
-            isBusy.value = true
-            try {
-                val saved = withContext(Dispatchers.IO) {
-                    val safeName = outputName.trim().ifBlank { "Merged_${System.currentTimeMillis()}" } + ".pdf"
-                    val temp = File(repository.exportsDir, safeName)
-                    PdfEngine.mergePdfUris(getApplication(), uris, temp)
-                    PdfEngine.saveToDownloadsFluffyScans(getApplication(), temp, safeName, "application/pdf")
-                }
-                statusMessage.value = if (saved != null) {
-                    if (isArabic) "تم دمج ملفات PDF في $saved ✓" else "Merged PDF saved to $saved ✓"
-                } else {
-                    if (isArabic) "تعذر حفظ الملف المدمج" else "Unable to save merged PDF"
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                statusMessage.value = if (isArabic) "تعذر دمج ملفات PDF" else "Unable to merge selected PDFs"
-            } finally {
-                isBusy.value = false
-            }
-        }
-    }
-
-    fun splitPdf(uri: Uri, baseName: String, isArabic: Boolean) {
-        viewModelScope.launch {
-            isBusy.value = true
-            try {
-                val count = withContext(Dispatchers.IO) {
-                    val safe = baseName.trim().ifBlank { "Split_${System.currentTimeMillis()}" }
-                    val files = PdfEngine.splitPdfUri(getApplication(), uri, repository.exportsDir, safe)
-                    var savedCount = 0
-                    files.forEach { file ->
-                        if (PdfEngine.saveToDownloadsFluffyScans(getApplication(), file, file.name, "application/pdf") != null) {
-                            savedCount++
-                        }
-                    }
-                    savedCount
-                }
-                statusMessage.value = if (count > 0) {
-                    if (isArabic) "تم تقسيم PDF إلى $count ملفات في Downloads/FluffyScans ✓"
-                    else "Split into $count PDFs in Downloads/FluffyScans ✓"
-                } else {
-                    if (isArabic) "تعذر تقسيم ملف PDF" else "Unable to split PDF file"
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                statusMessage.value = if (isArabic) "تعذر تقسيم ملف PDF" else "Unable to split PDF file"
-            } finally {
-                isBusy.value = false
-            }
-        }
-    }
-
-    fun compressPdf(uri: Uri, quality: CompressionQuality, outputName: String, isArabic: Boolean) {
-        viewModelScope.launch {
-            isBusy.value = true
-            try {
-                val info = withContext(Dispatchers.IO) {
-                    val safeName = outputName.trim().ifBlank { "Compressed_${System.currentTimeMillis()}" } + ".pdf"
-                    val temp = File(repository.exportsDir, safeName)
-                    PdfEngine.compressPdfUri(getApplication(), uri, temp, quality)
-                    val saved = PdfEngine.saveToDownloadsFluffyScans(getApplication(), temp, safeName, "application/pdf")
-                    val kb = (temp.length() / 1024L).coerceAtLeast(1L)
-                    saved to kb
-                }
-                statusMessage.value = if (info.first != null) {
-                    if (isArabic) {
-                        "تم ضغط PDF (${info.second} ك.ب) في ${info.first} ✓"
-                    } else {
-                        "Compressed PDF (${info.second} KB) saved to ${info.first} ✓"
-                    }
-                } else {
-                    if (isArabic) "تعذر حفظ ملف PDF المضغوط" else "Unable to save compressed PDF"
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                statusMessage.value = if (isArabic) "تعذر ضغط ملف PDF" else "Unable to compress PDF file"
-            } finally {
-                isBusy.value = false
-            }
-        }
-    }
-
-    fun passwordProtectPdf(uri: Uri, password: String, outputName: String, isArabic: Boolean) {
-        if (password.isBlank()) return
-        viewModelScope.launch {
-            isBusy.value = true
-            try {
-                val saved = withContext(Dispatchers.IO) {
-                    val safeName = outputName.trim().ifBlank { "Protected_${System.currentTimeMillis()}" } + ".pdf"
-                    val temp = File(repository.exportsDir, safeName)
-                    PdfEngine.createPasswordProtectedPdfFromUri(getApplication(), uri, password, temp)
-                    PdfEngine.saveToDownloadsFluffyScans(getApplication(), temp, safeName, "application/pdf")
-                }
-                statusMessage.value = if (saved != null) {
-                    if (isArabic) {
-                        "تم تشفير PDF بكلمة مرور وحفظه في $saved 🔒"
-                    } else {
-                        "Password-protected PDF saved to $saved 🔒"
-                    }
-                } else {
-                    if (isArabic) "تعذر حفظ الملف المحمي" else "Unable to save password-protected PDF"
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                statusMessage.value = if (isArabic) "تعذر تشفير ملف PDF" else "Unable to password-protect PDF"
-            } finally {
-                isBusy.value = false
-            }
-        }
-    }
+    fun passwordProtectPdf(uri: Uri, password: String, outputName: String, isArabic: Boolean) =
+        exportAndPdfDelegate.passwordProtectPdf(uri, password, outputName, isArabic)
 }

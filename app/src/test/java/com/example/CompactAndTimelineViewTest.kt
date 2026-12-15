@@ -97,7 +97,6 @@ class CompactAndTimelineViewTest {
                     onToggleLanguage = {},
                     onToggleViewMode = {},
                     onSelectViewMode = { selectedModeState.value = it },
-                    onOpenStats = {},
                     onOpenSettings = {}
                 )
             }

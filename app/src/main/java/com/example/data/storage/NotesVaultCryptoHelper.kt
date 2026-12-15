@@ -80,7 +80,7 @@ object NotesVaultCryptoHelper {
             }
             val raw = ByteArray(32)
             SecureRandom().nextBytes(raw)
-            prefs.edit().putString(KEY_FALLBACK_AES, Base64.encodeToString(raw, Base64.NO_WRAP)).commit()
+            prefs.edit().putString(KEY_FALLBACK_AES, Base64.encodeToString(raw, Base64.NO_WRAP)).apply()
             return SecretKeySpec(raw, "AES")
         }
     }
@@ -280,12 +280,22 @@ object NotesVaultCryptoHelper {
 
     fun decryptFileToTempFile(context: Context, srcFile: File, tempFile: File): Boolean {
         if (!srcFile.exists()) return false
+        val partFile = File(tempFile.parentFile, "${tempFile.name}.part")
         return runCatching {
             tempFile.parentFile?.mkdirs()
-            FileOutputStream(tempFile).use { out ->
+            FileOutputStream(partFile).use { out ->
                 decryptFileToStream(context, srcFile, out)
+                out.flush()
+            }
+            if (tempFile.exists()) tempFile.delete()
+            if (!partFile.renameTo(tempFile)) {
+                partFile.copyTo(tempFile, overwrite = true)
+                partFile.delete()
             }
             true
+        }.onFailure {
+            runCatching { partFile.delete() }
+            runCatching { tempFile.delete() }
         }.getOrDefault(false)
     }
 

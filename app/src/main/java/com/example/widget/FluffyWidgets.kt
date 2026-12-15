@@ -66,7 +66,7 @@ object FluffyWidgetCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_NOTES_JSON, arr.toString())
-            .commit()
+            .apply()
 
         notifyAllWidgets(context)
     }
@@ -113,7 +113,7 @@ object FluffyWidgetCache {
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putInt(KEY_SELECTED_INDEX, next)
-            .commit()
+            .apply()
     }
 
     fun notifyAllWidgets(context: Context) {

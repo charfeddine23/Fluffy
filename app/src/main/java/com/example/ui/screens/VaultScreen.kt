@@ -102,7 +102,6 @@ import com.example.ui.components.groupChronologically
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.blurryEdgeMask
 import com.example.ui.glass.rememberTwoMillimetersDp
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
@@ -844,7 +843,6 @@ fun VaultScreen(
                         } else {
                             Box(
                                 modifier = feedModifier
-                                    .blurryEdgeMask(twoMmEdgeDp)
                                     .onGloballyPositioned { coords ->
                                         containerCoords = coords
                                     }

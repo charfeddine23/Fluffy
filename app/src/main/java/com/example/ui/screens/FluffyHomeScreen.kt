@@ -104,7 +104,6 @@ import com.example.ui.components.groupChronologically
 import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.blurryEdgeMask
 import com.example.ui.glass.rememberTwoMillimetersDp
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
@@ -479,7 +478,6 @@ fun FluffyHomeScreen(
                         onToggleLanguage = { viewModel.toggleLanguage() },
                         onToggleViewMode = { viewModel.toggleViewMode() },
                         onSelectViewMode = { mode -> viewModel.setViewMode(mode) },
-                        onOpenStats = { viewModel.showStatsSheet.value = true },
                         updateState = updateState,
                         onOpenUpdate = { viewModel.openUpdateDialog() },
                         onOpenSettings = { viewModel.openSettingsDrawer() },
@@ -619,7 +617,6 @@ fun FluffyHomeScreen(
                 } else {
                     Box(
                         modifier = feedModifier
-                            .blurryEdgeMask(twoMmEdgeDp)
                             .onGloballyPositioned { coords ->
                                 containerCoords = coords
                             }

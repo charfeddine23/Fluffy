@@ -123,7 +123,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import com.example.data.model.FolderTreeHelper
@@ -155,7 +154,6 @@ fun FluffyTopBar(
     onToggleLanguage: (() -> Unit)? = null,
     onToggleViewMode: () -> Unit,
     onSelectViewMode: (NotesViewMode) -> Unit = { _ -> onToggleViewMode() },
-    @Suppress("UNUSED_PARAMETER") onOpenStats: () -> Unit = {},
     updateState: UpdateUiState = UpdateUiState.Idle,
     onOpenUpdate: () -> Unit = {},
     onOpenSettings: () -> Unit,
@@ -182,7 +180,6 @@ fun FluffyTopBar(
     selectedFolderId: Long? = null,
     onSelectFolder: ((Long?) -> Unit)? = null,
     onOpenFolderManager: (() -> Unit)? = null,
-    @Suppress("UNUSED_PARAMETER") onOpenSpotlight: (() -> Unit)? = null,
     onOpenKnowledgeGraph: (() -> Unit)? = null,
     onClearSelection: () -> Unit = {},
     onSelectAll: () -> Unit = {},

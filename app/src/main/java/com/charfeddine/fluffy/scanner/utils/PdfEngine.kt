@@ -217,38 +217,65 @@ object PdfEngine {
         quality: CompressionQuality
     ): File = withContext(Dispatchers.IO) {
         destFile.parentFile?.mkdirs()
-        val bitmaps = mutableListOf<Bitmap>()
-        context.contentResolver.openFileDescriptor(sourceUri, "r")?.use { pfd ->
-            val renderer = PdfRenderer(pfd)
-            try {
-                for (i in 0 until renderer.pageCount) {
-                    val srcPage = renderer.openPage(i)
-                    val targetW = min(srcPage.width * 2, quality.maxDimensionPx).coerceAtLeast(420)
-                    val targetH = ((targetW.toFloat() / srcPage.width.coerceAtLeast(1)) * srcPage.height).toInt().coerceAtLeast(420)
-                    val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                    Canvas(bmp).drawColor(Color.WHITE)
-                    srcPage.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    srcPage.close()
+        val pdfDocument = PdfDocument()
+        try {
+            val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            var renderedAny = false
+            context.contentResolver.openFileDescriptor(sourceUri, "r")?.use { pfd ->
+                val renderer = PdfRenderer(pfd)
+                try {
+                    for (i in 0 until renderer.pageCount) {
+                        val srcPage = renderer.openPage(i)
+                        val targetW = min(srcPage.width * 2, quality.maxDimensionPx).coerceAtLeast(420)
+                        val targetH = ((targetW.toFloat() / srcPage.width.coerceAtLeast(1)) * srcPage.height)
+                            .toInt()
+                            .coerceAtLeast(420)
+                        val rawBmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                        var compressedBmp: Bitmap? = null
+                        try {
+                            Canvas(rawBmp).drawColor(Color.WHITE)
+                            srcPage.render(rawBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            srcPage.close()
 
-                    // Re-compress via JPEG buffer to reduce PDF stream entropy & size cleanly
-                    val jpegStream = ByteArrayOutputStream()
-                    bmp.compress(Bitmap.CompressFormat.JPEG, quality.jpegQuality, jpegStream)
-                    bmp.recycle()
-                    val compressedBmp = android.graphics.BitmapFactory.decodeByteArray(jpegStream.toByteArray(), 0, jpegStream.size())
-                    if (compressedBmp != null) bitmaps.add(compressedBmp)
+                            val jpegStream = ByteArrayOutputStream()
+                            rawBmp.compress(Bitmap.CompressFormat.JPEG, quality.jpegQuality, jpegStream)
+                            rawBmp.recycle()
+
+                            compressedBmp = android.graphics.BitmapFactory.decodeByteArray(
+                                jpegStream.toByteArray(),
+                                0,
+                                jpegStream.size()
+                            ) ?: continue
+
+                            val pageBmp = downscaleIfLarger(compressedBmp, quality.maxDimensionPx)
+                            val pageW = pageBmp.width.coerceIn(300, 1800)
+                            val pageH = pageBmp.height.coerceIn(300, 2600)
+                            val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, i + 1).create()
+                            val outPage = pdfDocument.startPage(pageInfo)
+                            outPage.canvas.drawColor(Color.WHITE)
+                            outPage.canvas.drawBitmap(
+                                pageBmp,
+                                null,
+                                RectF(0f, 0f, pageW.toFloat(), pageH.toFloat()),
+                                bitmapPaint
+                            )
+                            pdfDocument.finishPage(outPage)
+                            if (pageBmp !== compressedBmp && !pageBmp.isRecycled) pageBmp.recycle()
+                            renderedAny = true
+                        } finally {
+                            if (!rawBmp.isRecycled) rawBmp.recycle()
+                            if (compressedBmp != null && !compressedBmp.isRecycled) compressedBmp.recycle()
+                        }
+                    }
+                } finally {
+                    renderer.close()
                 }
-            } finally {
-                renderer.close()
             }
+            require(renderedAny) { "Cannot compress empty PDF" }
+            FileOutputStream(destFile).use { fos -> pdfDocument.writeTo(fos) }
+        } finally {
+            pdfDocument.close()
         }
-        buildPdfFromBitmaps(
-            destFile = destFile,
-            pages = bitmaps.map { PdfRenderedPageInput(it) },
-            pageSizePreset = PdfPageSizePreset.AUTO_FIT,
-            searchableOcr = false,
-            jpegDownscaleMaxSide = quality.maxDimensionPx
-        )
-        bitmaps.forEach { it.recycle() }
         destFile
     }
 
@@ -264,7 +291,7 @@ object PdfEngine {
 
     /**
      * Generates a password-encrypted PDF 1.4 file (Standard Security Handler R=3, 128-bit RC4)
-     * from any existing PDF URI or list of rendered page bitmaps.
+     * from any existing PDF URI, streaming one page at a time directly to disk.
      */
     suspend fun createPasswordProtectedPdfFromUri(
         context: Context,
@@ -272,26 +299,27 @@ object PdfEngine {
         password: String,
         destFile: File
     ): File = withContext(Dispatchers.IO) {
-        val pageBitmaps = mutableListOf<Bitmap>()
         context.contentResolver.openFileDescriptor(sourceUri, "r")?.use { pfd ->
             val renderer = PdfRenderer(pfd)
             try {
-                for (i in 0 until renderer.pageCount) {
-                    val p = renderer.openPage(i)
+                writeEncryptedPdfStreaming(
+                    pageCount = renderer.pageCount,
+                    userPassword = password,
+                    destFile = destFile
+                ) { pageIdx ->
+                    val p = renderer.openPage(pageIdx)
                     val w = (p.width * 2).coerceIn(595, 1240)
                     val h = ((w.toFloat() / p.width.coerceAtLeast(1)) * p.height).toInt().coerceIn(595, 1754)
                     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                     Canvas(bmp).drawColor(Color.WHITE)
                     p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     p.close()
-                    pageBitmaps.add(bmp)
+                    bmp to true // recycle after single page write
                 }
             } finally {
                 renderer.close()
             }
-        }
-        writeEncryptedPdfFromBitmaps(pageBitmaps, password, destFile)
-        pageBitmaps.forEach { it.recycle() }
+        } ?: error("Cannot open source PDF URI")
         destFile
     }
 
@@ -300,103 +328,116 @@ object PdfEngine {
         userPassword: String,
         destFile: File
     ): File = withContext(Dispatchers.IO) {
+        writeEncryptedPdfStreaming(
+            pageCount = bitmaps.size,
+            userPassword = userPassword,
+            destFile = destFile
+        ) { pageIdx ->
+            bitmaps[pageIdx] to false // caller manages input bitmap lifecycle
+        }
+    }
+
+    private fun writeEncryptedPdfStreaming(
+        pageCount: Int,
+        userPassword: String,
+        destFile: File,
+        pageBitmapProvider: (pageIndex: Int) -> Pair<Bitmap, Boolean>
+    ): File {
         destFile.parentFile?.mkdirs()
         val fileId = MessageDigest.getInstance("MD5")
             .digest("FLUFFY-${System.currentTimeMillis()}".toByteArray())
-        val security = PdfRc4Security(userPassword, userPassword, -4, fileId) // Print & read allowed once unlocked
+        val security = PdfRc4Security(userPassword, userPassword, -4, fileId)
+        val safePageCount = pageCount.coerceAtLeast(1)
+        val offsets = mutableListOf<Long>()
 
-        val out = ByteArrayOutputStream()
-        val offsets = mutableListOf<Int>()
-        out.write("%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n".toByteArray(Charsets.ISO_8859_1))
+        java.io.BufferedOutputStream(FileOutputStream(destFile), 64 * 1024).use { rawOut ->
+            var bytePos = 0L
+            fun writeBytes(bytes: ByteArray) {
+                rawOut.write(bytes)
+                bytePos += bytes.size
+            }
 
-        val pageCount = bitmaps.size.coerceAtLeast(1)
-        // Object layout:
-        // 1: Catalog
-        // 2: Pages
-        // 3: Encrypt dictionary
-        // For each page i (0..N-1):
-        //   4 + i*3 + 0: Page dict
-        //   4 + i*3 + 1: Contents stream
-        //   4 + i*3 + 2: Image XObject stream
+            fun writeAscii(str: String) = writeBytes(str.toByteArray(Charsets.US_ASCII))
 
-        fun writeObjHeader(objNum: Int) {
-            offsets.add(out.size())
-            out.write("$objNum 0 obj\n".toByteArray(Charsets.US_ASCII))
-        }
+            fun writeObjHeader(objNum: Int) {
+                offsets.add(bytePos)
+                writeAscii("$objNum 0 obj\n")
+            }
 
-        // Obj 1: Catalog
-        writeObjHeader(1)
-        out.write("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".toByteArray(Charsets.US_ASCII))
+            writeBytes("%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n".toByteArray(Charsets.ISO_8859_1))
 
-        // Obj 2: Pages
-        val kids = (0 until pageCount).joinToString(" ") { "${4 + it * 3} 0 R" }
-        writeObjHeader(2)
-        out.write("<< /Type /Pages /Kids [ $kids ] /Count $pageCount >>\nendobj\n".toByteArray(Charsets.US_ASCII))
+            // Obj 1: Catalog
+            writeObjHeader(1)
+            writeAscii("<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
 
-        // Obj 3: Encrypt dict
-        writeObjHeader(3)
-        val oHex = security.oEntry.toHexString()
-        val uHex = security.uEntry.toHexString()
-        out.write(
-            "<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <$oHex> /U <$uHex> >>\nendobj\n"
-                .toByteArray(Charsets.US_ASCII)
-        )
+            // Obj 2: Pages
+            val kids = (0 until safePageCount).joinToString(" ") { "${4 + it * 3} 0 R" }
+            writeObjHeader(2)
+            writeAscii("<< /Type /Pages /Kids [ $kids ] /Count $safePageCount >>\nendobj\n")
 
-        bitmaps.forEachIndexed { i, rawBmp ->
-            val pageObjNum = 4 + i * 3
-            val contentObjNum = pageObjNum + 1
-            val imgObjNum = pageObjNum + 2
-
-            val bmp = downscaleIfLarger(rawBmp, 1400)
-            val jpegBaos = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, 82, jpegBaos)
-            val jpegBytes = jpegBaos.toByteArray()
-            val imgW = bmp.width
-            val imgH = bmp.height
-            val ptW = 595
-            val ptH = ((595f * imgH) / imgW.coerceAtLeast(1)).toInt().coerceAtLeast(300)
-            if (bmp !== rawBmp) bmp.recycle()
-
-            // Page obj
-            writeObjHeader(pageObjNum)
-            out.write(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $ptW $ptH] /Resources << /XObject << /Im0 $imgObjNum 0 R >> >> /Contents $contentObjNum 0 R >>\nendobj\n"
-                    .toByteArray(Charsets.US_ASCII)
+            // Obj 3: Encrypt dict
+            writeObjHeader(3)
+            val oHex = security.oEntry.toHexString()
+            val uHex = security.uEntry.toHexString()
+            writeAscii(
+                "<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <$oHex> /U <$uHex> >>\nendobj\n"
             )
 
-            // Content stream (encrypted)
-            val contentPlain = "q\n$ptW 0 0 $ptH 0 0 cm\n/Im0 Do\nQ\n".toByteArray(Charsets.US_ASCII)
-            val contentEnc = security.encryptObjectBytes(contentPlain, contentObjNum, 0)
-            writeObjHeader(contentObjNum)
-            out.write("<< /Length ${contentEnc.size} >>\nstream\n".toByteArray(Charsets.US_ASCII))
-            out.write(contentEnc)
-            out.write("\nendstream\nendobj\n".toByteArray(Charsets.US_ASCII))
+            for (i in 0 until pageCount) {
+                val (rawBmp, recycleRawAfter) = pageBitmapProvider(i)
+                val pageObjNum = 4 + i * 3
+                val contentObjNum = pageObjNum + 1
+                val imgObjNum = pageObjNum + 2
+                var scaledBmp: Bitmap? = null
+                try {
+                    val bmp = downscaleIfLarger(rawBmp, 1400)
+                    if (bmp !== rawBmp) scaledBmp = bmp
+                    val jpegBaos = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 82, jpegBaos)
+                    val jpegBytes = jpegBaos.toByteArray()
+                    val imgW = bmp.width
+                    val imgH = bmp.height
+                    val ptW = 595
+                    val ptH = ((595f * imgH) / imgW.coerceAtLeast(1)).toInt().coerceAtLeast(300)
 
-            // Image XObject stream (DCTDecode encrypted)
-            val imgEnc = security.encryptObjectBytes(jpegBytes, imgObjNum, 0)
-            writeObjHeader(imgObjNum)
-            out.write(
-                "<< /Type /XObject /Subtype /Image /Width $imgW /Height $imgH /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgEnc.size} >>\nstream\n"
-                    .toByteArray(Charsets.US_ASCII)
+                    writeObjHeader(pageObjNum)
+                    writeAscii(
+                        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $ptW $ptH] /Resources << /XObject << /Im0 $imgObjNum 0 R >> >> /Contents $contentObjNum 0 R >>\nendobj\n"
+                    )
+
+                    val contentPlain = "q\n$ptW 0 0 $ptH 0 0 cm\n/Im0 Do\nQ\n".toByteArray(Charsets.US_ASCII)
+                    val contentEnc = security.encryptObjectBytes(contentPlain, contentObjNum, 0)
+                    writeObjHeader(contentObjNum)
+                    writeAscii("<< /Length ${contentEnc.size} >>\nstream\n")
+                    writeBytes(contentEnc)
+                    writeAscii("\nendstream\nendobj\n")
+
+                    val imgEnc = security.encryptObjectBytes(jpegBytes, imgObjNum, 0)
+                    writeObjHeader(imgObjNum)
+                    writeAscii(
+                        "<< /Type /XObject /Subtype /Image /Width $imgW /Height $imgH /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgEnc.size} >>\nstream\n"
+                    )
+                    writeBytes(imgEnc)
+                    writeAscii("\nendstream\nendobj\n")
+                } finally {
+                    if (scaledBmp != null && !scaledBmp.isRecycled) scaledBmp.recycle()
+                    if (recycleRawAfter && !rawBmp.isRecycled) rawBmp.recycle()
+                }
+            }
+
+            val xrefOffset = bytePos
+            val totalObjs = offsets.size + 1
+            writeAscii("xref\n0 $totalObjs\n0000000000 65535 f \n")
+            offsets.forEach { off ->
+                writeAscii(String.format(Locale.US, "%010d 00000 n \n", off))
+            }
+            val idHex = fileId.toHexString()
+            writeAscii(
+                "trailer\n<< /Size $totalObjs /Root 1 0 R /Encrypt 3 0 R /ID [<$idHex> <$idHex>] >>\nstartxref\n$xrefOffset\n%%EOF"
             )
-            out.write(imgEnc)
-            out.write("\nendstream\nendobj\n".toByteArray(Charsets.US_ASCII))
+            rawOut.flush()
         }
-
-        val xrefOffset = out.size()
-        val totalObjs = offsets.size + 1
-        out.write("xref\n0 $totalObjs\n0000000000 65535 f \n".toByteArray(Charsets.US_ASCII))
-        offsets.forEach { off ->
-            out.write(String.format(Locale.US, "%010d 00000 n \n", off).toByteArray(Charsets.US_ASCII))
-        }
-        val idHex = fileId.toHexString()
-        out.write(
-            "trailer\n<< /Size $totalObjs /Root 1 0 R /Encrypt 3 0 R /ID [<$idHex> <$idHex>] >>\nstartxref\n$xrefOffset\n%%EOF"
-                .toByteArray(Charsets.US_ASCII)
-        )
-
-        FileOutputStream(destFile).use { it.write(out.toByteArray()) }
-        destFile
+        return destFile
     }
 
     /**

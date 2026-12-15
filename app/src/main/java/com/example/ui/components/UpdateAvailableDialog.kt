@@ -80,7 +80,6 @@ import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
-import com.example.ui.theme.LocalAppearanceConfig
 import com.example.update.ReleaseUpdateInfo
 import com.example.update.UpdateUiState
 import java.util.Locale

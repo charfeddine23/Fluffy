@@ -140,6 +140,10 @@ jobs:
           echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
           ls -lh "$APK_NAME"
 
+          APK_SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+          echo "APK SHA-256: $APK_SHA256"
+
           # Verify signature & versionCode when Android build-tools are present
           APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n 1)
           if [ -n "$APKSIGNER" ]; then
@@ -180,6 +184,7 @@ jobs:
 
             - **Download APK**: `${{ steps.package_apk.outputs.apk_name }}`
             - **Version Code**: `${{ steps.versioning.outputs.version_code }}`
+            - **SHA-256**: `${{ steps.package_apk.outputs.apk_sha256 }}`
             - **Direct Update Ready**: Signed with the persistent release certificate and monotonic `versionCode` so you can install directly over any previous version without uninstalling first.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

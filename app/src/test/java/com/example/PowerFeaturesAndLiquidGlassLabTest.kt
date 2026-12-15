@@ -417,9 +417,7 @@ class PowerFeaturesAndLiquidGlassLabTest {
                         onSearchChange = {},
                         onOpenProfile = {},
                         onToggleViewMode = {},
-                        onOpenStats = {},
-                        onOpenSettings = {},
-                        onOpenSpotlight = {}
+                        onOpenSettings = {}
                     )
                     LiquidGlassCard(isDark = true, testTag = "lab_global_card") {
                         Text("Card")

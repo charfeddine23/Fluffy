@@ -21,7 +21,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import com.example.ui.theme.LocalAppearanceConfig
-import com.example.ui.theme.LocalAppearanceConfig
 import com.example.utils.AppLockSuppression
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
