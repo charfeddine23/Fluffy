@@ -507,3 +507,63 @@ test("Primary admin can grant and revoke secondary admins in /admins while non-p
   await assertSucceeds(primaryAdminDb.doc("admins/alice@example.com").delete());
   await assertFails(primaryAdminDb.doc("admins/charfeddine23aa@gmail.com").delete());
 });
+
+test("Google Drive invite-only access requests enforce owner pending creation and admin review", async () => {
+  const now = Date.now();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "alice@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, {
+      email: "bob@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid_999", {
+      email: "charfeddine23aa@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const reqRefAlice = `drive_access_requests/${ALICE_UID}`;
+  const validDriveReq = {
+    userId: ALICE_UID,
+    userEmail: "alice@example.com",
+    displayName: "Alice",
+    note: "Please invite alice@example.com",
+    status: "pending",
+    reviewedByEmail: "",
+    rejectionReason: "",
+    createdAt: now - 2000,
+    updatedAt: now - 1000,
+    serverUpdatedAt: new Date(now - 500),
+  };
+
+  await assertFails(
+    aliceDb.doc(reqRefAlice).set({
+      ...validDriveReq,
+      status: "approved",
+    })
+  );
+  await assertSucceeds(aliceDb.doc(reqRefAlice).set(validDriveReq));
+  await assertSucceeds(aliceDb.doc(reqRefAlice).get());
+  await assertFails(bobDb.doc(reqRefAlice).get());
+  await assertFails(aliceDb.collection("drive_access_requests").get());
+
+  await assertSucceeds(adminDb.collection("drive_access_requests").get());
+  await assertSucceeds(
+    adminDb.doc(reqRefAlice).update({
+      status: "approved",
+      reviewedByEmail: "charfeddine23aa@gmail.com",
+      rejectionReason: "",
+      updatedAt: Date.now(),
+      serverUpdatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertSucceeds(adminDb.doc(reqRefAlice).delete());
+});
+

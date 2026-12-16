@@ -66,6 +66,14 @@ internal class FluffyPremiumAdminDelegate(
             }
 
             launch {
+                FirebaseSyncRepository.observeOwnDriveAccessRequest(vm.getApplication(), uid)
+                    .catch { /* logged inside repository */ }
+                    .collect { req ->
+                        vm.ownDriveAccessRequest.value = req
+                    }
+            }
+
+            launch {
                 FirebaseSyncRepository.observeIsEmailAdmin(vm.getApplication(), email)
                     .catch { /* logged inside repository */ }
                     .collect { isListed ->
@@ -85,6 +93,17 @@ internal class FluffyPremiumAdminDelegate(
                                             .catch { /* logged inside repository */ }
                                             .collect { items ->
                                                 vm.adminPremiumRequests.value = items
+                                            }
+                                    }
+                                    launch {
+                                        FirebaseSyncRepository.observeAllDriveAccessRequestsForAdmin(
+                                            context = vm.getApplication(),
+                                            adminEmail = email,
+                                            allowAdmin = true
+                                        )
+                                            .catch { /* logged inside repository */ }
+                                            .collect { items ->
+                                                vm.adminDriveAccessRequests.value = items
                                             }
                                     }
                                     launch {
@@ -109,6 +128,7 @@ internal class FluffyPremiumAdminDelegate(
                             vm.adminDataSyncJob?.cancel()
                             vm.adminDataSyncJob = null
                             vm.adminPremiumRequests.value = emptyList()
+                            vm.adminDriveAccessRequests.value = emptyList()
                             vm.secondaryAdmins.value = emptyList()
                             val activeByRequest = vm.ownPremiumRequest.value?.isCurrentlyActive() == true
                             applyAuthoritativePremiumState(
@@ -273,6 +293,121 @@ internal class FluffyPremiumAdminDelegate(
             result.onSuccess {
                 vm.adminPremiumRequests.value = vm.adminPremiumRequests.value.filterNot { it.userId == targetUserId }
                 vm.showSnackbar(if (vm.isArabic.value) "تم حذف الطلب من القائمة" else "Request deleted")
+            }.onFailure { err ->
+                vm.showSnackbar(
+                    if (vm.isArabic.value) "تعذر حذف الطلب: ${err.localizedMessage ?: "خطأ"}"
+                    else "Failed to delete request: ${err.localizedMessage ?: "Error"}"
+                )
+            }
+        }
+    }
+
+    fun submitDriveAccessRequest(note: String = "") {
+        val user = vm.currentUser.value
+        if (user == null || user.uid.isBlank() || user.email.isNullOrBlank()) {
+            vm.openAuthDialog()
+            vm.showSnackbar(
+                if (vm.isArabic.value) "يرجى ربط حساب Google أولاً لإرسال طلب Google Drive إلى المشرف"
+                else "Please link your Google account first to request Google Drive access"
+            )
+            return
+        }
+        if (vm.isSubmittingDriveAccessRequest.value) return
+        vm.viewModelScope.launch {
+            vm.isSubmittingDriveAccessRequest.value = true
+            val result = FirebaseSyncRepository.submitDriveAccessRequest(
+                context = vm.getApplication(),
+                user = user,
+                note = note
+            )
+            vm.isSubmittingDriveAccessRequest.value = false
+            result.onSuccess { item ->
+                vm.ownDriveAccessRequest.value = item
+                vm.showSnackbar(
+                    if (item.parsedStatus == PremiumRequestStatus.APPROVED) {
+                        if (vm.isArabic.value) "تمت الموافقة على وصولك إلى Google Drive ✓"
+                        else "Your Google Drive invite access is already approved ✓"
+                    } else {
+                        if (vm.isArabic.value) "تم إرسال طلب Google Drive إلى المشرف بنجاح"
+                        else "Google Drive access request sent to administrator"
+                    }
+                )
+            }.onFailure { err ->
+                vm.showSnackbar(
+                    if (vm.isArabic.value) "تعذر إرسال الطلب: ${err.localizedMessage ?: "تحقق من الاتصال"}"
+                    else "Failed to send request: ${err.localizedMessage ?: "Check connection"}"
+                )
+            }
+        }
+    }
+
+    fun reviewDriveAccessRequest(
+        targetUserId: String,
+        approve: Boolean,
+        rejectionReason: String = ""
+    ) {
+        val email = vm.currentUser.value?.email
+        if (!vm.isAdminUser.value && !AdminAccountPolicy.isAdminEmail(email)) return
+        if (vm.reviewingDriveRequestUserId.value != null) return
+        vm.viewModelScope.launch {
+            vm.reviewingDriveRequestUserId.value = targetUserId
+            val result = FirebaseSyncRepository.reviewDriveAccessRequest(
+                context = vm.getApplication(),
+                adminEmail = email,
+                targetUserId = targetUserId,
+                approve = approve,
+                rejectionReason = rejectionReason,
+                allowAdmin = vm.isAdminUser.value
+            )
+            vm.reviewingDriveRequestUserId.value = null
+            result.onSuccess {
+                val now = System.currentTimeMillis()
+                val cleanReason = if (approve) "" else rejectionReason.trim().take(300)
+                vm.adminDriveAccessRequests.value = vm.adminDriveAccessRequests.value.map { item ->
+                    if (item.userId == targetUserId) {
+                        item.copy(
+                            status = if (approve) PremiumRequestStatus.APPROVED.id else PremiumRequestStatus.REJECTED.id,
+                            reviewedByEmail = email?.trim()?.lowercase() ?: AdminAccountPolicy.ADMIN_EMAIL,
+                            rejectionReason = cleanReason,
+                            updatedAt = now
+                        )
+                    } else item
+                }
+                vm.showSnackbar(
+                    if (approve) {
+                        if (vm.isArabic.value) "تمت الموافقة على دعوة Google Drive للمستخدم ✓"
+                        else "Google Drive invite request approved ✓"
+                    } else {
+                        if (vm.isArabic.value) "تم رفض طلب Google Drive"
+                        else "Google Drive request declined"
+                    }
+                )
+            }.onFailure { err ->
+                vm.showSnackbar(
+                    if (vm.isArabic.value) "تعذر تحديث الطلب: ${err.localizedMessage ?: "خطأ"}"
+                    else "Failed to update request: ${err.localizedMessage ?: "Error"}"
+                )
+            }
+        }
+    }
+
+    fun deleteDriveAccessRequest(targetUserId: String) {
+        val email = vm.currentUser.value?.email
+        if (!vm.isAdminUser.value && !AdminAccountPolicy.isAdminEmail(email)) return
+        if (vm.reviewingDriveRequestUserId.value != null) return
+        vm.viewModelScope.launch {
+            vm.reviewingDriveRequestUserId.value = targetUserId
+            val result = FirebaseSyncRepository.deleteDriveAccessRequest(
+                context = vm.getApplication(),
+                adminEmail = email,
+                targetUserId = targetUserId,
+                allowAdmin = vm.isAdminUser.value
+            )
+            vm.reviewingDriveRequestUserId.value = null
+            result.onSuccess {
+                vm.adminDriveAccessRequests.value =
+                    vm.adminDriveAccessRequests.value.filterNot { it.userId == targetUserId }
+                vm.showSnackbar(if (vm.isArabic.value) "تم حذف طلب Google Drive" else "Drive request deleted")
             }.onFailure { err ->
                 vm.showSnackbar(
                     if (vm.isArabic.value) "تعذر حذف الطلب: ${err.localizedMessage ?: "خطأ"}"

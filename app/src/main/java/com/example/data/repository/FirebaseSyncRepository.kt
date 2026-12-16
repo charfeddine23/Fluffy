@@ -9,6 +9,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
+import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
 import com.example.data.model.PremiumPlanDuration
@@ -95,6 +96,7 @@ object FirebaseSyncRepository {
     private const val DOC_PREFERENCES = "preferences"
     private const val COLLECTION_VAULT = "vault"
     private const val COLLECTION_PREMIUM_REQUESTS = "premium_requests"
+    private const val COLLECTION_DRIVE_ACCESS_REQUESTS = "drive_access_requests"
     private const val COLLECTION_ADMINS = "admins"
 
     // Keep inline file base64 strictly below Firestore's 1 MiB document size limit
@@ -1010,6 +1012,213 @@ object FirebaseSyncRepository {
             rejectionReason = getString("rejectionReason") ?: "",
             planDuration = getString("planDuration") ?: PremiumPlanDuration.LIFETIME.id,
             expiresAt = getLong("expiresAt") ?: 0L,
+            createdAt = getLong("createdAt") ?: 0L,
+            updatedAt = getLong("updatedAt") ?: 0L
+        )
+    }
+
+    suspend fun submitDriveAccessRequest(
+        context: Context,
+        user: FirebaseUserInfo,
+        note: String = ""
+    ): Result<DriveAccessRequestItem> = withContext(Dispatchers.IO) {
+        val uid = user.uid.trim()
+        val authUser = getAuthOrNull(context)?.currentUser
+        val cleanEmail = (authUser?.email ?: user.email).orEmpty().trim().take(320)
+        if (uid.isBlank() || cleanEmail.length < 3) {
+            return@withContext Result.failure(
+                IllegalStateException("Google account email is required to send a Google Drive access request")
+            )
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_DRIVE_ACCESS_REQUESTS/$uid"
+        try {
+            val ref = db.collection(COLLECTION_DRIVE_ACCESS_REQUESTS).document(uid)
+            val existing = ref.get().await()
+            val existingItem = existing.toDriveAccessRequestItemOrNull()
+            if (existingItem != null && existingItem.parsedStatus == PremiumRequestStatus.APPROVED) {
+                return@withContext Result.success(existingItem)
+            }
+            val now = System.currentTimeMillis()
+            val createdAt = existing.getLong("createdAt")?.takeIf { it >= 0L } ?: now
+            val cleanDisplayName = (user.displayName ?: authUser?.displayName).orEmpty().trim().take(120)
+            val cleanNote = note.trim().take(500)
+            val payload = hashMapOf(
+                "userId" to uid,
+                "userEmail" to cleanEmail,
+                "displayName" to cleanDisplayName,
+                "note" to cleanNote,
+                "status" to PremiumRequestStatus.PENDING.id,
+                "reviewedByEmail" to "",
+                "rejectionReason" to "",
+                "createdAt" to createdAt,
+                "updatedAt" to now,
+                "serverUpdatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.set(payload).await()
+            Result.success(
+                DriveAccessRequestItem(
+                    userId = uid,
+                    userEmail = cleanEmail,
+                    displayName = cleanDisplayName,
+                    note = cleanNote,
+                    status = PremiumRequestStatus.PENDING.id,
+                    reviewedByEmail = "",
+                    rejectionReason = "",
+                    createdAt = createdAt,
+                    updatedAt = now
+                )
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeOwnDriveAccessRequest(context: Context, userId: String): Flow<DriveAccessRequestItem?> {
+        if (userId.isBlank()) return flowOf(null)
+        val db = getFirestoreOrNull(context) ?: return flowOf(null)
+        val path = "$COLLECTION_DRIVE_ACCESS_REQUESTS/$userId"
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_DRIVE_ACCESS_REQUESTS)
+                .document(userId)
+                .addSnapshotListener { doc, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.GET, path)
+                        return@addSnapshotListener
+                    }
+                    if (doc != null && doc.exists()) {
+                        trySend(doc.toDriveAccessRequestItemOrNull())
+                    } else {
+                        trySend(null)
+                    }
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    fun observeAllDriveAccessRequestsForAdmin(
+        context: Context,
+        adminEmail: String?,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
+    ): Flow<List<DriveAccessRequestItem>> {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) return flowOf(emptyList())
+        val db = getFirestoreOrNull(context) ?: return flowOf(emptyList())
+        val path = COLLECTION_DRIVE_ACCESS_REQUESTS
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_DRIVE_ACCESS_REQUESTS)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, path)
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    val items = snapshot.documents
+                        .mapNotNull { it.toDriveAccessRequestItemOrNull() }
+                        .sortedWith(
+                            compareBy<DriveAccessRequestItem> {
+                                when (it.parsedStatus) {
+                                    PremiumRequestStatus.PENDING -> 0
+                                    PremiumRequestStatus.REJECTED -> 1
+                                    PremiumRequestStatus.APPROVED -> 2
+                                    PremiumRequestStatus.NONE -> 3
+                                }
+                            }.thenByDescending { it.updatedAt }
+                        )
+                    trySend(items)
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    suspend fun reviewDriveAccessRequest(
+        context: Context,
+        adminEmail: String?,
+        targetUserId: String,
+        approve: Boolean,
+        rejectionReason: String = "",
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) {
+            return@withContext Result.failure(SecurityException("Admin account required"))
+        }
+        val uid = targetUserId.trim()
+        if (uid.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Target user ID is blank"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_DRIVE_ACCESS_REQUESTS/$uid"
+        try {
+            val now = System.currentTimeMillis()
+            val nextStatus = if (approve) {
+                PremiumRequestStatus.APPROVED.id
+            } else {
+                PremiumRequestStatus.REJECTED.id
+            }
+            val cleanReason = if (approve) "" else rejectionReason.trim().take(300)
+            val updates = hashMapOf<String, Any>(
+                "status" to nextStatus,
+                "reviewedByEmail" to (adminEmail?.trim()?.lowercase() ?: AdminAccountPolicy.ADMIN_EMAIL),
+                "rejectionReason" to cleanReason,
+                "updatedAt" to now,
+                "serverUpdatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection(COLLECTION_DRIVE_ACCESS_REQUESTS)
+                .document(uid)
+                .update(updates)
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteDriveAccessRequest(
+        context: Context,
+        adminEmail: String?,
+        targetUserId: String,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) {
+            return@withContext Result.failure(SecurityException("Admin account required"))
+        }
+        val uid = targetUserId.trim()
+        if (uid.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Target user ID is blank"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_DRIVE_ACCESS_REQUESTS/$uid"
+        try {
+            db.collection(COLLECTION_DRIVE_ACCESS_REQUESTS)
+                .document(uid)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun DocumentSnapshot.toDriveAccessRequestItemOrNull(): DriveAccessRequestItem? {
+        if (!exists()) return null
+        val uid = getString("userId")?.takeIf { it.isNotBlank() } ?: id
+        return DriveAccessRequestItem(
+            userId = uid,
+            userEmail = getString("userEmail") ?: "",
+            displayName = getString("displayName") ?: "",
+            note = getString("note") ?: "",
+            status = getString("status") ?: PremiumRequestStatus.PENDING.id,
+            reviewedByEmail = getString("reviewedByEmail") ?: "",
+            rejectionReason = getString("rejectionReason") ?: "",
             createdAt = getLong("createdAt") ?: 0L,
             updatedAt = getLong("updatedAt") ?: 0L
         )

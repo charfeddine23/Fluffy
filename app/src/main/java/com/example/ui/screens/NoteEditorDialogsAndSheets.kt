@@ -588,10 +588,10 @@ internal fun EditorSize900KbWarningDialog(
 
                 Text(
                     text = tr(
-                        "بسبب تخطي الملاحظة 900 كيلوبايت، سيتم حفظ هذه الملاحظة محلياً في الهاتف فقط ولن يتم نسخها إلى السحابة.",
-                        "Comme cette note dépasse 900 Ko, elle sera enregistrée localement sur votre téléphone uniquement et ne sera pas synchronisée dans le cloud.",
-                        "Because this note exceeds 900 KB, it will be saved locally on your phone only and will not be synced to the cloud.",
-                        "Imi tazmilt-a tɛedda 900 KB, ad tettwaḥfeḍ deg tilifun-ik kan war ma tettwazen ɣer usigna."
+                        "بسبب تخطي الملاحظة 900 كيلوبايت، سيتم حفظها محلياً وتخزينها تلقائياً في Google Drive عند تفعيله بدلاً من المزامنة السحابية العادية.",
+                        "Comme cette note dépasse 900 Ko, elle sera enregistrée localement et stockée automatiquement sur Google Drive si activé au lieu du cloud standard.",
+                        "Because this note exceeds 900 KB, it will be saved locally and automatically stored in Google Drive when enabled instead of regular cloud sync.",
+                        "Imi tazmilt-a tɛedda 900 KB, ad tettwaḥfeḍ deg tilifun yerna s wudem awurman deg Google Drive mi ara yermed."
                     ),
                     fontSize = 13.sp,
                     lineHeight = 19.sp,

@@ -10,6 +10,7 @@ import com.example.data.repository.DriveUnauthorizedException
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.GoogleDriveBackupRepository
 import com.example.data.repository.GoogleDriveBackupUiState
+import com.example.data.repository.HeavyNoteDriveSyncManager
 import com.example.data.repository.LocalFileBackupUiState
 import com.example.data.repository.ScannerDriveSyncManager
 import com.example.data.storage.FluffyBackupBundle
@@ -354,6 +355,7 @@ internal class FluffyDriveBackupDelegate(
         val isDifferentAccount = !cleanEmail.equals(previousEmail, ignoreCase = true)
         if (isDifferentAccount) {
             ScannerDriveSyncManager.clearSyncMappingKeepPendingDeletes(vm.getApplication())
+            HeavyNoteDriveSyncManager.clearSyncMappingKeepPendingDeletes(vm.getApplication())
         }
 
         updateDriveState { cur ->
@@ -726,10 +728,15 @@ internal class FluffyDriveBackupDelegate(
                 accessToken = accessToken
             )
 
+            val heavyNoteSummary = HeavyNoteDriveSyncManager.syncAllHeavyNotesWithDrive(
+                context = app,
+                accessToken = accessToken
+            )
+
             val now = info.modifiedTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
             val jsonBytes = info.sizeBytes.takeIf { it > 0L }
                 ?: json.toByteArray(Charsets.UTF_8).size.toLong()
-            val sizeBytes = jsonBytes + scannerSummary.totalRemoteBytes
+            val sizeBytes = jsonBytes + scannerSummary.totalRemoteBytes + heavyNoteSummary.totalRemoteBytes
             updateDriveState {
                 it.copy(
                     isAuthorized = true,
@@ -821,7 +828,19 @@ internal class FluffyDriveBackupDelegate(
                 context = app,
                 accessToken = accessToken
             )
-            if ((latest == null || latest.fileId.isBlank()) && restoredScannerCount == 0) {
+            if (latest != null && latest.fileId.isNotBlank()) {
+                val json = GoogleDriveBackupRepository.downloadBackupJson(
+                    accessToken = accessToken,
+                    fileId = latest.fileId
+                ).getOrThrow()
+
+                applyRestoredBackupBundle(json)
+            }
+            val restoredHeavyCount = HeavyNoteDriveSyncManager.restoreMissingHeavyNotesFromDrive(
+                context = app,
+                accessToken = accessToken
+            )
+            if ((latest == null || latest.fileId.isBlank()) && restoredScannerCount == 0 && restoredHeavyCount == 0) {
                 updateDriveState {
                     it.copy(
                         isAuthorized = true,
@@ -842,15 +861,6 @@ internal class FluffyDriveBackupDelegate(
                     )
                 )
                 return
-            }
-
-            if (latest != null && latest.fileId.isNotBlank()) {
-                val json = GoogleDriveBackupRepository.downloadBackupJson(
-                    accessToken = accessToken,
-                    fileId = latest.fileId
-                ).getOrThrow()
-
-                applyRestoredBackupBundle(json)
             }
             updateDriveState { cur ->
                 cur.copy(

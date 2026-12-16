@@ -10,6 +10,7 @@ import com.example.data.local.FluffyDatabase
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.ChecklistItem
+import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.FabMenuStyle
 import com.example.data.model.FolderTreeHelper
 import com.example.data.model.NoteEntity
@@ -217,14 +218,22 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val ownPremiumRequest = MutableStateFlow<PremiumRequestItem?>(null)
     val isSubmittingPremiumRequest = MutableStateFlow(false)
     val adminPremiumRequests = MutableStateFlow<List<PremiumRequestItem>>(emptyList())
+    val ownDriveAccessRequest = MutableStateFlow<DriveAccessRequestItem?>(null)
+    val isSubmittingDriveAccessRequest = MutableStateFlow(false)
+    val adminDriveAccessRequests = MutableStateFlow<List<DriveAccessRequestItem>>(emptyList())
     val secondaryAdmins = MutableStateFlow<List<AdminAccountEntry>>(emptyList())
     val isManagingAdmins = MutableStateFlow(false)
     val reviewingRequestUserId = MutableStateFlow<String?>(null)
+    val reviewingDriveRequestUserId = MutableStateFlow<String?>(null)
     val pendingAdminRequestsCount: StateFlow<Int> = combine(
         isAdminUser,
-        adminPremiumRequests
-    ) { admin, list ->
-        if (!admin) 0 else list.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+        adminPremiumRequests,
+        adminDriveAccessRequests
+    ) { admin, premiumList, driveList ->
+        if (!admin) 0 else {
+            premiumList.count { it.parsedStatus == PremiumRequestStatus.PENDING } +
+                driveList.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val snackbarMessage = MutableStateFlow<String?>(null)
 
@@ -448,7 +457,11 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                             GoogleDriveBackupScheduler.schedulePeriodicBackup(getApplication())
                         }
                     } else {
-                        GoogleDriveBackupScheduler.cancelAll(getApplication())
+                        if (!driveBackupState.value.autoBackupEnabled) {
+                            GoogleDriveBackupScheduler.cancelAll(getApplication())
+                        } else if (driveBackupState.value.isAuthorized) {
+                            GoogleDriveBackupScheduler.schedulePeriodicBackup(getApplication())
+                        }
                         cloudSyncJob?.cancel()
                         cloudSyncJob = null
                         premiumSyncJob?.cancel()
@@ -457,6 +470,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         adminDataSyncJob = null
                         ownPremiumRequest.value = null
                         adminPremiumRequests.value = emptyList()
+                        ownDriveAccessRequest.value = null
+                        adminDriveAccessRequests.value = emptyList()
                         secondaryAdmins.value = emptyList()
                         isPrimaryAdminUser.value = false
                         isAdminUser.value = false
@@ -673,6 +688,19 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     ) = premiumAdminDelegate.reviewPremiumRequest(targetUserId, approve, rejectionReason, planDuration)
 
     fun deletePremiumRequest(targetUserId: String) = premiumAdminDelegate.deletePremiumRequest(targetUserId)
+
+    fun submitDriveAccessRequest(note: String = "") =
+        premiumAdminDelegate.submitDriveAccessRequest(note)
+
+    fun reviewDriveAccessRequest(
+        targetUserId: String,
+        approve: Boolean,
+        rejectionReason: String = ""
+    ) = premiumAdminDelegate.reviewDriveAccessRequest(targetUserId, approve, rejectionReason)
+
+    fun deleteDriveAccessRequest(targetUserId: String) =
+        premiumAdminDelegate.deleteDriveAccessRequest(targetUserId)
+
     fun addSecondaryAdmin(targetEmail: String) = premiumAdminDelegate.addSecondaryAdmin(targetEmail)
     fun removeSecondaryAdmin(targetEmail: String) = premiumAdminDelegate.removeSecondaryAdmin(targetEmail)
     fun consumeAiQuotaIfAllowed(): Boolean = premiumAdminDelegate.consumeAiQuotaIfAllowed()

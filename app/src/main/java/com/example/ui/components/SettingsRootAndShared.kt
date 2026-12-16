@@ -54,6 +54,7 @@ import com.example.ui.theme.tr
 internal enum class SettingsPage {
     ROOT,
     ACCOUNT_CLOUD,
+    GOOGLE_DRIVE,
     BACKUP_RESTORE,
     CLOUD_SYNC,
     APPEARANCE,

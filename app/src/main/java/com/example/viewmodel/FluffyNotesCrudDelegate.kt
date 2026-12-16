@@ -9,6 +9,7 @@ import com.example.data.model.NotePagesCodec
 import com.example.data.model.NoteTemplateOption
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
+import com.example.data.repository.HeavyNoteDriveSyncManager
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.data.storage.NoteImageStorageManager
@@ -343,6 +344,14 @@ internal class FluffyNotesCrudDelegate(
                 }
             }
             if (saved != null) {
+                if (NoteImageStorageManager.isNoteOverLocalLimit(saved)) {
+                    vm.viewModelScope.launch(Dispatchers.IO) {
+                        HeavyNoteDriveSyncManager.syncNoteOver900KbNowOrSchedule(
+                            vm.getApplication(),
+                            saved
+                        )
+                    }
+                }
                 vm.closeEditor()
                 if (!AudioCloudPolicy.canStoreNoteAudioInCloud(saved)) {
                     vm.showSnackbar(
@@ -350,14 +359,25 @@ internal class FluffyNotesCrudDelegate(
                         else "Audio exceeds 900 MB — saved locally only, excluded from cloud"
                     )
                 } else if (NoteImageStorageManager.isNoteOverLocalLimit(saved)) {
+                    val driveActive = HeavyNoteDriveSyncManager.isDriveAutoSyncEnabled(vm.getApplication())
                     vm.showSnackbar(
-                        translateText(
-                            vm.appLanguage.value,
-                            ar = "حجم الملاحظة تخطى 900 ك.ب — تم حفظها محلياً في الهاتف فقط 📱",
-                            fr = "Taille > 900 Ko — note enregistrée localement sur le téléphone uniquement 📱",
-                            en = "Note exceeds 900 KB — saved locally on your phone only 📱",
-                            tzm = "Tazmilt tɛedda 900 KB — tettwaḥfeḍ deg tilifun-ik kan 📱"
-                        )
+                        if (driveActive) {
+                            translateText(
+                                vm.appLanguage.value,
+                                ar = "حجم الملاحظة تخطى 900 ك.ب — محفوظة محلياً وتُخزَّن تلقائياً في Google Drive ☁️📱",
+                                fr = "Taille > 900 Ko — enregistrée localement et stockée sur Google Drive ☁️📱",
+                                en = "Note exceeds 900 KB — saved locally & auto-stored in Google Drive ☁️📱",
+                                tzm = "Tazmilt tɛedda 900 KB — tettwaḥfeḍ deg tilifun d Google Drive ☁️📱"
+                            )
+                        } else {
+                            translateText(
+                                vm.appLanguage.value,
+                                ar = "حجم الملاحظة تخطى 900 ك.ب — محفوظة محلياً وتُخزَّن تلقائياً في Google Drive عند تفعيله 📱☁️",
+                                fr = "Taille > 900 Ko — locale; stockée auto sur Google Drive si activé 📱☁️",
+                                en = "Note exceeds 900 KB — saved locally; auto-stored in Google Drive when enabled 📱☁️",
+                                tzm = "Tazmilt tɛedda 900 KB — tettwaḥfeḍ deg tilifun d Google Drive mi ara yermed 📱☁️"
+                            )
+                        }
                     )
                 } else {
                     vm.showSnackbar(if (vm.isArabic.value) "تم حفظ الملاحظة حرفياً بنجاح ✨" else "Note saved verbatim ✨")
@@ -408,6 +428,9 @@ internal class FluffyNotesCrudDelegate(
 
             if (changedNotes.isNotEmpty()) {
                 vm.repository.updateSortOrders(changedNotes)
+                changedNotes.forEach { changed ->
+                    HeavyNoteDriveSyncManager.onNoteUpsertedOrModified(vm.getApplication(), changed)
+                }
                 val uid = vm.currentUser.value?.uid
                 if (uid != null) {
                     changedNotes.forEach { changed ->
@@ -543,6 +566,15 @@ internal class FluffyNotesCrudDelegate(
                     )
                 }
                 items
+            }
+            val trashedSyncIds = trashed.mapNotNull { it.syncId.takeIf { s -> s.isNotBlank() } }
+            if (trashedSyncIds.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    HeavyNoteDriveSyncManager.deleteHeavyNotesFromDriveNowOrSchedule(
+                        vm.getApplication(),
+                        trashedSyncIds
+                    )
+                }
             }
             val uid = vm.currentUser.value?.uid
             if (uid != null) {
@@ -833,7 +865,25 @@ internal class FluffyNotesCrudDelegate(
                     )
                 }
             }
-            notes.forEach { syncNoteDeleteIfSignedIn(it.syncId) }
+            val syncIds = notes.mapNotNull { it.syncId.takeIf { s -> s.isNotBlank() } }
+            if (syncIds.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    HeavyNoteDriveSyncManager.deleteHeavyNotesFromDriveNowOrSchedule(
+                        vm.getApplication(),
+                        syncIds
+                    )
+                }
+            }
+            val uid = vm.currentUser.value?.uid
+            if (uid != null) {
+                vm.viewModelScope.launch(Dispatchers.IO) {
+                    syncIds.forEach { sid ->
+                        runCatching {
+                            FirebaseSyncRepository.deleteNote(vm.getApplication(), uid, sid)
+                        }
+                    }
+                }
+            }
             vm.showSnackbar(
                 if (vm.isArabic.value) "تم الحذف النهائي لـ ${notes.size} عناصر" else "Permanently deleted ${notes.size} notes"
             )
@@ -841,6 +891,7 @@ internal class FluffyNotesCrudDelegate(
     }
 
     fun syncNoteUpsertIfSignedIn(note: NoteEntity) {
+        HeavyNoteDriveSyncManager.onNoteUpsertedOrModified(vm.getApplication(), note)
         val uid = vm.currentUser.value?.uid ?: return
         vm.viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -855,9 +906,13 @@ internal class FluffyNotesCrudDelegate(
     }
 
     fun syncNoteDeleteIfSignedIn(syncId: String) {
-        val uid = vm.currentUser.value?.uid ?: return
         if (syncId.isBlank()) return
         vm.viewModelScope.launch(Dispatchers.IO) {
+            HeavyNoteDriveSyncManager.deleteHeavyNotesFromDriveNowOrSchedule(
+                vm.getApplication(),
+                listOf(syncId)
+            )
+            val uid = vm.currentUser.value?.uid ?: return@launch
             runCatching {
                 FirebaseSyncRepository.deleteNote(vm.getApplication(), uid, syncId)
             }

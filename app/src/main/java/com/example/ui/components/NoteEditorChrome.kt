@@ -1236,10 +1236,10 @@ fun EditorNoteHeader(
                     )
                     Text(
                         text = tr(
-                            "يتم حفظ هذه الملاحظة محلياً في هاتفك فقط ولن تُزامَن مع السحابة.",
-                            "Enregistrée localement sur votre téléphone uniquement sans sync cloud.",
-                            "Saved locally on your phone only and won't sync to the cloud.",
-                            "Ad tettwaḥfeḍ deg tilifun-ik kan (war sync deg usigna)."
+                            "تُستثنى من المزامنة السحابية وتُخزَّن تلقائياً في Google Drive عند تفعيله.",
+                            "Exclue du cloud standard et stockée automatiquement sur Google Drive si activé.",
+                            "Excluded from Cloud Sync and automatically stored in Google Drive when enabled.",
+                            "Ad tettwaḥfeḍ deg tilifun yerna deg Google Drive s wudem awurman mi ara yermed."
                         ),
                         fontSize = 11.sp,
                         lineHeight = 15.sp,

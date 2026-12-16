@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.FolderCopy
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import android.net.Uri
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
+import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.GlassTint
 import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
@@ -120,14 +122,15 @@ internal fun SettingsAccountCloudPage(
     onDeletePremiumRequest: ((targetUserId: String) -> Unit)?,
     onAddSecondaryAdmin: (String) -> Unit,
     onRemoveSecondaryAdmin: (String) -> Unit,
-    onToggleDriveAutoBackup: (Boolean) -> Unit,
-    onBackupToDriveNow: () -> Unit,
-    onRestoreFromDriveNow: () -> Unit,
-    onChangeDriveAccount: () -> Unit,
+    onOpenGoogleDrive: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     onOpenCloudSync: () -> Unit,
     onOpenCloudAuth: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    adminDriveRequests: List<DriveAccessRequestItem> = emptyList(),
+    reviewingDriveRequestUserId: String? = null,
+    onReviewDriveRequest: ((targetUserId: String, approve: Boolean, rejectionReason: String) -> Unit)? = null,
+    onDeleteDriveRequest: ((targetUserId: String) -> Unit)? = null
 ) {
     val isLinked = isCloudSignedIn
     val lightPrimary by animateColorAsState(
@@ -461,12 +464,14 @@ internal fun SettingsAccountCloudPage(
         var showAdminConsolePage by remember { mutableStateOf(false) }
         val pendingRequestsCount = adminPremiumRequests.count {
             it.parsedStatus == PremiumRequestStatus.PENDING
+        } + adminDriveRequests.count {
+            it.parsedStatus == PremiumRequestStatus.PENDING
         }
 
         Spacer(modifier = Modifier.height(14.dp))
         AdminConsoleActionButton(
             pendingCount = pendingRequestsCount,
-            totalCount = adminPremiumRequests.size,
+            totalCount = adminPremiumRequests.size + adminDriveRequests.size,
             isDark = effectiveDark,
             isArabic = isArabic,
             onClick = { showAdminConsolePage = true }
@@ -481,6 +486,10 @@ internal fun SettingsAccountCloudPage(
             onReviewRequest = onReviewPremiumRequest,
             onReviewRequestDetailed = onReviewPremiumRequestDetailed,
             onDeleteRequest = onDeletePremiumRequest,
+            driveRequests = adminDriveRequests,
+            reviewingDriveUserId = reviewingDriveRequestUserId,
+            onReviewDriveRequest = onReviewDriveRequest,
+            onDeleteDriveRequest = onDeleteDriveRequest,
             isPrimaryAdmin = isPrimaryAdmin || AdminAccountPolicy.isPrimaryAdminEmail(profileEmail),
             secondaryAdmins = secondaryAdmins,
             isManagingAdmins = isManagingAdmins,
@@ -492,30 +501,14 @@ internal fun SettingsAccountCloudPage(
 
     Spacer(modifier = Modifier.height(14.dp))
 
-    // 2. Google Drive Auto Backup Card (appDataFolder)
-    GoogleDriveBackupCard(
-        state = driveBackupState,
-        isDark = effectiveDark,
-        isArabic = isArabic,
-        onToggleAutoBackup = onToggleDriveAutoBackup,
-        onBackupNow = onBackupToDriveNow,
-        onRestoreNow = onRestoreFromDriveNow,
-        onChangeAccount = onChangeDriveAccount,
-        cardShape = RoundedCornerShape(20.dp),
-        cardPadding = 16.dp,
-        borderWidth = 1.dp,
-        customFill = cardTileColor,
-        usePillButtons = false,
-        cardTestTag = "settings_drive_backup_card",
-        switchTestTag = "settings_drive_auto_backup_switch",
-        backupButtonTestTag = "settings_drive_backup_now",
-        restoreButtonTestTag = "settings_drive_backup_restore",
-        changeAccountButtonTestTag = "settings_drive_change_account_button"
-    )
+    // 2. Unified Cloud & Backup Frame (Google Drive + Backup & Restore + Cloud Sync Active)
+    val driveSubtitle = rememberGoogleDriveEntrySubtitle(driveBackupState = driveBackupState)
+    val driveEmeraldBase = if (effectiveDark) Color(0xFF10B981) else Color(0xFF059669)
+    val driveEmeraldTint = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val driveAmberTint = if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val driveNeedsAttention = driveBackupState.needsConsent || !driveBackupState.lastError.isNullOrBlank()
+    val driveAccentTint = if (driveNeedsAttention) driveAmberTint else driveEmeraldTint
 
-    Spacer(modifier = Modifier.height(14.dp))
-
-    // 2B. Compact Entry Card -> Backup & Restore (Files / Drive)
     val backupFormattedTime = remember(localBackupState.lastBackupAt, localBackupState.lastRestoreAt) {
         val latest = maxOf(localBackupState.lastBackupAt, localBackupState.lastRestoreAt)
         if (latest > 0L) {
@@ -558,105 +551,161 @@ internal fun SettingsAccountCloudPage(
         )
     }
 
-    LiquidGlassCard(
-        isDark = effectiveDark,
-        tint = GlassTint.FROST,
-        shape = RoundedCornerShape(20.dp),
-        borderWidth = 1.dp,
-        customFill = cardTileColor,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 64.dp)
-                .testTag("settings_manual_backup_card")
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = true)
-                ) { onOpenBackupRestore() }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.FolderCopy,
-                    contentDescription = null,
-                    tint = primaryAccent,
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr(
-                        "النسخ والاستعادة (ملفات / Drive)",
-                        "Sauvegarde & Restauration (Fichiers / Drive)",
-                        "Backup & Restore (Files / Drive)",
-                        "Asekles & Tririt (Ifuyla / Drive)"
-                    ),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = backupSubtitle,
-                    fontSize = 11.5.sp,
-                    color = if (!localBackupState.lastError.isNullOrBlank()) {
-                        if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
-                    } else {
-                        subTextColor
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = subTextColor,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-    }
-
-    Spacer(modifier = Modifier.height(14.dp))
-
-    // 3. Compact Entry Card -> Cloud Sync Settings (Bottom of Account & Cloud Container)
     val syncSubtitle = rememberCloudSyncSubtitle(
         isLinked = isLinked,
         isArabic = isArabic,
         cloudSyncStatus = cloudSyncStatus
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(
-                width = 1.1.dp,
-                color = lightPrimary.copy(alpha = 0.38f),
-                shape = RoundedCornerShape(20.dp)
-            )
+    LiquidGlassCard(
+        isDark = effectiveDark,
+        tint = if (isLinked || driveBackupState.isAuthorized) GlassTint.EMERALD else GlassTint.FROST,
+        shape = RoundedCornerShape(22.dp),
+        borderWidth = 1.1.dp,
+        customFill = cardTileColor,
+        testTag = "settings_account_cloud_services_card",
+        modifier = Modifier.fillMaxWidth()
     ) {
-        LiquidGlassCard(
-            isDark = effectiveDark,
-            tint = if (isLinked) GlassTint.EMERALD else GlassTint.FROST,
-            shape = RoundedCornerShape(20.dp),
-            borderWidth = 0.dp,
-            customFill = cardTileColor,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Item 1: Google Drive (opens dedicated Google Drive page)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .testTag("settings_drive_backup_card")
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true)
+                    ) { onOpenGoogleDrive() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            (if (driveNeedsAttention) driveAmberTint else driveEmeraldBase)
+                                .copy(alpha = if (effectiveDark) 0.16f else 0.12f)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AddToDrive,
+                        contentDescription = null,
+                        tint = driveAccentTint,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Google Drive",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = driveSubtitle,
+                        fontSize = 11.5.sp,
+                        color = if (driveNeedsAttention) {
+                            driveAmberTint
+                        } else if (driveBackupState.lastBackupAt > 0L || (driveBackupState.isAuthorized && driveBackupState.autoBackupEnabled)) {
+                            driveEmeraldTint
+                        } else {
+                            subTextColor
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = subTextColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            HorizontalDivider(
+                color = dividerColor,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            // Item 2: Backup & Restore (Files / Drive)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .testTag("settings_manual_backup_card")
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true)
+                    ) { onOpenBackupRestore() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderCopy,
+                        contentDescription = null,
+                        tint = primaryAccent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr(
+                            "النسخ والاستعادة (ملفات / Drive)",
+                            "Sauvegarde & Restauration (Fichiers / Drive)",
+                            "Backup & Restore (Files / Drive)",
+                            "Asekles & Tririt (Ifuyla / Drive)"
+                        ),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = backupSubtitle,
+                        fontSize = 11.5.sp,
+                        color = if (!localBackupState.lastError.isNullOrBlank()) {
+                            driveAmberTint
+                        } else {
+                            subTextColor
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = subTextColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            HorizontalDivider(
+                color = dividerColor,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            // Item 3: Cloud Sync Active / Google Not Linked
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -730,6 +779,106 @@ internal fun SettingsAccountCloudPage(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun SettingsGoogleDriveSubPage(
+    effectiveDark: Boolean,
+    isArabic: Boolean,
+    driveBackupState: GoogleDriveBackupUiState,
+    cardTileColor: Color,
+    ownDriveRequest: DriveAccessRequestItem? = null,
+    isSubmittingDriveRequest: Boolean = false,
+    onRequestDriveAccess: (String) -> Unit = {},
+    onToggleDriveAutoBackup: (Boolean) -> Unit,
+    onBackupToDriveNow: () -> Unit,
+    onRestoreFromDriveNow: () -> Unit,
+    onChangeDriveAccount: () -> Unit
+) {
+    GoogleDriveSettingsContent(
+        state = driveBackupState,
+        isDark = effectiveDark,
+        isArabic = isArabic,
+        ownDriveRequest = ownDriveRequest,
+        isSubmittingDriveRequest = isSubmittingDriveRequest,
+        onRequestDriveAccess = onRequestDriveAccess,
+        onToggleAutoBackup = onToggleDriveAutoBackup,
+        onBackupNow = onBackupToDriveNow,
+        onRestoreNow = onRestoreFromDriveNow,
+        onChangeAccount = onChangeDriveAccount,
+        cardShape = RoundedCornerShape(20.dp),
+        buttonShape = RoundedCornerShape(14.dp),
+        customFill = cardTileColor,
+        pageTestTag = "settings_drive_backup_detail_page",
+        switchTestTag = "settings_drive_auto_backup_switch",
+        backupButtonTestTag = "settings_drive_backup_now",
+        restoreButtonTestTag = "settings_drive_backup_restore",
+        changeAccountButtonTestTag = "settings_drive_change_account_button",
+        lastBackupTimeTestTag = "settings_drive_last_backup_time",
+        lastBackupSizeTestTag = "settings_drive_last_backup_size"
+    )
+}
+
+@Composable
+private fun rememberGoogleDriveEntrySubtitle(
+    driveBackupState: GoogleDriveBackupUiState
+): String {
+    val formattedTime = remember(driveBackupState.lastBackupAt) {
+        if (driveBackupState.lastBackupAt > 0L) {
+            SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault())
+                .format(Date(driveBackupState.lastBackupAt))
+        } else {
+            ""
+        }
+    }
+    val formattedSize = remember(driveBackupState.lastBackupSizeBytes) {
+        formatGoogleDriveSize(driveBackupState.lastBackupSizeBytes)
+    }
+    return when {
+        driveBackupState.isRestoring -> tr(
+            "جاري الاستعادة من Google Drive...",
+            "Restauration depuis Google Drive...",
+            "Restoring from Google Drive...",
+            "Tririt seg Google Drive..."
+        )
+        driveBackupState.isBusy -> tr(
+            "جاري النسخ إلى Google Drive...",
+            "Sauvegarde sur Google Drive...",
+            "Backing up to Google Drive...",
+            "Asekles ɣer Google Drive..."
+        )
+        !driveBackupState.lastError.isNullOrBlank() -> driveBackupState.lastError
+        driveBackupState.needsConsent -> tr(
+            "يتطلب إذن الوصول إلى Drive",
+            "Autorisation Drive requise",
+            "Tap to grant Drive permission",
+            "Yesra tasiregt n Drive"
+        )
+        driveBackupState.lastBackupAt > 0L && formattedSize.isNotBlank() -> tr(
+            "آخر نسخة: $formattedTime • $formattedSize",
+            "Dernière : $formattedTime • $formattedSize",
+            "$formattedTime • $formattedSize",
+            "$formattedTime • $formattedSize"
+        )
+        driveBackupState.lastBackupAt > 0L -> tr(
+            "آخر نسخة: $formattedTime",
+            "Dernière : $formattedTime",
+            "Last backup: $formattedTime",
+            "Asekles aneggaru: $formattedTime"
+        )
+        driveBackupState.autoBackupEnabled && driveBackupState.isAuthorized -> tr(
+            "النسخ التلقائي مفعّل • 15 GB مجانية",
+            "Sauvegarde auto active • 15 Go",
+            "Auto-backup active • 15 GB",
+            "Asekles awurman yermed"
+        )
+        else -> tr(
+            "حفظ تلقائي للملاحظات والملفات في Drive",
+            "Sauvegarde auto notes et fichiers sur Drive",
+            "Auto-backup notes & files to Drive",
+            "Asekles awurman deg Google Drive"
+        )
     }
 }
 

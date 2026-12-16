@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.GoogleDriveBackupRepository
+import com.example.data.repository.HeavyNoteDriveSyncManager
 import com.example.data.repository.ScannerDriveSyncManager
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.LocalDeviceStorageManager
@@ -33,6 +34,13 @@ internal class FluffyAuthCloudSyncDelegate(
         if (expired.isNotEmpty()) {
             expired.forEach { NoteReminderScheduler.cancelReminder(vm.getApplication(), it.id) }
             vm.repository.deleteExpiredTrash(cutoff)
+            val expiredSyncIds = expired.mapNotNull { it.syncId.takeIf { s -> s.isNotBlank() } }
+            if (expiredSyncIds.isNotEmpty()) {
+                HeavyNoteDriveSyncManager.deleteHeavyNotesFromDriveNowOrSchedule(
+                    vm.getApplication(),
+                    expiredSyncIds
+                )
+            }
             val uid = vm.currentUser.value?.uid
             if (uid != null) {
                 expired.forEach { note ->
@@ -629,6 +637,7 @@ internal class FluffyAuthCloudSyncDelegate(
                 GoogleDriveBackupScheduler.cancelAll(app)
                 GoogleDriveBackupRepository.clearAccountDrivePrefs(vm.prefs)
                 ScannerDriveSyncManager.clearSyncMappingKeepPendingDeletes(app)
+                HeavyNoteDriveSyncManager.clearSyncMappingKeepPendingDeletes(app)
                 runCatching { FluffyWidgetCache.syncFromNotes(app, emptyList()) }
                 vm.lastAppliedRemoteSettingsAt = 0L
                 vm.commitPrefsIo {
@@ -689,6 +698,8 @@ internal class FluffyAuthCloudSyncDelegate(
         vm.currentUser.value = null
         vm.ownPremiumRequest.value = null
         vm.adminPremiumRequests.value = emptyList()
+        vm.ownDriveAccessRequest.value = null
+        vm.adminDriveAccessRequests.value = emptyList()
         vm.secondaryAdmins.value = emptyList()
         vm.isPrimaryAdminUser.value = false
         vm.isAdminUser.value = false

@@ -70,6 +70,23 @@ data class AdminAccountEntry(
     val createdAt: Long = 0L
 )
 
+@Keep
+@IgnoreExtraProperties
+data class DriveAccessRequestItem(
+    val userId: String = "",
+    val userEmail: String = "",
+    val displayName: String = "",
+    val note: String = "",
+    val status: String = PremiumRequestStatus.PENDING.id,
+    val reviewedByEmail: String = "",
+    val rejectionReason: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L
+) {
+    val parsedStatus: PremiumRequestStatus
+        get() = PremiumRequestStatus.fromId(status)
+}
+
 object AdminAccountPolicy {
     const val ADMIN_EMAIL = "charfeddine23aa@gmail.com"
 

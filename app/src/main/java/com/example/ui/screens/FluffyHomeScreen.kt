@@ -1501,10 +1501,14 @@ fun FluffyHomeScreen(
 
             val ownPremiumRequest by viewModel.ownPremiumRequest.collectAsState()
             val isSubmittingPremiumRequest by viewModel.isSubmittingPremiumRequest.collectAsState()
+            val ownDriveAccessRequest by viewModel.ownDriveAccessRequest.collectAsState()
+            val isSubmittingDriveAccessRequest by viewModel.isSubmittingDriveAccessRequest.collectAsState()
             val isAdminUser by viewModel.isAdminUser.collectAsState()
             val isPrimaryAdminUser by viewModel.isPrimaryAdminUser.collectAsState()
             val adminPremiumRequests by viewModel.adminPremiumRequests.collectAsState()
+            val adminDriveAccessRequests by viewModel.adminDriveAccessRequests.collectAsState()
             val reviewingRequestUserId by viewModel.reviewingRequestUserId.collectAsState()
+            val reviewingDriveRequestUserId by viewModel.reviewingDriveRequestUserId.collectAsState()
             val secondaryAdmins by viewModel.secondaryAdmins.collectAsState()
             val isManagingAdmins by viewModel.isManagingAdmins.collectAsState()
 
@@ -1597,6 +1601,15 @@ fun FluffyHomeScreen(
                 onBackupToDriveNow = { viewModel.backUpToGoogleDriveNow() },
                 onRestoreFromDriveNow = { viewModel.restoreFromGoogleDriveNow() },
                 onChangeDriveAccount = { viewModel.changeGoogleDriveAccount() },
+                ownDriveAccessRequest = ownDriveAccessRequest,
+                isSubmittingDriveAccessRequest = isSubmittingDriveAccessRequest,
+                onRequestDriveAccess = { note -> viewModel.submitDriveAccessRequest(note) },
+                adminDriveRequests = adminDriveAccessRequests,
+                reviewingDriveRequestUserId = reviewingDriveRequestUserId,
+                onReviewDriveRequest = { uid, approve, reason ->
+                    viewModel.reviewDriveAccessRequest(uid, approve, reason)
+                },
+                onDeleteDriveRequest = { uid -> viewModel.deleteDriveAccessRequest(uid) },
                 localBackupState = localBackupState,
                 onExportManualBackup = { uri -> viewModel.exportManualBackupToUri(uri) },
                 onImportManualBackup = { uri -> viewModel.importManualBackupFromUri(uri) },

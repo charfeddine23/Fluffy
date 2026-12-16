@@ -37,6 +37,7 @@ import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
 import com.example.data.model.AiDailyQuotaTracker
 import com.example.data.model.ChecklistItem
+import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.FolderTreeHelper
 import com.example.data.model.LockedNoteMask
 import com.example.data.model.NoteEntity
@@ -58,10 +59,12 @@ import com.example.data.repository.OperationType
 import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.widget.FluffyWidgetCache
+import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.AdminPremiumRequestsCard
 import com.example.ui.components.FlashcardDeckParser
 import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.GoogleDriveBackupCard
+import com.example.ui.components.GoogleDriveSettingsContent
 import com.example.ui.components.GraphNodeKind
 import com.example.ui.components.KnowledgeGraphBuilder
 import com.example.ui.components.KnowledgeGraphSheet
@@ -947,18 +950,34 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("admin_console_open_btn").assertDoesNotExist()
         composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
 
-        // Google Drive Backup card sits above Cloud Sync at bottom of container
+        // Google Drive, Backup & Restore, and Cloud Sync sit inside ONE unified frame in order
+        composeRule.onNodeWithTag("account_cloud_services_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("account_drive_backup_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("account_manual_backup_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("account_cloud_sync_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_backup_now_button").assertDoesNotExist()
+        val driveTop = composeRule.onNodeWithTag("account_drive_backup_card").fetchSemanticsNode().boundsInRoot.top
+        val manualTop = composeRule.onNodeWithTag("account_manual_backup_card").fetchSemanticsNode().boundsInRoot.top
+        val cloudTop = composeRule.onNodeWithTag("account_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Backup & Restore (top=$manualTop) should be below Google Drive (top=$driveTop)", manualTop > driveTop)
+        assertTrue("Cloud Sync (top=$cloudTop) should be below Backup & Restore (top=$manualTop)", cloudTop > manualTop)
+
+        // Tapping Google Drive opens the dedicated Google Drive page with Invite only + 2-line Last backup
+        composeRule.onNodeWithTag("account_drive_backup_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("account_drive_backup_detail_page").assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_invite_only_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Invite only").assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_request_admin_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_last_backup_time_line").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_last_backup_size_line").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("drive_backup_now_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("drive_backup_restore_button").performScrollTo().assertIsDisplayed()
-
-        composeRule.onNodeWithTag("account_cloud_sync_card").performScrollTo().assertIsDisplayed()
-        val driveTop = composeRule.onNodeWithTag("account_drive_backup_card").fetchSemanticsNode().boundsInRoot.top
-        val cloudTop = composeRule.onNodeWithTag("account_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
-        assertTrue(
-            "Cloud Sync (top=$cloudTop) should be below Drive Backup (top=$driveTop)",
-            cloudTop > driveTop
-        )
+        composeRule.onNodeWithTag("account_drive_change_account_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Switch account").assertIsDisplayed()
+        composeRule.onNodeWithTag("account_drive_back_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("account_drive_backup_detail_page").assertDoesNotExist()
 
         // Switch signed-in user to charfeddine23aa@gmail.com (isPremium = true, isAdmin = true)
         activeUser = FirebaseUserInfo(
@@ -1038,9 +1057,10 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("admin_premium_requests_card").assertDoesNotExist()
         composeRule.onNodeWithTag("admin_console_open_btn").performScrollTo().assertIsDisplayed()
 
-        // 5. Compact Backup & Restore (Files / Drive) and Cloud Sync Active cards sit below Google Drive Backup and open dedicated settings sub-pages when tapped
+        // 5. Google Drive, Backup & Restore (Files / Drive), and Cloud Sync Active share ONE unified frame and each opens a dedicated settings sub-page when tapped
+        composeRule.onNodeWithTag("settings_account_cloud_services_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_drive_backup_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_drive_auto_backup_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_drive_auto_backup_switch").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_manual_backup_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Backup & Restore (Files / Drive)").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_manual_backup_export").assertDoesNotExist()
@@ -1048,11 +1068,29 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithText("Cloud Sync Active").assertIsDisplayed()
         composeRule.onNodeWithTag("firebase_sync_now_button").assertDoesNotExist()
         val driveTop = composeRule.onNodeWithTag("settings_drive_backup_card").fetchSemanticsNode().boundsInRoot.top
+        val manualTop = composeRule.onNodeWithTag("settings_manual_backup_card").fetchSemanticsNode().boundsInRoot.top
         val cloudTop = composeRule.onNodeWithTag("settings_cloud_sync_card").fetchSemanticsNode().boundsInRoot.top
         assertTrue(
-            "Cloud Sync (top=$cloudTop) must be below Drive Backup (top=$driveTop)",
-            cloudTop > driveTop
+            "Backup & Restore (top=$manualTop) must be below Drive (top=$driveTop)",
+            manualTop > driveTop
         )
+        assertTrue(
+            "Cloud Sync (top=$cloudTop) must be below Backup & Restore (top=$manualTop)",
+            cloudTop > manualTop
+        )
+
+        // Tap Google Drive row -> enters dedicated Google Drive settings page
+        composeRule.onNodeWithTag("settings_drive_backup_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_drive_backup_detail_page").assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_invite_only_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Invite only").assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_request_admin_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_drive_auto_backup_switch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_drive_change_account_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Switch account").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
 
         // Tap Backup & Restore card -> enters dedicated Backup & Restore settings page
         composeRule.onNodeWithTag("settings_manual_backup_card").performScrollTo().performClick()
@@ -1662,6 +1700,8 @@ class NewFeaturesIntegrationTest {
 
         composeRule.onNodeWithText("Google Drive").assertIsDisplayed()
         composeRule.onNodeWithText("Free 15 GB quota").assertIsDisplayed()
+        composeRule.onNodeWithText("Switch account").assertIsDisplayed()
+        composeRule.onNodeWithText("Switch account (second.drive@gmail.com)").assertDoesNotExist()
         composeRule.onNodeWithTag("drive_change_account_button").assertIsDisplayed().performClick()
         assertEquals(1, changeAccountClicks)
     }
@@ -1890,5 +1930,105 @@ class NewFeaturesIntegrationTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("account_manual_backup_export_button").assertIsDisplayed()
         composeRule.onNodeWithTag("account_manual_backup_restore_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun `google drive dedicated page renders two-line last backup, clean switch account label, invite only notice, and admin request flow`() {
+        var submittedNote: String? = null
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        GoogleDriveSettingsContent(
+                            state = GoogleDriveBackupUiState(
+                                autoBackupEnabled = true,
+                                isAuthorized = true,
+                                linkedAccountEmail = "charfeddine23aa@gmail.com",
+                                lastBackupAt = 1_700_000_000_000L,
+                                lastBackupSizeBytes = 25_702L
+                            ),
+                            isDark = true,
+                            isArabic = false,
+                            onRequestDriveAccess = { note -> submittedNote = note },
+                            onToggleAutoBackup = {},
+                            onBackupNow = {},
+                            onRestoreNow = {},
+                            onChangeAccount = {}
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drive_settings_detail_page").assertIsDisplayed()
+        val timeBounds = composeRule.onNodeWithTag("drive_last_backup_time_line").fetchSemanticsNode().boundsInRoot
+        val sizeBounds = composeRule.onNodeWithTag("drive_last_backup_size_line").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Size line (top=${sizeBounds.top}) must appear below Last backup timestamp line (bottom=${timeBounds.bottom})",
+            sizeBounds.top >= timeBounds.bottom - 1f
+        )
+        composeRule.onNodeWithText("25.1 KB").assertIsDisplayed()
+        composeRule.onNodeWithTag("drive_change_account_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Switch account").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Switch account (charfeddine23aa@gmail.com)").assertDoesNotExist()
+        composeRule.onNodeWithTag("drive_invite_only_badge").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Invite only").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("drive_request_note_input")
+            .performScrollTo()
+            .performTextInput("Please invite tester@gmail.com")
+        composeRule.onNodeWithTag("drive_request_admin_button")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Please invite tester@gmail.com", submittedNote)
+    }
+
+    @Test
+    fun `admin console dialog supports reviewing Google Drive invite requests`() {
+        val decisions = mutableListOf<Triple<String, Boolean, String>>()
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    AdminConsoleDialog(
+                        visible = true,
+                        requests = emptyList(),
+                        reviewingUserId = null,
+                        isDark = true,
+                        isArabic = false,
+                        onReviewRequest = { _, _ -> },
+                        driveRequests = listOf(
+                            DriveAccessRequestItem(
+                                userId = "d1",
+                                userEmail = "invitee@gmail.com",
+                                displayName = "Invitee User",
+                                note = "Need Drive access",
+                                status = PremiumRequestStatus.PENDING.id,
+                                updatedAt = 1_700_000_000_000L
+                            )
+                        ),
+                        reviewingDriveUserId = null,
+                        onReviewDriveRequest = { uid, approve, reason ->
+                            decisions.add(Triple(uid, approve, reason))
+                        },
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_section_drive").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_drive_requests_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_drive_request_item_d1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_approve_drive_request_d1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(Triple("d1", true, "")), decisions)
     }
 }

@@ -160,4 +160,10 @@ object LocalDeviceStorageManager {
 
     fun parseFullBackupBundle(jsonString: String): FluffyBackupBundle =
         BackupBundleCodec.parseFullBackupBundle(jsonString)
+
+    fun noteToJson(note: NoteEntity): org.json.JSONObject =
+        BackupBundleCodec.noteToJson(note)
+
+    fun jsonToNote(obj: org.json.JSONObject): NoteEntity =
+        BackupBundleCodec.jsonToNote(obj)
 }

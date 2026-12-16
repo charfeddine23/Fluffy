@@ -513,10 +513,10 @@ fun NoteCard(
                     )
                     Text(
                         text = tr(
-                            "محلي فقط (> 900 ك.ب)",
-                            "Local (> 900 Ko)",
-                            "Local only (> 900 KB)",
-                            "Tilifun kan (> 900 KB)"
+                            "محلي • Drive (> 900 ك.ب)",
+                            "Local • Drive (> 900 Ko)",
+                            "Local • Drive (> 900 KB)",
+                            "Tilifun • Drive (> 900 KB)"
                         ),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -807,7 +807,7 @@ fun GalleryNoteCard(
                     if (galleryOverLocalLimit) {
                         Icon(
                             imageVector = Icons.Default.CloudOff,
-                            contentDescription = tr("محلي فقط (> 900 ك.ب)", "Local (> 900 Ko)", "Local only (> 900 KB)", "Tilifun kan"),
+                            contentDescription = tr("محلي • Drive (> 900 ك.ب)", "Local • Drive (> 900 Ko)", "Local • Drive (> 900 KB)", "Tilifun • Drive"),
                             tint = Color(0xFFF59E0B),
                             modifier = Modifier.size(15.dp)
                         )

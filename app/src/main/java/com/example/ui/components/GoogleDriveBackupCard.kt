@@ -96,7 +96,7 @@ fun GoogleDriveBackupCard(
         formatDriveBytes(state.lastBackupSizeBytes)
     }
 
-    val statusLine = when {
+    val secondaryStatusText = when {
         state.isRestoring -> tr(
             "جاري استعادة النسخة من Google Drive...",
             "Restauration depuis Google Drive...",
@@ -116,12 +116,6 @@ fun GoogleDriveBackupCard(
             "Tap Back up Now to grant private Google Drive access",
             "Senned ɣef « Sekles » i wakken ad tefkeḍ tasiregt i Google Drive"
         )
-        state.lastBackupAt > 0L && formattedSize.isNotBlank() -> tr(
-            "آخر نسخة: $formattedTime • $formattedSize",
-            "Dernière sauvegarde : $formattedTime • $formattedSize",
-            "Last backup: $formattedTime • $formattedSize",
-            "Asekles aneggaru: $formattedTime • $formattedSize"
-        )
         state.lastBackupAt > 0L -> tr(
             "آخر نسخة: $formattedTime",
             "Dernière sauvegarde : $formattedTime",
@@ -135,10 +129,10 @@ fun GoogleDriveBackupCard(
             "15 GB baṭel"
         )
         else -> tr(
-            "نسخ تلقائي للملاحظات والخزنة وملفات Doc Scanner في Google Drive",
-            "Sauvegarde auto des notes, coffre et Doc Scanner sur Google Drive",
-            "Auto-backup notes, vault & Doc Scanner files to Google Drive",
-            "Asekles awurman i tizmilin, Vault d Doc Scanner deg Google Drive"
+            "نسخ تلقائي للملاحظات (>900 ك.ب) والخزنة وDoc Scanner في Google Drive",
+            "Sauvegarde auto des notes (>900 Ko), coffre et Doc Scanner sur Google Drive",
+            "Auto-backup notes (>900 KB), vault & Doc Scanner to Google Drive",
+            "Asekles awurman i tizmilin (>900 KB), Vault d Doc Scanner deg Google Drive"
         )
     }
 
@@ -221,12 +215,29 @@ fun GoogleDriveBackupCard(
                     }
 
                     Text(
-                        text = statusLine,
+                        text = secondaryStatusText,
                         fontSize = 11.5.sp,
                         color = statusColor,
                         maxLines = if (!state.lastError.isNullOrBlank()) 4 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    if (!state.isRestoring &&
+                        !state.isBusy &&
+                        state.lastError.isNullOrBlank() &&
+                        !state.needsConsent &&
+                        state.lastBackupAt > 0L &&
+                        formattedSize.isNotBlank()
+                    ) {
+                        Text(
+                            text = formattedSize,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Switch(
@@ -336,7 +347,6 @@ fun GoogleDriveBackupCard(
                 }
             }
 
-            val linkedEmail = state.linkedAccountEmail?.trim().orEmpty()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -358,21 +368,12 @@ fun GoogleDriveBackupCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (linkedEmail.isNotEmpty()) {
-                        tr(
-                            "تغيير الحساب ($linkedEmail)",
-                            "Changer de compte ($linkedEmail)",
-                            "Switch account ($linkedEmail)",
-                            "Beddel amiḍan ($linkedEmail)"
-                        )
-                    } else {
-                        tr(
-                            "تغيير حساب المزامنة",
-                            "Changer le compte Drive",
-                            "Change Drive account",
-                            "Beddel amiḍan n Drive"
-                        )
-                    },
+                    text = tr(
+                        "تغيير الحساب",
+                        "Changer de compte",
+                        "Switch account",
+                        "Beddel amiḍan"
+                    ),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = textColor,

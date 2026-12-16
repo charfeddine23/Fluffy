@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AdminAccountEntry
+import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
 import com.example.data.model.NotesViewMode
@@ -182,6 +183,13 @@ fun SettingsDrawer(
     onBackupToDriveNow: () -> Unit = {},
     onRestoreFromDriveNow: () -> Unit = {},
     onChangeDriveAccount: () -> Unit = {},
+    ownDriveAccessRequest: DriveAccessRequestItem? = null,
+    isSubmittingDriveAccessRequest: Boolean = false,
+    onRequestDriveAccess: (String) -> Unit = {},
+    adminDriveRequests: List<DriveAccessRequestItem> = emptyList(),
+    reviewingDriveRequestUserId: String? = null,
+    onReviewDriveRequest: ((targetUserId: String, approve: Boolean, rejectionReason: String) -> Unit)? = null,
+    onDeleteDriveRequest: ((targetUserId: String) -> Unit)? = null,
     localBackupState: LocalFileBackupUiState = LocalFileBackupUiState(),
     onExportManualBackup: (Uri) -> Unit = {},
     onImportManualBackup: (Uri) -> Unit = {},
@@ -200,6 +208,7 @@ fun SettingsDrawer(
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
+                "GOOGLE_DRIVE" -> SettingsPage.GOOGLE_DRIVE
                 "BACKUP_RESTORE" -> SettingsPage.BACKUP_RESTORE
                 "CLOUD_SYNC" -> SettingsPage.CLOUD_SYNC
                 "LANGUAGE" -> SettingsPage.LANGUAGE
@@ -221,6 +230,7 @@ fun SettingsDrawer(
                 "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
                 "SECURITY" -> SettingsPage.SECURITY
                 "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
+                "GOOGLE_DRIVE" -> SettingsPage.GOOGLE_DRIVE
                 "BACKUP_RESTORE" -> SettingsPage.BACKUP_RESTORE
                 "CLOUD_SYNC" -> SettingsPage.CLOUD_SYNC
                 "LANGUAGE" -> SettingsPage.LANGUAGE
@@ -241,6 +251,7 @@ fun SettingsDrawer(
             when (currentPage) {
                 SettingsPage.FAB_MENU_DESIGN,
                 SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
+                SettingsPage.GOOGLE_DRIVE,
                 SettingsPage.BACKUP_RESTORE,
                 SettingsPage.CLOUD_SYNC -> currentPage = SettingsPage.ACCOUNT_CLOUD
                 SettingsPage.ROOT -> onClose()
@@ -481,6 +492,7 @@ fun SettingsDrawer(
                                             currentPage = when (currentPage) {
                                                 SettingsPage.FAB_MENU_DESIGN,
                                                 SettingsPage.FONT_SELECTION -> SettingsPage.APPEARANCE
+                                                SettingsPage.GOOGLE_DRIVE,
                                                 SettingsPage.BACKUP_RESTORE,
                                                 SettingsPage.CLOUD_SYNC -> SettingsPage.ACCOUNT_CLOUD
                                                 else -> SettingsPage.ROOT
@@ -503,6 +515,7 @@ fun SettingsDrawer(
                                     text = when (currentPage) {
                                         SettingsPage.ROOT -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
                                         SettingsPage.ACCOUNT_CLOUD -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
+                                        SettingsPage.GOOGLE_DRIVE -> "Google Drive"
                                         SettingsPage.BACKUP_RESTORE -> tr(
                                             "النسخ والاستعادة",
                                             "Sauvegarde & Restauration",
@@ -544,6 +557,7 @@ fun SettingsDrawer(
                                         text = when (currentPage) {
                                             SettingsPage.FAB_MENU_DESIGN,
                                             SettingsPage.FONT_SELECTION -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
+                                            SettingsPage.GOOGLE_DRIVE,
                                             SettingsPage.BACKUP_RESTORE,
                                             SettingsPage.CLOUD_SYNC -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
                                             else -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
@@ -590,6 +604,7 @@ fun SettingsDrawer(
                         transitionSpec = {
                             val forward = targetState == SettingsPage.FAB_MENU_DESIGN ||
                                 targetState == SettingsPage.FONT_SELECTION ||
+                                targetState == SettingsPage.GOOGLE_DRIVE ||
                                 targetState == SettingsPage.BACKUP_RESTORE ||
                                 targetState == SettingsPage.CLOUD_SYNC ||
                                 (initialState == SettingsPage.ROOT && targetState != SettingsPage.ROOT)
@@ -688,14 +703,31 @@ fun SettingsDrawer(
                                         onDeletePremiumRequest = onDeletePremiumRequest,
                                         onAddSecondaryAdmin = onAddSecondaryAdmin,
                                         onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
-                                        onToggleDriveAutoBackup = onToggleDriveAutoBackup,
-                                        onBackupToDriveNow = onBackupToDriveNow,
-                                        onRestoreFromDriveNow = onRestoreFromDriveNow,
-                                        onChangeDriveAccount = onChangeDriveAccount,
+                                        onOpenGoogleDrive = { currentPage = SettingsPage.GOOGLE_DRIVE },
                                         onOpenBackupRestore = { currentPage = SettingsPage.BACKUP_RESTORE },
                                         onOpenCloudSync = { currentPage = SettingsPage.CLOUD_SYNC },
                                         onOpenCloudAuth = onOpenCloudAuth,
-                                        onClose = onClose
+                                        onClose = onClose,
+                                        adminDriveRequests = adminDriveRequests,
+                                        reviewingDriveRequestUserId = reviewingDriveRequestUserId,
+                                        onReviewDriveRequest = onReviewDriveRequest,
+                                        onDeleteDriveRequest = onDeleteDriveRequest
+                                    )
+                                }
+
+                                SettingsPage.GOOGLE_DRIVE -> {
+                                    SettingsGoogleDriveSubPage(
+                                        effectiveDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        driveBackupState = driveBackupState,
+                                        cardTileColor = cardTileColor,
+                                        ownDriveRequest = ownDriveAccessRequest,
+                                        isSubmittingDriveRequest = isSubmittingDriveAccessRequest,
+                                        onRequestDriveAccess = onRequestDriveAccess,
+                                        onToggleDriveAutoBackup = onToggleDriveAutoBackup,
+                                        onBackupToDriveNow = onBackupToDriveNow,
+                                        onRestoreFromDriveNow = onRestoreFromDriveNow,
+                                        onChangeDriveAccount = onChangeDriveAccount
                                     )
                                 }
 

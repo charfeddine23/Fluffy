@@ -89,6 +89,7 @@ object GoogleDriveBackupRepository {
     const val BACKUP_FILE_NAME = "fluffy_full_backup.json"
     const val APP_PROP_FLUFFY_TYPE = "fluffyType"
     const val APP_PROP_TYPE_SCANNER_DOC = "scanner_doc"
+    const val APP_PROP_TYPE_HEAVY_NOTE = "heavy_note"
     const val APP_PROP_DOC_ID = "fluffyDocId"
     const val APP_PROP_UPDATED_AT = "fluffyUpdatedAt"
 
@@ -109,6 +110,7 @@ object GoogleDriveBackupRepository {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val pdfMediaType = "application/pdf".toMediaType()
+    private val zipMediaType = "application/zip".toMediaType()
     private val multipartRelatedMediaType = "multipart/related".toMediaType()
 
     private val httpClient: OkHttpClient by lazy {
@@ -383,59 +385,87 @@ object GoogleDriveBackupRepository {
     }
 
     suspend fun listScannerFiles(accessToken: String): Result<List<DriveScannerFileInfo>> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val results = mutableListOf<DriveScannerFileInfo>()
-                var pageToken: String? = null
-                do {
-                    val urlBuilder = DRIVE_FILES_URL.toHttpUrl().newBuilder()
-                        .addQueryParameter("spaces", "appDataFolder")
-                        .addQueryParameter(
-                            "q",
-                            "appProperties has { key='$APP_PROP_FLUFFY_TYPE' and value='$APP_PROP_TYPE_SCANNER_DOC' } and trashed = false"
-                        )
-                        .addQueryParameter("fields", "nextPageToken,files(id,name,modifiedTime,size,appProperties)")
-                        .addQueryParameter("pageSize", "200")
-                    if (!pageToken.isNullOrBlank()) {
-                        urlBuilder.addQueryParameter("pageToken", pageToken)
-                    }
-                    val request = Request.Builder()
-                        .url(urlBuilder.build())
-                        .header("Authorization", "Bearer $accessToken")
-                        .get()
-                        .build()
+        listAppPropertyFilesByType(accessToken, APP_PROP_TYPE_SCANNER_DOC)
 
-                    activeClient.newCall(request).execute().use { response ->
-                        val bodyText = response.body?.string().orEmpty()
-                        throwIfHttpError(response.code, response.message, bodyText)
-                        val root = JSONObject(bodyText)
-                        val files = root.optJSONArray("files")
-                        if (files != null) {
-                            for (i in 0 until files.length()) {
-                                val obj = files.optJSONObject(i) ?: continue
-                                parseDriveScannerFileInfo(obj)?.let { results.add(it) }
-                            }
+    suspend fun listHeavyNoteFiles(accessToken: String): Result<List<DriveScannerFileInfo>> =
+        listAppPropertyFilesByType(accessToken, APP_PROP_TYPE_HEAVY_NOTE)
+
+    private suspend fun listAppPropertyFilesByType(
+        accessToken: String,
+        fluffyType: String
+    ): Result<List<DriveScannerFileInfo>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val escapedType = escapeDriveQueryValue(fluffyType)
+            val results = mutableListOf<DriveScannerFileInfo>()
+            var pageToken: String? = null
+            do {
+                val urlBuilder = DRIVE_FILES_URL.toHttpUrl().newBuilder()
+                    .addQueryParameter("spaces", "appDataFolder")
+                    .addQueryParameter(
+                        "q",
+                        "appProperties has { key='$APP_PROP_FLUFFY_TYPE' and value='$escapedType' } and trashed = false"
+                    )
+                    .addQueryParameter("fields", "nextPageToken,files(id,name,modifiedTime,size,appProperties)")
+                    .addQueryParameter("pageSize", "200")
+                if (!pageToken.isNullOrBlank()) {
+                    urlBuilder.addQueryParameter("pageToken", pageToken)
+                }
+                val request = Request.Builder()
+                    .url(urlBuilder.build())
+                    .header("Authorization", "Bearer $accessToken")
+                    .get()
+                    .build()
+
+                activeClient.newCall(request).execute().use { response ->
+                    val bodyText = response.body?.string().orEmpty()
+                    throwIfHttpError(response.code, response.message, bodyText)
+                    val root = JSONObject(bodyText)
+                    val files = root.optJSONArray("files")
+                    if (files != null) {
+                        for (i in 0 until files.length()) {
+                            val obj = files.optJSONObject(i) ?: continue
+                            val itemType = obj.optJSONObject("appProperties")
+                                ?.optString(APP_PROP_FLUFFY_TYPE, "")
+                                ?.trim()
+                                .orEmpty()
+                            if (itemType.isNotEmpty() && itemType != fluffyType) continue
+                            parseDriveScannerFileInfo(obj)?.let { results.add(it) }
                         }
-                        pageToken = root.optString("nextPageToken", "").takeIf { it.isNotBlank() }
                     }
-                } while (pageToken != null)
-                results
-            }
+                    pageToken = root.optString("nextPageToken", "").takeIf { it.isNotBlank() }
+                }
+            } while (pageToken != null)
+            results
         }
+    }
 
     suspend fun findScannerFilesByDocId(
         accessToken: String,
         docId: String
+    ): Result<List<DriveScannerFileInfo>> =
+        findAppPropertyFilesByDocId(accessToken, docId, APP_PROP_TYPE_SCANNER_DOC)
+
+    suspend fun findHeavyNoteFilesBySyncId(
+        accessToken: String,
+        syncId: String
+    ): Result<List<DriveScannerFileInfo>> =
+        findAppPropertyFilesByDocId(accessToken, syncId, APP_PROP_TYPE_HEAVY_NOTE)
+
+    private suspend fun findAppPropertyFilesByDocId(
+        accessToken: String,
+        docId: String,
+        fluffyType: String
     ): Result<List<DriveScannerFileInfo>> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanDocId = docId.trim()
             if (cleanDocId.isEmpty()) return@runCatching emptyList()
             val escaped = escapeDriveQueryValue(cleanDocId)
+            val escapedType = escapeDriveQueryValue(fluffyType)
             val url = DRIVE_FILES_URL.toHttpUrl().newBuilder()
                 .addQueryParameter("spaces", "appDataFolder")
                 .addQueryParameter(
                     "q",
-                    "appProperties has { key='$APP_PROP_DOC_ID' and value='$escaped' } and trashed = false"
+                    "appProperties has { key='$APP_PROP_FLUFFY_TYPE' and value='$escapedType' } and appProperties has { key='$APP_PROP_DOC_ID' and value='$escaped' } and trashed = false"
                 )
                 .addQueryParameter("fields", "files(id,name,modifiedTime,size,appProperties)")
                 .addQueryParameter("pageSize", "20")
@@ -455,6 +485,11 @@ object GoogleDriveBackupRepository {
                 buildList {
                     for (i in 0 until files.length()) {
                         val obj = files.optJSONObject(i) ?: continue
+                        val itemType = obj.optJSONObject("appProperties")
+                            ?.optString(APP_PROP_FLUFFY_TYPE, "")
+                            ?.trim()
+                            .orEmpty()
+                        if (itemType.isNotEmpty() && itemType != fluffyType) continue
                         parseDriveScannerFileInfo(obj)?.let(::add)
                     }
                 }
@@ -469,21 +504,62 @@ object GoogleDriveBackupRepository {
         pdfFile: File,
         updatedAtMs: Long,
         existingFileId: String? = null
+    ): Result<DriveScannerFileInfo> = uploadAppPropertyFile(
+        accessToken = accessToken,
+        fluffyType = APP_PROP_TYPE_SCANNER_DOC,
+        docId = docId,
+        driveFileName = driveFileName,
+        mimeType = "application/pdf",
+        mediaType = pdfMediaType,
+        payloadFile = pdfFile,
+        updatedAtMs = updatedAtMs,
+        existingFileId = existingFileId
+    )
+
+    suspend fun uploadHeavyNoteBundle(
+        accessToken: String,
+        syncId: String,
+        driveFileName: String,
+        zipFile: File,
+        updatedAtMs: Long,
+        existingFileId: String? = null
+    ): Result<DriveScannerFileInfo> = uploadAppPropertyFile(
+        accessToken = accessToken,
+        fluffyType = APP_PROP_TYPE_HEAVY_NOTE,
+        docId = syncId,
+        driveFileName = driveFileName,
+        mimeType = "application/zip",
+        mediaType = zipMediaType,
+        payloadFile = zipFile,
+        updatedAtMs = updatedAtMs,
+        existingFileId = existingFileId
+    )
+
+    private suspend fun uploadAppPropertyFile(
+        accessToken: String,
+        fluffyType: String,
+        docId: String,
+        driveFileName: String,
+        mimeType: String,
+        mediaType: okhttp3.MediaType,
+        payloadFile: File,
+        updatedAtMs: Long,
+        existingFileId: String? = null
     ): Result<DriveScannerFileInfo> = withContext(Dispatchers.IO) {
         runCatching {
-            require(docId.isNotBlank()) { "Scanner docId cannot be blank" }
-            require(pdfFile.exists() && pdfFile.length() > 0L) { "Scanner PDF file is missing or empty" }
+            require(docId.isNotBlank()) { "Drive item docId cannot be blank" }
+            require(payloadFile.exists() && payloadFile.length() > 0L) { "Upload payload file is missing or empty" }
             val cleanExistingId = existingFileId?.trim()?.takeIf { it.isNotEmpty() }
 
             suspend fun executeUpload(targetFileId: String?): Pair<Int, String> {
                 val appProps = JSONObject().apply {
-                    put(APP_PROP_FLUFFY_TYPE, APP_PROP_TYPE_SCANNER_DOC)
+                    put(APP_PROP_FLUFFY_TYPE, fluffyType)
                     put(APP_PROP_DOC_ID, docId)
                     put(APP_PROP_UPDATED_AT, updatedAtMs.toString())
                 }
                 val metadata = JSONObject().apply {
                     put("name", driveFileName)
-                    put("mimeType", "application/pdf")
+                    put("mimeType", mimeType)
                     put("appProperties", appProps)
                     if (targetFileId == null) {
                         put("parents", JSONArray().put("appDataFolder"))
@@ -493,7 +569,7 @@ object GoogleDriveBackupRepository {
                 val multipartBody = MultipartBody.Builder()
                     .setType(multipartRelatedMediaType)
                     .addPart(metadata.toRequestBody(jsonMediaType))
-                    .addPart(pdfFile.asRequestBody(pdfMediaType))
+                    .addPart(payloadFile.asRequestBody(mediaType))
                     .build()
 
                 val url = if (targetFileId == null) {
@@ -539,12 +615,12 @@ object GoogleDriveBackupRepository {
                     name = obj.optString("name", driveFileName),
                     docId = docId,
                     modifiedTimeMs = System.currentTimeMillis(),
-                    sizeBytes = pdfFile.length(),
+                    sizeBytes = payloadFile.length(),
                     updatedAtMs = updatedAtMs
                 )
             parsed.copy(
                 docId = parsed.docId.ifBlank { docId },
-                sizeBytes = parsed.sizeBytes.takeIf { it > 0L } ?: pdfFile.length(),
+                sizeBytes = parsed.sizeBytes.takeIf { it > 0L } ?: payloadFile.length(),
                 modifiedTimeMs = parsed.modifiedTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
                 updatedAtMs = parsed.updatedAtMs.takeIf { it > 0L } ?: updatedAtMs
             )

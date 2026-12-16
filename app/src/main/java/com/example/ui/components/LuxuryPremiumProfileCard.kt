@@ -111,6 +111,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
+import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.GlassTint
 import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
@@ -1021,6 +1022,10 @@ fun AdminConsoleDialog(
     onReviewRequest: (targetUserId: String, approve: Boolean) -> Unit = { _, _ -> },
     onReviewRequestDetailed: ((targetUserId: String, approve: Boolean, rejectionReason: String, planDuration: PremiumPlanDuration) -> Unit)? = null,
     onDeleteRequest: ((targetUserId: String) -> Unit)? = null,
+    driveRequests: List<DriveAccessRequestItem> = emptyList(),
+    reviewingDriveUserId: String? = null,
+    onReviewDriveRequest: ((targetUserId: String, approve: Boolean, rejectionReason: String) -> Unit)? = null,
+    onDeleteDriveRequest: ((targetUserId: String) -> Unit)? = null,
     isPrimaryAdmin: Boolean = false,
     secondaryAdmins: List<AdminAccountEntry> = emptyList(),
     isManagingAdmins: Boolean = false,
@@ -1034,6 +1039,11 @@ fun AdminConsoleDialog(
     val effectiveDark = activePreset.isDark || isDark
     val textColor = activePreset.onBackground
     val metaColor = activePreset.onSurfaceVariant
+    val emerald = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val amber = if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    var selectedSection by remember { mutableStateOf(0) } // 0 = Premium, 1 = Google Drive
+    val pendingPremiumCount = requests.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+    val pendingDriveCount = driveRequests.count { it.parsedStatus == PremiumRequestStatus.PENDING }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1101,16 +1111,69 @@ fun AdminConsoleDialog(
                         )
                         Text(
                             text = tr(
-                                "إدارة طلبات Premium والمشرفين",
-                                "Gérer les demandes Premium",
-                                "Manage Premium requests & admins",
-                                "Sefrek isutaren n Premium"
+                                "إدارة طلبات Premium ودعوات Google Drive",
+                                "Gérer les demandes Premium et Google Drive",
+                                "Manage Premium & Google Drive invite requests",
+                                "Sefrek isutaren n Premium d Google Drive"
                             ),
                             fontSize = 12.sp,
                             color = metaColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                }
+
+                // Section Switcher: Premium | Google Drive
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .widthIn(max = 560.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val sections = listOf(
+                        Triple(
+                            0,
+                            tr("طلبات Premium ($pendingPremiumCount)", "Premium ($pendingPremiumCount)", "Premium ($pendingPremiumCount)", "Premium ($pendingPremiumCount)"),
+                            emerald
+                        ),
+                        Triple(
+                            1,
+                            tr("دعوات Drive ($pendingDriveCount)", "Google Drive ($pendingDriveCount)", "Google Drive ($pendingDriveCount)", "Google Drive ($pendingDriveCount)"),
+                            amber
+                        )
+                    )
+                    sections.forEach { (idx, label, tint) ->
+                        val active = selectedSection == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 42.dp)
+                                .testTag(if (idx == 0) "admin_section_premium" else "admin_section_drive")
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (active) tint.copy(alpha = if (effectiveDark) 0.22f else 0.14f)
+                                    else activePreset.surface.copy(alpha = 0.6f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (active) tint.copy(alpha = 0.58f) else metaColor.copy(alpha = 0.20f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { selectedSection = idx }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (active) tint else metaColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -1122,23 +1185,39 @@ fun AdminConsoleDialog(
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    AdminPremiumRequestsCard(
-                        requests = requests,
-                        reviewingUserId = reviewingUserId,
-                        isDark = effectiveDark,
-                        isArabic = isArabic,
-                        onReviewRequest = onReviewRequest,
-                        onReviewRequestDetailed = onReviewRequestDetailed,
-                        onDeleteRequest = onDeleteRequest,
-                        isPrimaryAdmin = isPrimaryAdmin,
-                        secondaryAdmins = secondaryAdmins,
-                        isManagingAdmins = isManagingAdmins,
-                        onAddSecondaryAdmin = onAddSecondaryAdmin,
-                        onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 560.dp)
-                    )
+                    if (selectedSection == 0) {
+                        AdminPremiumRequestsCard(
+                            requests = requests,
+                            reviewingUserId = reviewingUserId,
+                            isDark = effectiveDark,
+                            isArabic = isArabic,
+                            onReviewRequest = onReviewRequest,
+                            onReviewRequestDetailed = onReviewRequestDetailed,
+                            onDeleteRequest = onDeleteRequest,
+                            isPrimaryAdmin = isPrimaryAdmin,
+                            secondaryAdmins = secondaryAdmins,
+                            isManagingAdmins = isManagingAdmins,
+                            onAddSecondaryAdmin = onAddSecondaryAdmin,
+                            onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 560.dp)
+                        )
+                    } else {
+                        AdminDriveRequestsCard(
+                            requests = driveRequests,
+                            reviewingUserId = reviewingDriveUserId,
+                            isDark = effectiveDark,
+                            isArabic = isArabic,
+                            onReviewRequest = { uid, approve, reason ->
+                                onReviewDriveRequest?.invoke(uid, approve, reason)
+                            },
+                            onDeleteRequest = onDeleteDriveRequest,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 560.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(24.dp))
                 }
             }
@@ -1879,6 +1958,396 @@ fun AdminPremiumRequestsCard(
                                     accentTint = emeraldBase
                                 ) {
                                     Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AdminDriveRequestsCard(
+    requests: List<DriveAccessRequestItem>,
+    reviewingUserId: String?,
+    isDark: Boolean,
+    isArabic: Boolean,
+    onReviewRequest: (targetUserId: String, approve: Boolean, rejectionReason: String) -> Unit,
+    onDeleteRequest: ((targetUserId: String) -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val activePreset = LocalAppThemePreset.current
+    val effectiveDark = activePreset.isDark || isDark
+    val textColor = activePreset.onBackground
+    val metaColor = activePreset.onSurfaceVariant
+    val emerald = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val emeraldBase = if (effectiveDark) Color(0xFF10B981) else Color(0xFF059669)
+    val gold = Color(0xFFF59E0B)
+    val goldBright = Color(0xFFFFD54F)
+    val rose = if (effectiveDark) Color(0xFFF43F5E) else Color(0xFFBE123C)
+
+    val expandedRejectUserIds = remember { mutableStateMapOf<String, Boolean>() }
+    val rejectReasonsByUser = remember { mutableStateMapOf<String, String>() }
+    val pendingCount = requests.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .border(
+                width = 1.4.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        goldBright.copy(alpha = 0.68f),
+                        emerald.copy(alpha = 0.45f),
+                        gold.copy(alpha = 0.62f)
+                    )
+                ),
+                shape = RoundedCornerShape(24.dp)
+            )
+            .testTag("admin_drive_requests_card")
+    ) {
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = GlassTint.FROST,
+            shape = RoundedCornerShape(24.dp),
+            borderWidth = 0.dp,
+            customFill = activePreset.surface.copy(alpha = if (effectiveDark) 0.84f else 0.94f),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(gold.copy(alpha = 0.18f))
+                            .border(1.dp, gold.copy(alpha = 0.45f), RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AdminPanelSettings,
+                            contentDescription = null,
+                            tint = if (effectiveDark) goldBright else Color(0xFFB45309),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(
+                                "طلبات دعوة Google Drive",
+                                "Invitations Google Drive",
+                                "Google Drive Invite Requests",
+                                "Isutaren n Google Drive"
+                            ),
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = textColor
+                        )
+                        Text(
+                            text = tr(
+                                "قبول أو رفض طلبات الوصول إلى ميزة Invite only",
+                                "Accepter ou refuser les demandes d'accès Drive",
+                                "Review user requests for Invite only Drive access",
+                                "Qbel neɣ agi isutaren n Google Drive"
+                            ),
+                            fontSize = 11.5.sp,
+                            color = metaColor
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (pendingCount > 0) gold.copy(alpha = 0.20f) else emeraldBase.copy(alpha = 0.16f))
+                            .border(
+                                1.dp,
+                                if (pendingCount > 0) gold.copy(alpha = 0.55f) else emerald.copy(alpha = 0.45f),
+                                CircleShape
+                            )
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (pendingCount > 0) {
+                                if (isArabic) "$pendingCount معلق" else "$pendingCount Pending"
+                            } else {
+                                "${requests.size}"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (pendingCount > 0) (if (effectiveDark) goldBright else Color(0xFF92400E)) else emerald
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
+
+                if (requests.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(metaColor.copy(alpha = 0.08f))
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MarkEmailUnread,
+                            contentDescription = null,
+                            tint = metaColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = tr(
+                                "لا توجد طلبات دعوة Google Drive حالياً",
+                                "Aucune demande Google Drive pour le moment",
+                                "No Google Drive invite requests yet",
+                                "Ulac isutaren n Google Drive tura"
+                            ),
+                            fontSize = 12.sp,
+                            color = metaColor
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        requests.forEach { req ->
+                            val status = req.parsedStatus
+                            val isBusy = reviewingUserId == req.userId
+                            val rejectExpanded = expandedRejectUserIds[req.userId] == true
+                            val rejectReasonDraft = rejectReasonsByUser[req.userId].orEmpty()
+                            val timeLabel = remember(req.updatedAt) {
+                                if (req.updatedAt > 0L) {
+                                    SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(req.updatedAt))
+                                } else ""
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (effectiveDark) Color.Black.copy(alpha = 0.24f)
+                                        else Color.White.copy(alpha = 0.72f)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        when (status) {
+                                            PremiumRequestStatus.PENDING -> gold.copy(alpha = 0.42f)
+                                            PremiumRequestStatus.APPROVED -> emeraldBase.copy(alpha = 0.35f)
+                                            PremiumRequestStatus.REJECTED,
+                                            PremiumRequestStatus.NONE -> rose.copy(alpha = 0.30f)
+                                        },
+                                        RoundedCornerShape(16.dp)
+                                    )
+                                    .padding(12.dp)
+                                    .testTag("admin_drive_request_item_${req.userId}"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = req.displayName.ifBlank { req.userEmail.substringBefore('@') },
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = textColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = listOfNotNull(
+                                                req.userEmail.takeIf { it.isNotBlank() },
+                                                timeLabel.takeIf { it.isNotBlank() }
+                                            ).joinToString(" • "),
+                                            fontSize = 11.sp,
+                                            color = metaColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    Spacer(Modifier.width(6.dp))
+
+                                    val (badgeText, badgeColor) = when (status) {
+                                        PremiumRequestStatus.PENDING -> tr("معلّق", "En attente", "Pending", "Yettṛaǧu") to gold
+                                        PremiumRequestStatus.APPROVED -> tr("مقبول ✓", "Approuvé ✓", "Approved ✓", "Yettwaqbel ✓") to emerald
+                                        PremiumRequestStatus.REJECTED,
+                                        PremiumRequestStatus.NONE -> tr("مرفوض", "Refusé", "Rejected", "Yettwagi") to rose
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(badgeColor.copy(alpha = 0.16f))
+                                            .border(1.dp, badgeColor.copy(alpha = 0.45f), CircleShape)
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = badgeColor
+                                        )
+                                    }
+
+                                    if (onDeleteRequest != null) {
+                                        IconButton(
+                                            onClick = { onDeleteRequest(req.userId) },
+                                            enabled = reviewingUserId == null,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .testTag("admin_delete_drive_request_${req.userId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = tr("حذف الطلب", "Supprimer", "Delete request", "Kkes"),
+                                                tint = metaColor,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (req.note.isNotBlank()) {
+                                    Text(
+                                        text = req.note,
+                                        fontSize = 12.sp,
+                                        color = textColor.copy(alpha = 0.88f),
+                                        lineHeight = 16.sp
+                                    )
+                                }
+
+                                if (status == PremiumRequestStatus.REJECTED && req.rejectionReason.isNotBlank()) {
+                                    Text(
+                                        text = if (isArabic) "سبب الرفض: ${req.rejectionReason}" else "Reason: ${req.rejectionReason}",
+                                        fontSize = 11.sp,
+                                        color = rose
+                                    )
+                                }
+
+                                if (status != PremiumRequestStatus.REJECTED) {
+                                    Text(
+                                        text = if (rejectExpanded) {
+                                            tr("إخفاء سبب الرفض ▲", "Masquer le motif ▲", "Hide rejection reason ▲", "Ffer ▲")
+                                        } else {
+                                            tr("+ إضافة سبب للرفض (اختياري)", "+ Motif du refus (optionnel)", "+ Add rejection reason (optional)", "+ Rnu sebba")
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = metaColor,
+                                        modifier = Modifier
+                                            .clickable { expandedRejectUserIds[req.userId] = !rejectExpanded }
+                                            .padding(vertical = 2.dp)
+                                    )
+
+                                    AnimatedVisibility(visible = rejectExpanded) {
+                                        OutlinedTextField(
+                                            value = rejectReasonDraft,
+                                            onValueChange = { if (it.length <= 300) rejectReasonsByUser[req.userId] = it },
+                                            singleLine = true,
+                                            label = {
+                                                Text(
+                                                    text = tr("سبب الرفض", "Motif du refus", "Rejection reason", "Sebba n tugin"),
+                                                    fontSize = 11.5.sp
+                                                )
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (status != PremiumRequestStatus.APPROVED) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 42.dp)
+                                                .testTag("admin_approve_drive_request_${req.userId}")
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(emeraldBase.copy(alpha = if (effectiveDark) 0.22f else 0.15f))
+                                                .border(1.dp, emerald.copy(alpha = 0.50f), RoundedCornerShape(12.dp))
+                                                .clickable(enabled = reviewingUserId == null) {
+                                                    onReviewRequest(req.userId, true, "")
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            if (isBusy) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(15.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = emerald
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = emerald,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = tr("قبول", "Accepter", "Approve", "Qbel"),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = emerald
+                                            )
+                                        }
+                                    }
+
+                                    if (status != PremiumRequestStatus.REJECTED) {
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(if (status == PremiumRequestStatus.APPROVED) 1f else 0.72f)
+                                                .defaultMinSize(minHeight = 42.dp)
+                                                .testTag("admin_reject_drive_request_${req.userId}")
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(rose.copy(alpha = if (effectiveDark) 0.16f else 0.10f))
+                                                .border(1.dp, rose.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
+                                                .clickable(enabled = reviewingUserId == null) {
+                                                    onReviewRequest(req.userId, false, rejectReasonDraft)
+                                                    expandedRejectUserIds[req.userId] = false
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = null,
+                                                tint = rose,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = tr("رفض", "Refuser", "Reject", "Agi"),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = rose
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
