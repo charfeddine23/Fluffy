@@ -18,8 +18,12 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -70,10 +74,23 @@ data class DriveBackupFileInfo(
     val sizeBytes: Long
 )
 
+data class DriveScannerFileInfo(
+    val fileId: String,
+    val name: String,
+    val docId: String,
+    val modifiedTimeMs: Long,
+    val sizeBytes: Long,
+    val updatedAtMs: Long = 0L
+)
+
 object GoogleDriveBackupRepository {
 
     const val DRIVE_APP_DATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
     const val BACKUP_FILE_NAME = "fluffy_full_backup.json"
+    const val APP_PROP_FLUFFY_TYPE = "fluffyType"
+    const val APP_PROP_TYPE_SCANNER_DOC = "scanner_doc"
+    const val APP_PROP_DOC_ID = "fluffyDocId"
+    const val APP_PROP_UPDATED_AT = "fluffyUpdatedAt"
 
     private const val DRIVE_FILES_URL = "https://www.googleapis.com/drive/v3/files"
     private const val DRIVE_UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
@@ -91,15 +108,29 @@ object GoogleDriveBackupRepository {
     private const val PREF_LOCAL_LAST_ERROR = "local_file_last_error"
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val pdfMediaType = "application/pdf".toMediaType()
     private val multipartRelatedMediaType = "multipart/related".toMediaType()
 
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(120, TimeUnit.SECONDS)
             .build()
     }
+
+    @Volatile
+    internal var clientOverride: OkHttpClient? = null
+
+    private val activeClient: OkHttpClient
+        get() = clientOverride ?: httpClient
+
+    fun isAutoBackupEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(PREF_AUTO_BACKUP_ENABLED, false)
+
+    fun isAutoBackupActive(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(PREF_AUTO_BACKUP_ENABLED, false) &&
+            prefs.getBoolean(PREF_IS_AUTHORIZED, false)
 
     fun loadStatusFromPrefs(prefs: SharedPreferences): GoogleDriveBackupUiState {
         return GoogleDriveBackupUiState(
@@ -248,7 +279,7 @@ object GoogleDriveBackupRepository {
                     .get()
                     .build()
 
-                httpClient.newCall(request).execute().use { response ->
+                activeClient.newCall(request).execute().use { response ->
                     val bodyText = response.body?.string().orEmpty()
                     throwIfHttpError(response.code, response.message, bodyText)
                     val root = JSONObject(bodyText)
@@ -311,7 +342,7 @@ object GoogleDriveBackupRepository {
                 requestBuilder.patch(multipartBody).build()
             }
 
-            httpClient.newCall(request).execute().use { response ->
+            activeClient.newCall(request).execute().use { response ->
                 val bodyText = response.body?.string().orEmpty()
                 throwIfHttpError(response.code, response.message, bodyText)
                 val obj = JSONObject(bodyText)
@@ -343,10 +374,249 @@ object GoogleDriveBackupRepository {
                 .get()
                 .build()
 
-            httpClient.newCall(request).execute().use { response ->
+            activeClient.newCall(request).execute().use { response ->
                 val bodyText = response.body?.string().orEmpty()
                 throwIfHttpError(response.code, response.message, bodyText)
                 bodyText
+            }
+        }
+    }
+
+    suspend fun listScannerFiles(accessToken: String): Result<List<DriveScannerFileInfo>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val results = mutableListOf<DriveScannerFileInfo>()
+                var pageToken: String? = null
+                do {
+                    val urlBuilder = DRIVE_FILES_URL.toHttpUrl().newBuilder()
+                        .addQueryParameter("spaces", "appDataFolder")
+                        .addQueryParameter(
+                            "q",
+                            "appProperties has { key='$APP_PROP_FLUFFY_TYPE' and value='$APP_PROP_TYPE_SCANNER_DOC' } and trashed = false"
+                        )
+                        .addQueryParameter("fields", "nextPageToken,files(id,name,modifiedTime,size,appProperties)")
+                        .addQueryParameter("pageSize", "200")
+                    if (!pageToken.isNullOrBlank()) {
+                        urlBuilder.addQueryParameter("pageToken", pageToken)
+                    }
+                    val request = Request.Builder()
+                        .url(urlBuilder.build())
+                        .header("Authorization", "Bearer $accessToken")
+                        .get()
+                        .build()
+
+                    activeClient.newCall(request).execute().use { response ->
+                        val bodyText = response.body?.string().orEmpty()
+                        throwIfHttpError(response.code, response.message, bodyText)
+                        val root = JSONObject(bodyText)
+                        val files = root.optJSONArray("files")
+                        if (files != null) {
+                            for (i in 0 until files.length()) {
+                                val obj = files.optJSONObject(i) ?: continue
+                                parseDriveScannerFileInfo(obj)?.let { results.add(it) }
+                            }
+                        }
+                        pageToken = root.optString("nextPageToken", "").takeIf { it.isNotBlank() }
+                    }
+                } while (pageToken != null)
+                results
+            }
+        }
+
+    suspend fun findScannerFilesByDocId(
+        accessToken: String,
+        docId: String
+    ): Result<List<DriveScannerFileInfo>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanDocId = docId.trim()
+            if (cleanDocId.isEmpty()) return@runCatching emptyList()
+            val escaped = escapeDriveQueryValue(cleanDocId)
+            val url = DRIVE_FILES_URL.toHttpUrl().newBuilder()
+                .addQueryParameter("spaces", "appDataFolder")
+                .addQueryParameter(
+                    "q",
+                    "appProperties has { key='$APP_PROP_DOC_ID' and value='$escaped' } and trashed = false"
+                )
+                .addQueryParameter("fields", "files(id,name,modifiedTime,size,appProperties)")
+                .addQueryParameter("pageSize", "20")
+                .build()
+
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .get()
+                .build()
+
+            activeClient.newCall(request).execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                throwIfHttpError(response.code, response.message, bodyText)
+                val root = JSONObject(bodyText)
+                val files = root.optJSONArray("files") ?: return@runCatching emptyList()
+                buildList {
+                    for (i in 0 until files.length()) {
+                        val obj = files.optJSONObject(i) ?: continue
+                        parseDriveScannerFileInfo(obj)?.let(::add)
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun uploadScannerPdf(
+        accessToken: String,
+        docId: String,
+        driveFileName: String,
+        pdfFile: File,
+        updatedAtMs: Long,
+        existingFileId: String? = null
+    ): Result<DriveScannerFileInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(docId.isNotBlank()) { "Scanner docId cannot be blank" }
+            require(pdfFile.exists() && pdfFile.length() > 0L) { "Scanner PDF file is missing or empty" }
+            val cleanExistingId = existingFileId?.trim()?.takeIf { it.isNotEmpty() }
+
+            suspend fun executeUpload(targetFileId: String?): Pair<Int, String> {
+                val appProps = JSONObject().apply {
+                    put(APP_PROP_FLUFFY_TYPE, APP_PROP_TYPE_SCANNER_DOC)
+                    put(APP_PROP_DOC_ID, docId)
+                    put(APP_PROP_UPDATED_AT, updatedAtMs.toString())
+                }
+                val metadata = JSONObject().apply {
+                    put("name", driveFileName)
+                    put("mimeType", "application/pdf")
+                    put("appProperties", appProps)
+                    if (targetFileId == null) {
+                        put("parents", JSONArray().put("appDataFolder"))
+                    }
+                }.toString()
+
+                val multipartBody = MultipartBody.Builder()
+                    .setType(multipartRelatedMediaType)
+                    .addPart(metadata.toRequestBody(jsonMediaType))
+                    .addPart(pdfFile.asRequestBody(pdfMediaType))
+                    .build()
+
+                val url = if (targetFileId == null) {
+                    DRIVE_UPLOAD_URL.toHttpUrl().newBuilder()
+                        .addQueryParameter("uploadType", "multipart")
+                        .addQueryParameter("fields", "id,name,modifiedTime,size,appProperties")
+                        .build()
+                } else {
+                    "$DRIVE_UPLOAD_URL/$targetFileId".toHttpUrl().newBuilder()
+                        .addQueryParameter("uploadType", "multipart")
+                        .addQueryParameter("fields", "id,name,modifiedTime,size,appProperties")
+                        .build()
+                }
+
+                val reqBuilder = Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $accessToken")
+                val request = if (targetFileId == null) {
+                    reqBuilder.post(multipartBody).build()
+                } else {
+                    reqBuilder.patch(multipartBody).build()
+                }
+
+                return activeClient.newCall(request).execute().use { response ->
+                    response.code to response.body?.string().orEmpty()
+                }
+            }
+
+            var (code, bodyText) = executeUpload(cleanExistingId)
+            if (code == 404 && cleanExistingId != null) {
+                val retry = executeUpload(null)
+                code = retry.first
+                bodyText = retry.second
+            }
+            if (code !in 200..299) {
+                throwIfHttpError(code, "HTTP $code", bodyText)
+            }
+
+            val obj = JSONObject(bodyText)
+            val parsed = parseDriveScannerFileInfo(obj)
+                ?: DriveScannerFileInfo(
+                    fileId = obj.optString("id", ""),
+                    name = obj.optString("name", driveFileName),
+                    docId = docId,
+                    modifiedTimeMs = System.currentTimeMillis(),
+                    sizeBytes = pdfFile.length(),
+                    updatedAtMs = updatedAtMs
+                )
+            parsed.copy(
+                docId = parsed.docId.ifBlank { docId },
+                sizeBytes = parsed.sizeBytes.takeIf { it > 0L } ?: pdfFile.length(),
+                modifiedTimeMs = parsed.modifiedTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                updatedAtMs = parsed.updatedAtMs.takeIf { it > 0L } ?: updatedAtMs
+            )
+        }
+    }
+
+    suspend fun deleteFile(
+        accessToken: String,
+        fileId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanId = fileId.trim()
+            if (cleanId.isEmpty()) return@runCatching
+            val url = "$DRIVE_FILES_URL/$cleanId".toHttpUrl()
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .delete()
+                .build()
+
+            activeClient.newCall(request).execute().use { response ->
+                if (response.code == 404) {
+                    return@runCatching
+                }
+                val bodyText = response.body?.string().orEmpty()
+                throwIfHttpError(response.code, response.message, bodyText)
+            }
+        }
+    }
+
+    suspend fun downloadFileToDest(
+        accessToken: String,
+        fileId: String,
+        destFile: File
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanId = fileId.trim()
+            require(cleanId.isNotEmpty()) { "Drive file ID is empty" }
+            destFile.parentFile?.mkdirs()
+            val url = "$DRIVE_FILES_URL/$cleanId".toHttpUrl().newBuilder()
+                .addQueryParameter("alt", "media")
+                .build()
+
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $accessToken")
+                .get()
+                .build()
+
+            val tempFile = File(destFile.parentFile, "${destFile.name}.part")
+            try {
+                activeClient.newCall(request).execute().use { response ->
+                    if (response.code !in 200..299) {
+                        val bodyText = response.body?.string().orEmpty()
+                        throwIfHttpError(response.code, response.message, bodyText)
+                    }
+                    val body = response.body ?: error("Empty Drive download body")
+                    body.byteStream().use { input ->
+                        FileOutputStream(tempFile).use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                }
+                if (destFile.exists()) destFile.delete()
+                if (!tempFile.renameTo(destFile)) {
+                    tempFile.copyTo(destFile, overwrite = true)
+                    tempFile.delete()
+                }
+                destFile
+            } catch (e: Exception) {
+                runCatching { tempFile.delete() }
+                throw e
             }
         }
     }
@@ -443,6 +713,28 @@ object GoogleDriveBackupRepository {
             sizeBytes = sizeBytes.coerceAtLeast(0L)
         )
     }
+
+    private fun parseDriveScannerFileInfo(obj: JSONObject): DriveScannerFileInfo? {
+        val id = obj.optString("id", "").trim()
+        if (id.isEmpty()) return null
+        val appProps = obj.optJSONObject("appProperties")
+        val docId = appProps?.optString(APP_PROP_DOC_ID, "")?.trim().orEmpty()
+        val updatedAtMs = appProps?.optString(APP_PROP_UPDATED_AT, "")?.toLongOrNull() ?: 0L
+        val modifiedStr = obj.optString("modifiedTime", "")
+        val sizeStr = obj.optString("size", "0")
+        val sizeBytes = sizeStr.toLongOrNull() ?: obj.optLong("size", 0L)
+        return DriveScannerFileInfo(
+            fileId = id,
+            name = obj.optString("name", ""),
+            docId = docId,
+            modifiedTimeMs = parseRfc3339Millis(modifiedStr),
+            sizeBytes = sizeBytes.coerceAtLeast(0L),
+            updatedAtMs = updatedAtMs
+        )
+    }
+
+    private fun escapeDriveQueryValue(raw: String): String =
+        raw.replace("\\", "\\\\").replace("'", "\\'")
 
     internal fun parseRfc3339Millis(value: String): Long {
         val raw = value.trim()

@@ -21,14 +21,19 @@ import java.util.UUID
 
 /**
  * Explicit architecture & privacy policy for the Doc Scanner:
- * All scanned documents, pages, PDFs, signatures, and OCR text remain strictly
- * device-local inside app storage & local Room DB and MUST NEVER be transferred to any cloud database.
+ * Scanned documents, pages, signatures, and OCR text remain excluded from Cloud Firestore
+ * (`ALLOW_CLOUD_SYNC = false`), while optional private user-authorized Google Drive App Folder
+ * backup/sync (`ALLOW_GOOGLE_DRIVE_SYNC = true`) uploads & deletes scanned PDFs automatically
+ * when the user enables Google Drive backup.
  */
 object ScannerLocalStoragePolicy {
     const val ALLOW_CLOUD_SYNC = false
-    const val STORAGE_MODE = "DEVICE_LOCAL_ONLY"
+    const val ALLOW_GOOGLE_DRIVE_SYNC = true
+    const val STORAGE_MODE = "DEVICE_LOCAL_AND_OPTIONAL_DRIVE"
 
     fun isCloudUploadPermitted(): Boolean = ALLOW_CLOUD_SYNC
+
+    fun isGoogleDriveUploadPermitted(): Boolean = ALLOW_GOOGLE_DRIVE_SYNC
 }
 
 class ScannerRepository(
@@ -142,16 +147,21 @@ class ScannerRepository(
         dao.deleteDocumentPermanently(docId)
     }
 
-    suspend fun emptyTrash(): Int = withContext(Dispatchers.IO) {
+    suspend fun getTrashedDocumentsOnce(): List<ScannedDocumentEntity> = dao.getTrashedDocumentsOnce()
+
+    suspend fun emptyTrash(): List<String> = withContext(Dispatchers.IO) {
         val trashed = dao.getTrashedDocumentsOnce()
+        val ids = trashed.map { it.id }
         trashed.forEach { deleteDocumentPermanently(it.id) }
-        trashed.size
+        ids
     }
 
-    suspend fun purgeExpiredTrash(retentionMillis: Long = THIRTY_DAYS_MS) = withContext(Dispatchers.IO) {
+    suspend fun purgeExpiredTrash(retentionMillis: Long = THIRTY_DAYS_MS): List<String> = withContext(Dispatchers.IO) {
         val cutoff = System.currentTimeMillis() - retentionMillis
         val expired = dao.getExpiredTrashedDocuments(cutoff)
+        val ids = expired.map { it.id }
         expired.forEach { deleteDocumentPermanently(it.id) }
+        ids
     }
 
     suspend fun toggleDocumentLock(docId: String, locked: Boolean) = withContext(Dispatchers.IO) {

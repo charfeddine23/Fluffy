@@ -18,6 +18,7 @@ import com.example.data.repository.DriveApiDisabledException
 import com.example.data.repository.DriveTokenResult
 import com.example.data.repository.DriveUnauthorizedException
 import com.example.data.repository.GoogleDriveBackupRepository
+import com.example.data.repository.ScannerDriveSyncManager
 import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.ui.theme.AppFontCatalog
@@ -90,10 +91,16 @@ class GoogleDriveAutoBackupWorker(
                         jsonContent = json
                     ).getOrThrow()
 
+                    val scannerSummary = ScannerDriveSyncManager.syncAllScannerDocsWithDrive(
+                        context = applicationContext,
+                        accessToken = tokenResult.accessToken
+                    )
+
                     val latestState = GoogleDriveBackupRepository.loadStatusFromPrefs(prefs)
                     val updatedAt = info.modifiedTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
-                    val sizeBytes = info.sizeBytes.takeIf { it > 0L }
+                    val jsonBytes = info.sizeBytes.takeIf { it > 0L }
                         ?: json.toByteArray(Charsets.UTF_8).size.toLong()
+                    val sizeBytes = jsonBytes + scannerSummary.totalRemoteBytes
                     GoogleDriveBackupRepository.saveStatusToPrefs(
                         prefs,
                         latestState.copy(

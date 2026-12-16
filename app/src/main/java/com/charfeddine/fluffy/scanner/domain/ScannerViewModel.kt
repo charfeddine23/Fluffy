@@ -39,6 +39,8 @@ import com.charfeddine.fluffy.scanner.utils.MlKitScanPayload
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
 import com.charfeddine.fluffy.scanner.utils.PdfEngine
 import com.charfeddine.fluffy.scanner.utils.PdfRenderedPageInput
+import com.example.data.repository.ScannerDriveSyncManager
+import com.example.workers.GoogleDriveBackupScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -289,7 +291,22 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     init {
         OfflineOcrAndBarcodeEngine.init(application)
         viewModelScope.launch {
-            repository.purgeExpiredTrash()
+            val purgedIds = repository.purgeExpiredTrash()
+            if (purgedIds.isNotEmpty()) {
+                ScannerDriveSyncManager.onScannerDocumentsDeleted(getApplication(), purgedIds)
+            }
+            if (ScannerDriveSyncManager.isDriveAutoSyncEnabled(getApplication())) {
+                val hasPendingDeletes = ScannerDriveSyncManager.hasPendingDeletes(getApplication())
+                val active = withContext(Dispatchers.IO) { repository.getActiveDocumentsOnce() }
+                val syncedMap = ScannerDriveSyncManager.getSyncedDocsMap(getApplication())
+                val hasUnsynced = active.any { doc ->
+                    val rec = syncedMap[doc.id]
+                    rec == null || rec.syncedUpdatedAt != doc.updatedAt || ScannerDriveSyncManager.isPdfDirty(getApplication(), doc.id)
+                }
+                if (hasPendingDeletes || hasUnsynced) {
+                    GoogleDriveBackupScheduler.triggerDebouncedAutoBackup(getApplication(), delaySeconds = 2L)
+                }
+            }
             val savedFolderId = currentFolderId.value
             if (savedFolderId != null) {
                 val folders = withContext(Dispatchers.IO) { repository.folders.first() }
@@ -590,6 +607,12 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     )
                     pdfInputs.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
                     repository.syncDocumentStats(docId)
+                    ScannerDriveSyncManager.clearPdfDirty(getApplication(), docId)
+                    ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                        context = getApplication(),
+                        docId = docId,
+                        pdfContentChanged = false
+                    )
                 }
 
                 statusMessage.value = if (isArabic) {
@@ -1151,11 +1174,21 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                             if (createdPages.isNotEmpty()) {
                                 repository.upsertPages(createdPages)
                             }
+                            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                                context = getApplication(),
+                                docId = docId,
+                                pdfContentChanged = false
+                            )
                         } else {
                             if (createdPages.isNotEmpty()) {
                                 repository.upsertPages(createdPages)
                                 repository.syncDocumentStats(docId)
                                 markDocumentModified(docId)
+                                ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                                    context = getApplication(),
+                                    docId = docId,
+                                    pdfContentChanged = true
+                                )
                             }
                         }
                         docId
@@ -1552,10 +1585,20 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                             )
                             repository.upsertDocument(docEntity)
                             repository.upsertPages(createdPages)
+                            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                                context = getApplication(),
+                                docId = docId,
+                                pdfContentChanged = false
+                            )
                         } else {
                             repository.upsertPages(createdPages)
                             repository.syncDocumentStats(docId)
                             markDocumentModified(docId)
+                            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                                context = getApplication(),
+                                docId = docId,
+                                pdfContentChanged = true
+                            )
                         }
                         docId
                     } finally {
@@ -1758,6 +1801,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     if (anySaved) {
                         repository.syncDocumentStats(docId)
                         markDocumentModified(docId)
+                        ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                            context = getApplication(),
+                            docId = docId,
+                            pdfContentChanged = true
+                        )
                     }
                     anySaved
                 }
@@ -1803,6 +1851,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         if (clean.isBlank()) return
         trackDocMutation(doc.id) {
             repository.updateDocument(doc.copy(title = clean, updatedAt = System.currentTimeMillis()))
+            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                context = getApplication(),
+                docId = doc.id,
+                pdfContentChanged = false
+            )
         }
     }
 
@@ -1813,12 +1866,22 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             repository.updateDocument(
                 doc.copy(tagsCsv = current.joinToString(","), updatedAt = System.currentTimeMillis())
             )
+            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                context = getApplication(),
+                docId = doc.id,
+                pdfContentChanged = false
+            )
         }
     }
 
     fun toggleStarred(doc: ScannedDocumentEntity) {
         trackDocMutation(doc.id) {
             repository.updateDocument(doc.copy(isStarred = !doc.isStarred, updatedAt = System.currentTimeMillis()))
+            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                context = getApplication(),
+                docId = doc.id,
+                pdfContentChanged = false
+            )
         }
     }
 
@@ -1827,6 +1890,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 repository.updateDocument(doc.copy(isPinned = nextPinned, updatedAt = System.currentTimeMillis()))
+                ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                    context = getApplication(),
+                    docId = doc.id,
+                    pdfContentChanged = false
+                )
                 statusMessage.value = if (nextPinned) {
                     if (isArabic) "تم تثبيت المستند في الأعلى 📌" else "Pinned to top 📌"
                 } else {
@@ -1842,7 +1910,14 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
 
     fun moveDocumentToFolder(docId: String, folderId: String?) {
         viewModelScope.launch {
-            runCatching { repository.moveDocumentToFolder(docId, folderId) }
+            runCatching {
+                repository.moveDocumentToFolder(docId, folderId)
+                ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                    context = getApplication(),
+                    docId = docId,
+                    pdfContentChanged = false
+                )
+            }
         }
     }
 
@@ -1910,6 +1985,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             try {
                 repository.toggleDocumentLock(docId, lock)
                 if (!lock) markProtectedUnlocked(docId)
+                ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                    context = getApplication(),
+                    docId = docId,
+                    pdfContentChanged = false
+                )
                 statusMessage.value = if (lock) {
                     if (isArabic) "تم تشفير المستند AES-256 وقفله 🔒" else "Document encrypted (AES-256) & locked 🔒"
                 } else {
@@ -1930,10 +2010,17 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 repository.moveToTrash(docId)
+                ScannerDriveSyncManager.onScannerDocumentsDeleted(getApplication(), listOf(docId))
                 if (currentRoute.value is ScannerSubRoute.DocumentDetail) {
                     currentRoute.value = ScannerSubRoute.Hub
                 }
                 statusMessage.value = if (isArabic) "تم النقل إلى سلة المهملات (تحذف تلقائياً بعد 30 يوماً)" else "Moved to Trash (30-day retention)"
+                viewModelScope.launch(Dispatchers.IO) {
+                    ScannerDriveSyncManager.deleteDeletedScannerDocsFromDriveNowOrSchedule(
+                        context = getApplication(),
+                        docIds = listOf(docId)
+                    )
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (_: Exception) {
@@ -1955,6 +2042,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 uniqueIds.forEach { docId ->
                     repository.moveToTrash(docId)
                 }
+                ScannerDriveSyncManager.onScannerDocumentsDeleted(getApplication(), uniqueIds)
                 val activeRoute = currentRoute.value
                 if (activeRoute is ScannerSubRoute.DocumentDetail && activeRoute.documentId in uniqueIds) {
                     currentRoute.value = ScannerSubRoute.Hub
@@ -1963,6 +2051,12 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                     "تم نقل ${uniqueIds.size} مستندات إلى سلة المهملات (تحذف تلقائياً بعد 30 يوماً)"
                 } else {
                     "Moved ${uniqueIds.size} documents to Trash (30-day retention)"
+                }
+                viewModelScope.launch(Dispatchers.IO) {
+                    ScannerDriveSyncManager.deleteDeletedScannerDocsFromDriveNowOrSchedule(
+                        context = getApplication(),
+                        docIds = uniqueIds
+                    )
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -1973,24 +2067,53 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun restoreFromTrash(docId: String) {
-        viewModelScope.launch { runCatching { repository.restoreFromTrash(docId) } }
+        viewModelScope.launch {
+            runCatching {
+                repository.restoreFromTrash(docId)
+                ScannerDriveSyncManager.onScannerDocumentRestoredFromTrash(getApplication(), docId)
+            }
+        }
     }
 
     fun deletePermanently(docId: String) {
         modifiedDocIdsForAutoSave.value = modifiedDocIdsForAutoSave.value - docId
-        viewModelScope.launch { runCatching { repository.deleteDocumentPermanently(docId) } }
+        ScannerDriveSyncManager.onScannerDocumentsDeleted(getApplication(), listOf(docId))
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteDocumentPermanently(docId)
+                ScannerDriveSyncManager.deleteDeletedScannerDocsFromDriveNowOrSchedule(
+                    context = getApplication(),
+                    docIds = listOf(docId)
+                )
+            }
+        }
     }
 
     suspend fun deleteDocumentPermanentlyNow(docId: String) {
         modifiedDocIdsForAutoSave.value = modifiedDocIdsForAutoSave.value - docId
+        ScannerDriveSyncManager.onScannerDocumentsDeleted(getApplication(), listOf(docId))
         repository.deleteDocumentPermanently(docId)
+        ScannerDriveSyncManager.deleteDeletedScannerDocsFromDriveNowOrSchedule(
+            context = getApplication(),
+            docIds = listOf(docId)
+        )
     }
 
     fun emptyTrash(isArabic: Boolean) {
         viewModelScope.launch {
             isBusy.value = true
             try {
-                val removedCount = repository.emptyTrash()
+                val removedIds = repository.emptyTrash()
+                val removedCount = removedIds.size
+                if (removedIds.isNotEmpty()) {
+                    ScannerDriveSyncManager.onScannerDocumentsDeleted(getApplication(), removedIds)
+                    viewModelScope.launch(Dispatchers.IO) {
+                        ScannerDriveSyncManager.deleteDeletedScannerDocsFromDriveNowOrSchedule(
+                            context = getApplication(),
+                            docIds = removedIds
+                        )
+                    }
+                }
                 statusMessage.value = if (isArabic) {
                     if (removedCount > 0) "تم مسح سلة المهملات بالكامل ($removedCount) 🗑️"
                     else "سلة المهملات فارغة بالفعل"
@@ -2017,6 +2140,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
             val reindexed = list.mapIndexed { idx, p -> p.copy(pageOrder = idx) }
             repository.upsertPages(reindexed)
             repository.syncDocumentStats(docId)
+            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                context = getApplication(),
+                docId = docId,
+                pdfContentChanged = true
+            )
         }
     }
 
@@ -2055,6 +2183,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 }.sortedBy { it.pageOrder }.mapIndexed { i, p -> p.copy(pageOrder = i) }
                 repository.upsertPages(updated)
                 repository.syncDocumentStats(docId)
+                ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                    context = getApplication(),
+                    docId = docId,
+                    pdfContentChanged = true
+                )
             }
             statusMessage.value = if (isArabic) "تم تكرار الصفحة ✓" else "Page duplicated ✓"
         }
@@ -2063,6 +2196,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     fun deletePage(docId: String, pageId: String, isArabic: Boolean) {
         trackDocMutation(docId) {
             repository.deletePageAndRecalculate(docId, pageId)
+            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                context = getApplication(),
+                docId = docId,
+                pdfContentChanged = true
+            )
             statusMessage.value = if (isArabic) "تم حذف الصفحة" else "Page deleted"
         }
     }
@@ -2119,6 +2257,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                         )
                         repository.upsertDocument(newDoc)
                         repository.upsertPage(newPage)
+                        ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                            context = getApplication(),
+                            docId = newDocId,
+                            pdfContentChanged = false
+                        )
                         true
                     } finally {
                         if (!bmp.isRecycled) bmp.recycle()
@@ -2154,6 +2297,11 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
                 )
             )
             repository.syncDocumentStats(page.documentId)
+            ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                context = getApplication(),
+                docId = page.documentId,
+                pdfContentChanged = true
+            )
         }
     }
 

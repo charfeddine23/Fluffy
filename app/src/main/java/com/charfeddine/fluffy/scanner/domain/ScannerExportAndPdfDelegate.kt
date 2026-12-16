@@ -15,6 +15,7 @@ import com.charfeddine.fluffy.scanner.utils.DocumentImageProcessor
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
 import com.charfeddine.fluffy.scanner.utils.PdfEngine
 import com.charfeddine.fluffy.scanner.utils.PdfRenderedPageInput
+import com.example.data.repository.ScannerDriveSyncManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,11 @@ internal class ScannerExportAndPdfDelegate(
                         repository.upsertPage(page.copy(ocrText = fullText))
                         repository.syncDocumentStats(page.documentId)
                         markDocumentModified(page.documentId)
+                        ScannerDriveSyncManager.onScannerDocumentUpsertedOrModified(
+                            context = application,
+                            docId = page.documentId,
+                            pdfContentChanged = true
+                        )
                     }
                     fullText
                 }

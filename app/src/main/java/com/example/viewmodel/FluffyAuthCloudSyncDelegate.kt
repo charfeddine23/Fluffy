@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.GoogleDriveBackupRepository
+import com.example.data.repository.ScannerDriveSyncManager
 import com.example.data.storage.AudioCloudPolicy
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.data.storage.NoteImageStorageManager
@@ -627,6 +628,7 @@ internal class FluffyAuthCloudSyncDelegate(
                 LocalDeviceStorageManager.clearAccountWorkspaceData(app)
                 GoogleDriveBackupScheduler.cancelAll(app)
                 GoogleDriveBackupRepository.clearAccountDrivePrefs(vm.prefs)
+                ScannerDriveSyncManager.clearSyncMappingKeepPendingDeletes(app)
                 runCatching { FluffyWidgetCache.syncFromNotes(app, emptyList()) }
                 vm.lastAppliedRemoteSettingsAt = 0L
                 vm.commitPrefsIo {

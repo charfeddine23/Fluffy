@@ -11,6 +11,7 @@ import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.GoogleDriveBackupRepository
 import com.example.data.repository.GoogleDriveBackupUiState
 import com.example.data.repository.LocalFileBackupUiState
+import com.example.data.repository.ScannerDriveSyncManager
 import com.example.data.storage.FluffyBackupBundle
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.reminders.NoteReminderScheduler
@@ -219,22 +220,8 @@ internal class FluffyDriveBackupDelegate(
             return
         }
 
+        val wasAlreadyAuthorized = vm.driveBackupState.value.isAuthorized
         vm.viewModelScope.launch {
-            if (vm.driveBackupState.value.isAuthorized) {
-                GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
-                GoogleDriveBackupScheduler.triggerDebouncedAutoBackup(app, delaySeconds = 4L)
-                vm.showSnackbar(
-                    translateText(
-                        vm.appLanguage.value,
-                        ar = "تم تفعيل النسخ الاحتياطي التلقائي إلى Google Drive ☁️✨",
-                        fr = "Sauvegarde automatique Google Drive activée ☁️✨",
-                        en = "Google Drive auto backup enabled ☁️✨",
-                        tzm = "Asekles awurman n Google Drive yermed ☁️✨"
-                    )
-                )
-                return@launch
-            }
-
             when (
                 val tokenResult = GoogleDriveBackupRepository.requestSilentAccessToken(
                     context = app,
@@ -267,21 +254,35 @@ internal class FluffyDriveBackupDelegate(
                     vm.pendingDriveConsentIntent.value = tokenResult.pendingIntent
                 }
                 is DriveTokenResult.Failed -> {
-                    updateDriveState {
-                        it.copy(
-                            autoBackupEnabled = false,
-                            lastError = tokenResult.message
+                    if (wasAlreadyAuthorized) {
+                        GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+                        GoogleDriveBackupScheduler.triggerDebouncedAutoBackup(app, delaySeconds = 4L)
+                        vm.showSnackbar(
+                            translateText(
+                                vm.appLanguage.value,
+                                ar = "تم تفعيل النسخ التلقائي إلى Google Drive (سيبدأ الرفع عند توفر الشبكة) ☁️",
+                                fr = "Sauvegarde auto Google Drive activée (synchronisation dès la connexion) ☁️",
+                                en = "Google Drive auto backup enabled (will sync when online) ☁️",
+                                tzm = "Asekles awurman n Google Drive yermed ☁️"
+                            )
+                        )
+                    } else {
+                        updateDriveState {
+                            it.copy(
+                                autoBackupEnabled = false,
+                                lastError = tokenResult.message
+                            )
+                        }
+                        vm.showSnackbar(
+                            translateText(
+                                vm.appLanguage.value,
+                                ar = "تعذر تفعيل النسخ التلقائي إلى Google Drive: ${tokenResult.message}",
+                                fr = "Activation de la sauvegarde auto impossible : ${tokenResult.message}",
+                                en = "Unable to enable Google Drive auto backup: ${tokenResult.message}",
+                                tzm = "Yella wugur deg ussermed n Google Drive: ${tokenResult.message}"
+                            )
                         )
                     }
-                    vm.showSnackbar(
-                        translateText(
-                            vm.appLanguage.value,
-                            ar = "تعذر تفعيل النسخ التلقائي إلى Google Drive: ${tokenResult.message}",
-                            fr = "Activation de la sauvegarde auto impossible : ${tokenResult.message}",
-                            en = "Unable to enable Google Drive auto backup: ${tokenResult.message}",
-                            tzm = "Yella wugur deg ussermed n Google Drive: ${tokenResult.message}"
-                        )
-                    )
                 }
             }
         }
@@ -351,6 +352,9 @@ internal class FluffyDriveBackupDelegate(
         val cleanEmail = email?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val previousEmail = vm.driveBackupState.value.linkedAccountEmail?.trim()
         val isDifferentAccount = !cleanEmail.equals(previousEmail, ignoreCase = true)
+        if (isDifferentAccount) {
+            ScannerDriveSyncManager.clearSyncMappingKeepPendingDeletes(vm.getApplication())
+        }
 
         updateDriveState { cur ->
             cur.copy(
@@ -483,6 +487,7 @@ internal class FluffyDriveBackupDelegate(
             }
             if (vm.driveBackupState.value.autoBackupEnabled) {
                 GoogleDriveBackupScheduler.schedulePeriodicBackup(app)
+                GoogleDriveBackupScheduler.triggerDebouncedAutoBackup(app, delaySeconds = 2L)
             }
             if (showConnectedSnackbar) {
                 val label = resolvedEmail ?: vm.driveBackupState.value.linkedAccountEmail.orEmpty()
@@ -716,9 +721,15 @@ internal class FluffyDriveBackupDelegate(
                 jsonContent = json
             ).getOrThrow()
 
+            val scannerSummary = ScannerDriveSyncManager.syncAllScannerDocsWithDrive(
+                context = app,
+                accessToken = accessToken
+            )
+
             val now = info.modifiedTimeMs.takeIf { it > 0L } ?: System.currentTimeMillis()
-            val sizeBytes = info.sizeBytes.takeIf { it > 0L }
+            val jsonBytes = info.sizeBytes.takeIf { it > 0L }
                 ?: json.toByteArray(Charsets.UTF_8).size.toLong()
+            val sizeBytes = jsonBytes + scannerSummary.totalRemoteBytes
             updateDriveState {
                 it.copy(
                     isAuthorized = true,
@@ -806,7 +817,11 @@ internal class FluffyDriveBackupDelegate(
         updateDriveState { it.copy(isBusy = true, isRestoring = true, lastError = null, disabledProjectUrl = null) }
         try {
             val latest = GoogleDriveBackupRepository.findLatestBackup(accessToken).getOrThrow()
-            if (latest == null || latest.fileId.isBlank()) {
+            val restoredScannerCount = ScannerDriveSyncManager.restoreMissingScannerDocsFromDrive(
+                context = app,
+                accessToken = accessToken
+            )
+            if ((latest == null || latest.fileId.isBlank()) && restoredScannerCount == 0) {
                 updateDriveState {
                     it.copy(
                         isAuthorized = true,
@@ -829,20 +844,22 @@ internal class FluffyDriveBackupDelegate(
                 return
             }
 
-            val json = GoogleDriveBackupRepository.downloadBackupJson(
-                accessToken = accessToken,
-                fileId = latest.fileId
-            ).getOrThrow()
+            if (latest != null && latest.fileId.isNotBlank()) {
+                val json = GoogleDriveBackupRepository.downloadBackupJson(
+                    accessToken = accessToken,
+                    fileId = latest.fileId
+                ).getOrThrow()
 
-            applyRestoredBackupBundle(json)
+                applyRestoredBackupBundle(json)
+            }
             updateDriveState { cur ->
                 cur.copy(
                     isAuthorized = true,
                     needsConsent = false,
                     isBusy = false,
                     isRestoring = false,
-                    lastBackupAt = maxOf(cur.lastBackupAt, latest.modifiedTimeMs),
-                    lastBackupSizeBytes = latest.sizeBytes.takeIf { it > 0L } ?: cur.lastBackupSizeBytes,
+                    lastBackupAt = maxOf(cur.lastBackupAt, latest?.modifiedTimeMs ?: 0L),
+                    lastBackupSizeBytes = latest?.sizeBytes?.takeIf { it > 0L } ?: cur.lastBackupSizeBytes,
                     lastError = null,
                     disabledProjectUrl = null
                 )

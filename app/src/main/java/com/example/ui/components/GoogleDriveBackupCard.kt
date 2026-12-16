@@ -135,10 +135,10 @@ fun GoogleDriveBackupCard(
             "15 GB baṭel"
         )
         else -> tr(
-            "نسخ يدوي وتلقائي آمن في مجلد التطبيق الخاص على Google Drive",
-            "Sauvegarde manuelle et auto privée sur Google Drive",
-            "Manual & automatic backup in Google Drive App Folder",
-            "Asekles s ufus d uwurman deg Google Drive"
+            "نسخ تلقائي للملاحظات والخزنة وملفات Doc Scanner في Google Drive",
+            "Sauvegarde auto des notes, coffre et Doc Scanner sur Google Drive",
+            "Auto-backup notes, vault & Doc Scanner files to Google Drive",
+            "Asekles awurman i tizmilin, Vault d Doc Scanner deg Google Drive"
         )
     }
 
