@@ -339,11 +339,13 @@ fun ScannerHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
+                .windowInsetsPadding(WindowInsets.navigationBars),
+            contentAlignment = Alignment.TopCenter
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .widthIn(max = 920.dp)
                     .padding(horizontal = 16.dp)
             ) {
                 // 1. Clean Minimal Top Bar (Back + Title + View Toggle + Trash)
@@ -867,7 +869,7 @@ fun ScannerHubScreen(
                     ) {
                         LazyVerticalGrid(
                             state = docGridState,
-                            columns = GridCells.Fixed(2),
+                            columns = GridCells.Adaptive(minSize = 165.dp),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = 112.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1048,6 +1050,7 @@ fun ScannerHubScreen(
                                             )
                                             Row(
                                                 modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
                                                     .clip(CircleShape)
                                                     .clickable { showCreateFolderDialog = true }
                                                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1125,6 +1128,7 @@ fun ScannerHubScreen(
                                     Box {
                                         Row(
                                             modifier = Modifier
+                                                .minimumInteractiveComponentSize()
                                                 .clip(CircleShape)
                                                 .scannerGlassSurface(CircleShape)
                                                 .clickable { showSortMenu = true }

@@ -3,21 +3,32 @@ package com.example.ui.screens
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -31,12 +42,22 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FilterAltOff
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -78,6 +100,7 @@ import androidx.compose.ui.zIndex
 import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
 import com.example.data.model.GlassTint
 import com.example.data.model.NoteEntity
+import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.ui.components.AppearanceCallbacks
 import com.example.ui.components.CalendarAgendaView
@@ -112,6 +135,7 @@ import com.example.viewmodel.FluffyViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FluffyHomeScreen(
     viewModel: FluffyViewModel,
@@ -588,31 +612,212 @@ fun FluffyHomeScreen(
             }
 
             val notesFeedContent: @Composable (Modifier) -> Unit = { feedModifier ->
-                // Notes Content: Staggered Grid, List, or clean empty space
+                // Notes Content: Staggered Grid, List, or Interactive Liquid Glass Empty States
+                val activePreset = LocalAppThemePreset.current
+                val hasActiveFilters = searchQuery.isNotBlank() ||
+                    !selectedCategory.equals("ALL", ignoreCase = true) ||
+                    selectedFolderId != null
                 if (displayedNotes.isEmpty()) {
-                    if (searchQuery.isNotBlank()) {
-                        Box(
-                            modifier = feedModifier
-                                .fillMaxSize()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = tr(
-                                    "لا توجد نتائج مطابقة",
-                                    "Aucune note correspondante",
-                                    "No matching notes found",
-                                    "Ulac tira yemṣadan"
-                                ),
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                    textAlign = TextAlign.Center
-                                )
-                            )
+                    Box(
+                        modifier = feedModifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (hasActiveFilters) {
+                            LiquidGlassCard(
+                                isDark = isDark,
+                                tint = GlassTint.FROST,
+                                shape = RoundedCornerShape(26.dp),
+                                borderWidth = 1.2.dp,
+                                testTag = "home_empty_filter_card",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 420.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 22.dp, vertical = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                            .background(activePreset.primary.copy(alpha = if (isDark) 0.20f else 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (searchQuery.isNotBlank()) Icons.Default.SearchOff else Icons.Default.FilterAltOff,
+                                            contentDescription = null,
+                                            tint = activePreset.primary,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (searchQuery.isNotBlank()) {
+                                            tr(
+                                                "لا توجد نتائج مطابقة",
+                                                "Aucune note correspondante",
+                                                "No matching notes found",
+                                                "Ulac tira yemṣadan"
+                                            )
+                                        } else {
+                                            tr(
+                                                "لا توجد ملاحظات ضمن هذا التصفية",
+                                                "Aucune note dans ce filtre",
+                                                "No notes match this filter",
+                                                "Ulac tira deg testayt-a"
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = activePreset.onBackground,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "جرّب مسح البحث أو إعادة ضبط الفلاتر لعرض جميع ملاحظاتك.",
+                                            "Effacez la recherche ou réinitialisez les filtres pour tout afficher.",
+                                            "Clear your search or reset filters to view all your notes.",
+                                            "Sfeḍ anadi neɣ wennez tistayin akken ad twaliḍ akk tira-k."
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = activePreset.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Row(
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(CircleShape)
+                                            .background(activePreset.primary.copy(alpha = if (isDark) 0.24f else 0.15f))
+                                            .border(1.dp, activePreset.primary.copy(alpha = 0.55f), CircleShape)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = ripple(bounded = true)
+                                            ) {
+                                                viewModel.setSearch("")
+                                                viewModel.selectCategory("ALL")
+                                                viewModel.selectFolder(null)
+                                                viewModel.setNotesSortOrder(NotesSortOrder.CUSTOM)
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                                            .testTag("home_empty_reset_filter_btn"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FilterAltOff,
+                                            contentDescription = null,
+                                            tint = activePreset.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = tr("إعادة ضبط الفلتر", "Réinitialiser les filtres", "Reset Filters", "Wennez tistayin"),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = activePreset.primary
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            LiquidGlassCard(
+                                isDark = isDark,
+                                tint = GlassTint.FROST,
+                                shape = RoundedCornerShape(28.dp),
+                                borderWidth = 1.2.dp,
+                                testTag = "home_empty_state_card",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 460.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 22.dp, vertical = 26.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(58.dp)
+                                            .clip(CircleShape)
+                                            .background(activePreset.primary.copy(alpha = if (isDark) 0.20f else 0.12f))
+                                            .border(1.dp, activePreset.primary.copy(alpha = 0.35f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.EditNote,
+                                            contentDescription = null,
+                                            tint = activePreset.primary,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = tr(
+                                            "ابدأ أولى أفكارك في Fluffy",
+                                            "Commencez votre première note",
+                                            "Capture your first thought",
+                                            "Bdu tira-k tamezwarut deg Fluffy"
+                                        ),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = activePreset.onBackground,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "أنشئ ملاحظة ذكية، قائمة مهام يومية، أو امسح مستنداً بالماسح الضوئي.",
+                                            "Créez une note, une liste de tâches ou numérisez un document.",
+                                            "Create a rich note, a checklist, or scan a document in seconds.",
+                                            "Rnu tazmilt, tabdart n tmahalin, neɣ seddes isemli."
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            color = activePreset.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        HomeEmptyQuickActionPill(
+                                            icon = Icons.Default.EditNote,
+                                            label = tr("ملاحظة جديدة", "Nouvelle note", "New Note", "Tazmilt tamaynut"),
+                                            accent = activePreset.primary,
+                                            isDark = isDark,
+                                            testTag = "home_empty_new_note_btn",
+                                            onClick = { viewModel.openNewNote() }
+                                        )
+                                        HomeEmptyQuickActionPill(
+                                            icon = Icons.Default.CheckBox,
+                                            label = tr("قائمة مهام", "Liste", "Checklist", "Tabdart"),
+                                            accent = activePreset.secondary,
+                                            isDark = isDark,
+                                            testTag = "home_empty_checklist_btn",
+                                            onClick = { viewModel.openNewNote(startWithChecklist = true) }
+                                        )
+                                        HomeEmptyQuickActionPill(
+                                            icon = Icons.Default.DocumentScanner,
+                                            label = tr("مسح مستند", "Scanner", "Scan Doc", "Aseddas"),
+                                            accent = activePreset.tertiary,
+                                            isDark = isDark,
+                                            testTag = "home_empty_scanner_btn",
+                                            onClick = { viewModel.openScannerHub() }
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    } else {
-                        // Completely empty clean canvas with no placeholder, frame, or text
-                        Box(modifier = feedModifier.fillMaxSize())
                     }
                 } else {
                     Box(
@@ -767,7 +972,7 @@ fun FluffyHomeScreen(
                             NotesViewMode.GRID -> {
                             LazyVerticalStaggeredGrid(
                                 state = gridState,
-                                columns = StaggeredGridCells.Fixed(2),
+                                columns = StaggeredGridCells.Adaptive(minSize = 172.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .testTag("notes_grid"),
@@ -1429,13 +1634,19 @@ fun FluffyHomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.statusBars),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                topHeaderContent(Modifier.fillMaxWidth())
+                topHeaderContent(
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 920.dp)
+                )
                 notesFeedContent(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                        .widthIn(max = 920.dp)
                 )
             }
 
@@ -1778,3 +1989,45 @@ fun FluffyHomeScreen(
         }
     }
 }
+
+@Composable
+private fun HomeEmptyQuickActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    accent: Color,
+    isDark: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(accent.copy(alpha = if (isDark) 0.18f else 0.12f))
+            .border(1.dp, accent.copy(alpha = 0.42f), CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(bounded = true),
+                onClick = onClick
+            )
+            .padding(horizontal = 13.dp, vertical = 9.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1
+        )
+    }
+}
+

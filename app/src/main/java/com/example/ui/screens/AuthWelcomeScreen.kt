@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
@@ -846,7 +849,37 @@ private fun WelcomeLandingStage(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(40.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("welcome_feature_highlights"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                WelcomeFeatureChip(
+                    icon = Icons.Rounded.AutoAwesome,
+                    label = tr("ملاحظات ذكية", "Notes intelligentes", "Smart Notes", "Tira tighisanin"),
+                    accent = primaryAccent,
+                    isDark = isDark
+                )
+                WelcomeFeatureChip(
+                    icon = Icons.Rounded.DocumentScanner,
+                    label = tr("ماسح PDF", "Scanner PDF", "PDF Scanner", "Aseddas PDF"),
+                    accent = primaryAccent,
+                    isDark = isDark
+                )
+                WelcomeFeatureChip(
+                    icon = Icons.Rounded.Lock,
+                    label = tr("خزنة خاصة", "Coffre privé", "Private Vault", "Aḍebsi uslig"),
+                    accent = primaryAccent,
+                    isDark = isDark
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Primary Centered Pill: "Register now !"
             ThemePillButton(
@@ -1265,6 +1298,17 @@ private fun RegisterCardStage(
             imeAction = ImeAction.Next,
             testTag = "auth_password_input"
         )
+
+        AnimatedVisibility(visible = password.isNotEmpty()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                PasswordStrengthMeter(
+                    password = password,
+                    isDark = isDark,
+                    textSecondary = textSecondary
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -1913,3 +1957,106 @@ private fun MultiColorGoogleGIcon(modifier: Modifier = Modifier) {
         )
     }
 }
+
+@Composable
+private fun WelcomeFeatureChip(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    isDark: Boolean
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(accent.copy(alpha = if (isDark) 0.16f else 0.10f))
+            .border(0.8.dp, accent.copy(alpha = 0.30f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = accent,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun PasswordStrengthMeter(
+    password: String,
+    isDark: Boolean,
+    textSecondary: Color
+) {
+    val score = remember(password) {
+        var points = 0
+        if (password.length >= 6) points++
+        if (password.length >= 10) points++
+        if (password.any { it.isDigit() } && password.any { it.isLetter() }) points++
+        if (password.any { it.isUpperCase() } || password.any { !it.isLetterOrDigit() }) points++
+        when {
+            password.length < 6 -> 1
+            points <= 2 -> 2
+            else -> 3
+        }
+    }
+    val strengthColor by animateColorAsState(
+        targetValue = when (score) {
+            1 -> Color(0xFFEF4444)
+            2 -> Color(0xFFF59E0B)
+            else -> Color(0xFF10B981)
+        },
+        animationSpec = tween(220),
+        label = "password_strength_color"
+    )
+    val strengthLabel = when (score) {
+        1 -> tr("ضعيفة", "Faible", "Weak", "Fessus")
+        2 -> tr("متوسطة", "Moyenne", "Medium", "Alemmas")
+        else -> tr("قوية", "Forte", "Strong", "Iǧehd")
+    }
+    val trackColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .testTag("auth_password_strength_meter"),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (segment in 1..3) {
+                val active = segment <= score
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(if (active) strengthColor else trackColor)
+                )
+            }
+        }
+        Text(
+            text = tr(
+                "قوة كلمة المرور: $strengthLabel",
+                "Force : $strengthLabel",
+                "Strength: $strengthLabel",
+                "Tazmert: $strengthLabel"
+            ),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (score == 1) strengthColor else textSecondary
+        )
+    }
+}
+

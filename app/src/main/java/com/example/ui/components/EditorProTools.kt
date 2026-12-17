@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -88,6 +93,7 @@ import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.LocalAppFontFamily
 import com.example.ui.theme.LocalAppearanceConfig
+import com.example.ui.theme.tr
 
 // ---------------------------------------------------------------------------
 // 1. Multi-step Undo / Redo Snapshot Controller
@@ -913,6 +919,9 @@ fun EditorQuickMetaStrip(
     onTogglePomodoro: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    var showMoreTools by remember { mutableStateOf(false) }
+    val secondaryExpanded = showMoreTools || isPomodoroOpen
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -937,48 +946,6 @@ fun EditorQuickMetaStrip(
                 isDark = isDark,
                 onClick = onAddImage,
                 testTag = "editor_add_image_chip"
-            )
-        }
-
-        if (onOpenSketch != null) {
-            MetaActionChip(
-                label = if (isArabic) "رسم" else "Sketch",
-                icon = Icons.Default.Draw,
-                isActive = false,
-                accentColor = Color(0xFFA855F7),
-                textColor = textColor,
-                pillFill = pillFill,
-                isDark = isDark,
-                onClick = onOpenSketch,
-                testTag = "editor_sketch_chip"
-            )
-        }
-
-        if (onOpenTemplates != null) {
-            MetaActionChip(
-                label = if (isArabic) "قالب" else "Template",
-                icon = Icons.Default.DashboardCustomize,
-                isActive = false,
-                accentColor = Color(0xFF0EA5E9),
-                textColor = textColor,
-                pillFill = pillFill,
-                isDark = isDark,
-                onClick = onOpenTemplates,
-                testTag = "editor_templates_chip"
-            )
-        }
-
-        if (onTogglePomodoro != null) {
-            MetaActionChip(
-                label = if (isArabic) "تركيز" else "Timer",
-                icon = Icons.Default.Timer,
-                isActive = isPomodoroOpen,
-                accentColor = Color(0xFFF59E0B),
-                textColor = textColor,
-                pillFill = pillFill,
-                isDark = isDark,
-                onClick = onTogglePomodoro,
-                testTag = "editor_pomodoro_chip"
             )
         }
 
@@ -1022,18 +989,87 @@ fun EditorQuickMetaStrip(
             testTag = "editor_find_toggle"
         )
 
-        // Outline / TOC trigger pill
+        // Secondary Pro Tools Toggle ("أدوات +" / "More")
         MetaActionChip(
-            label = if (isArabic) "الفهرس" else "Outline",
-            icon = Icons.Default.Toc,
-            isActive = false,
+            label = if (secondaryExpanded) {
+                tr("أقل", "Moins", "Less", "Drus")
+            } else {
+                tr("أدوات +", "Outils +", "More +", "Ifecka +")
+            },
+            icon = if (secondaryExpanded) Icons.Default.Close else Icons.Default.ExpandMore,
+            isActive = secondaryExpanded,
             accentColor = accentColor,
             textColor = textColor,
             pillFill = pillFill,
             isDark = isDark,
-            onClick = onOpenOutline,
-            testTag = "editor_outline_button"
+            onClick = { showMoreTools = !showMoreTools },
+            testTag = "editor_more_tools_toggle"
         )
+
+        AnimatedVisibility(
+            visible = secondaryExpanded,
+            enter = expandHorizontally() + fadeIn(),
+            exit = shrinkHorizontally() + fadeOut()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (onOpenSketch != null) {
+                    MetaActionChip(
+                        label = if (isArabic) "رسم" else "Sketch",
+                        icon = Icons.Default.Draw,
+                        isActive = false,
+                        accentColor = Color(0xFFA855F7),
+                        textColor = textColor,
+                        pillFill = pillFill,
+                        isDark = isDark,
+                        onClick = onOpenSketch,
+                        testTag = "editor_sketch_chip"
+                    )
+                }
+
+                if (onOpenTemplates != null) {
+                    MetaActionChip(
+                        label = if (isArabic) "قالب" else "Template",
+                        icon = Icons.Default.DashboardCustomize,
+                        isActive = false,
+                        accentColor = Color(0xFF0EA5E9),
+                        textColor = textColor,
+                        pillFill = pillFill,
+                        isDark = isDark,
+                        onClick = onOpenTemplates,
+                        testTag = "editor_templates_chip"
+                    )
+                }
+
+                if (onTogglePomodoro != null) {
+                    MetaActionChip(
+                        label = if (isArabic) "تركيز" else "Timer",
+                        icon = Icons.Default.Timer,
+                        isActive = isPomodoroOpen,
+                        accentColor = Color(0xFFF59E0B),
+                        textColor = textColor,
+                        pillFill = pillFill,
+                        isDark = isDark,
+                        onClick = onTogglePomodoro,
+                        testTag = "editor_pomodoro_chip"
+                    )
+                }
+
+                MetaActionChip(
+                    label = if (isArabic) "الفهرس" else "Outline",
+                    icon = Icons.Default.Toc,
+                    isActive = false,
+                    accentColor = accentColor,
+                    textColor = textColor,
+                    pillFill = pillFill,
+                    isDark = isDark,
+                    onClick = onOpenOutline,
+                    testTag = "editor_outline_button"
+                )
+            }
+        }
 
         // Word count read-only chip
         if (wordCount > 0) {
@@ -1096,7 +1132,8 @@ private fun MetaActionChip(
 ) {
     Row(
         modifier = Modifier
-            .defaultMinSize(minHeight = 30.dp)
+            .minimumInteractiveComponentSize()
+            .defaultMinSize(minHeight = 34.dp)
             .clip(CircleShape)
             .background(
                 if (isActive) accentColor.copy(alpha = if (isDark) 0.24f else 0.15f)

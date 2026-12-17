@@ -707,6 +707,10 @@ fun SettingsDrawer(
                                         onOpenBackupRestore = { currentPage = SettingsPage.BACKUP_RESTORE },
                                         onOpenCloudSync = { currentPage = SettingsPage.CLOUD_SYNC },
                                         onOpenCloudAuth = onOpenCloudAuth,
+                                        onOpenProfile = {
+                                            onClose()
+                                            onOpenProfile()
+                                        },
                                         onClose = onClose,
                                         adminDriveRequests = adminDriveRequests,
                                         reviewingDriveRequestUserId = reviewingDriveRequestUserId,

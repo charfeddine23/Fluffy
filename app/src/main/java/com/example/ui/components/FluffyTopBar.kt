@@ -30,22 +30,26 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Archive
@@ -83,11 +87,14 @@ import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -141,7 +148,7 @@ import com.example.ui.theme.tr
 import com.example.ui.theme.translateText
 import com.example.update.UpdateUiState
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun FluffyTopBar(
     isDark: Boolean,
@@ -422,106 +429,40 @@ fun FluffyTopBar(
                     )
                 }
 
-                // View Mode Picker (Grid, List, Gallery View, Magazine View, Compact View, Timeline View)
-                Box {
-                    val activeModeIcon = when (viewMode) {
-                        NotesViewMode.GRID -> Icons.Default.GridView
-                        NotesViewMode.LIST -> Icons.Default.ViewAgenda
-                        NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
-                        NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
-                        NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
-                        NotesViewMode.TIMELINE -> Icons.Default.Timeline
-                        NotesViewMode.KANBAN -> Icons.Default.ViewKanban
-                        NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
-                        NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
-                        NotesViewMode.STACKS -> Icons.Default.Layers
-                    }
-                    GlassIconAction(
-                        icon = activeModeIcon,
-                        contentDescription = tr("تبديل طريقة العرض", "Changer l'affichage", "View Mode", "Beddel timeẓri"),
-                        isDark = isDark,
-                        testTag = "view_mode_toggle",
-                        onClick = { showViewModeMenu = true }
-                    )
-
-                    DropdownMenu(
-                        expanded = showViewModeMenu,
-                        onDismissRequest = { showViewModeMenu = false },
-                        containerColor = liquidGlassOverlayContainerColor(activePreset.surface),
-                        shape = RoundedCornerShape(18.dp)
-                    ) {
-                        NotesViewMode.entries.forEach { mode ->
-                            val selected = mode == viewMode
-                            val optionIcon = when (mode) {
-                                NotesViewMode.GRID -> Icons.Default.GridView
-                                NotesViewMode.LIST -> Icons.Default.ViewAgenda
-                                NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
-                                NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
-                                NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
-                                NotesViewMode.TIMELINE -> Icons.Default.Timeline
-                                NotesViewMode.KANBAN -> Icons.Default.ViewKanban
-                                NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
-                                NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
-                                NotesViewMode.STACKS -> Icons.Default.Layers
-                            }
-                            val optionLabel = when (mode) {
-                                NotesViewMode.GRID -> tr("شبكة • Grid View", "Vue grille", "Grid View", "Timeẓri n tferkit")
-                                NotesViewMode.LIST -> tr("قائمة • List View", "Vue liste", "List View", "Timeẓri n tebdart")
-                                NotesViewMode.GALLERY -> tr("معرض • Gallery View", "Gallery View", "Gallery View", "Gallery View")
-                                NotesViewMode.MAGAZINE -> tr("مجلة • Magazine View", "Magazine View", "Magazine View", "Magazine View")
-                                NotesViewMode.COMPACT -> tr("مضغوط • Compact View", "Compact View", "Compact View", "Compact View")
-                                NotesViewMode.TIMELINE -> tr("خط زمني • Timeline View", "Timeline View", "Timeline View", "Timeline View")
-                                NotesViewMode.KANBAN -> tr("لوحة كانبان • Kanban Board", "Tableau Kanban", "Kanban Board", "Kanban Board")
-                                NotesViewMode.CALENDAR -> tr("تقويم وجدول • Calendar", "Calendrier", "Calendar & Agenda", "Awitay")
-                                NotesViewMode.FOCUS_DECK -> tr("بطاقات تركيز • Focus Deck", "Cartes Focus", "Focus Deck", "Focus Deck")
-                                NotesViewMode.STACKS -> tr("مجموعات ذكية • Smart Stacks", "Piles intelligentes", "Smart Stacks", "Smart Stacks")
-                            }
-                            DropdownMenuItem(
-                                modifier = Modifier.testTag("view_mode_option_${mode.id}"),
-                                text = {
-                                    Text(
-                                        text = optionLabel,
-                                        color = if (selected) activePreset.primary else textColor,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 14.sp
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = optionIcon,
-                                        contentDescription = null,
-                                        tint = if (selected) activePreset.primary else hintColor
-                                    )
-                                },
-                                trailingIcon = if (selected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = activePreset.primary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                } else null,
-                                onClick = {
-                                    showViewModeMenu = false
-                                    onSelectViewMode(mode)
-                                }
-                            )
-                        }
-                    }
+                // View Mode Picker (Opens Categorized Visual Bottom Sheet)
+                val activeModeIcon = when (viewMode) {
+                    NotesViewMode.GRID -> Icons.Default.GridView
+                    NotesViewMode.LIST -> Icons.Default.ViewAgenda
+                    NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
+                    NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
+                    NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
+                    NotesViewMode.TIMELINE -> Icons.Default.Timeline
+                    NotesViewMode.KANBAN -> Icons.Default.ViewKanban
+                    NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
+                    NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
+                    NotesViewMode.STACKS -> Icons.Default.Layers
                 }
+                GlassIconAction(
+                    icon = activeModeIcon,
+                    contentDescription = tr("تبديل طريقة العرض", "Changer l'affichage", "View Mode", "Beddel timeẓri"),
+                    isDark = isDark,
+                    testTag = "view_mode_toggle",
+                    onClick = { showViewModeMenu = true }
+                )
 
-
-                // Circular Profile Photo (Opens Account & Profile screen)
+                // Circular Profile Photo + Live Cloud/Guest Status Indicator (Opens Account & Profile screen)
                 val profileActionLabel = tr("الحساب والملف الشخصي", "Compte et profil", "Account & Profile", "Amiḍan d umaɣnu")
                 val profileInteraction = remember { MutableInteractionSource() }
+                val profileDotColor = when {
+                    isCloudSignedIn -> if (activePreset.isDark) Color(0xFF34D399) else Color(0xFF059669)
+                    isGuestMode -> if (activePreset.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+                    else -> Color.Transparent
+                }
                 Box(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .size(40.dp)
                         .testTag("topbar_profile_button")
-                        .clip(CircleShape)
                         .clickable(
                             interactionSource = profileInteraction,
                             indication = ripple(bounded = true),
@@ -542,6 +483,17 @@ fun FluffyTopBar(
                         borderWidth = 1.8.dp,
                         fontSize = 14.sp
                     )
+                    if (isCloudSignedIn || isGuestMode) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(profileDotColor)
+                                .border(1.8.dp, activePreset.background, CircleShape)
+                                .testTag("topbar_profile_status_dot")
+                        )
+                    }
                 }
             }
         }
@@ -1155,6 +1107,369 @@ fun FluffyTopBar(
                 }
             }
         }
+
+        // Active Filter / Folder / Sort Quick-Dismiss Pills Strip
+        val hasCategoryFilter = !selectedCategory.equals("ALL", ignoreCase = true)
+        val hasFolderFilter = selectedFolderId != null
+        val hasSortFilter = sortOrder != NotesSortOrder.CUSTOM
+        val activeFilterCount = (if (hasCategoryFilter) 1 else 0) +
+            (if (hasFolderFilter) 1 else 0) +
+            (if (hasSortFilter) 1 else 0)
+
+        AnimatedVisibility(
+            visible = activeFilterCount > 0,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { -it / 4 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 4 }
+        ) {
+            val lang = LocalAppLanguage.current
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("active_filter_chips_bar"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (hasCategoryFilter) {
+                    val catOption = defaultCategories.firstOrNull {
+                        it.id.equals(selectedCategory, ignoreCase = true)
+                    }
+                    val catLabel = when {
+                        catOption != null -> translateText(
+                            lang,
+                            ar = catOption.labelAr,
+                            fr = catOption.labelFr,
+                            en = catOption.labelEn,
+                            tzm = catOption.labelTzm
+                        )
+                        selectedCategory.startsWith("TAG:", ignoreCase = true) ->
+                            "#${selectedCategory.substringAfter(':')}"
+                        else -> selectedCategory
+                    }
+                    ActiveFilterDismissChip(
+                        icon = catOption?.icon ?: Icons.Default.Tag,
+                        label = catLabel,
+                        accentColor = catOption?.tint?.accentColor ?: activePreset.primary,
+                        isDark = isDark,
+                        textColor = textColor,
+                        testTag = "active_filter_category_pill",
+                        onClear = { onSelectCategory("ALL") }
+                    )
+                }
+
+                if (hasFolderFilter && onSelectFolder != null) {
+                    val folderLabel = if (selectedFolderId == -1L) {
+                        tr("بدون مجلد", "Sans dossier", "Unfiled", "War akaram")
+                    } else {
+                        folders.firstOrNull { it.id == selectedFolderId }?.name
+                            ?: tr("مجلد", "Dossier", "Folder", "Akaram")
+                    }
+                    ActiveFilterDismissChip(
+                        icon = Icons.Default.FolderOpen,
+                        label = folderLabel,
+                        accentColor = GlassTint.CYAN.accentColor,
+                        isDark = isDark,
+                        textColor = textColor,
+                        testTag = "active_filter_folder_pill",
+                        onClear = { onSelectFolder(null) }
+                    )
+                }
+
+                if (hasSortFilter) {
+                    val sortLabel = when (sortOrder) {
+                        NotesSortOrder.CUSTOM -> ""
+                        NotesSortOrder.UPDATED_DESC -> tr("آخر تعديل", "Modifié récemment", "Recently Updated", "Tira tiniggura")
+                        NotesSortOrder.CREATED_DESC -> tr("الأحدث", "Plus récentes", "Newest", "Amaynut")
+                        NotesSortOrder.OLDEST_FIRST -> tr("الأقدم", "Plus anciennes", "Oldest", "Aqbur")
+                        NotesSortOrder.TITLE_ASC -> tr("أ - ي", "A–Z", "A–Z", "A–Z")
+                        NotesSortOrder.MOST_CHECKLISTS -> tr("الأكثر مهام", "Plus de tâches", "Most Tasks", "Timahalin")
+                        NotesSortOrder.LARGEST_SIZE -> tr("الأكبر", "Plus grandes", "Largest", "Meqqren")
+                    }
+                    ActiveFilterDismissChip(
+                        icon = Icons.Default.SwapVert,
+                        label = sortLabel,
+                        accentColor = activePreset.secondary,
+                        isDark = isDark,
+                        textColor = textColor,
+                        testTag = "active_filter_sort_pill",
+                        onClear = { onSelectSortOrder(NotesSortOrder.CUSTOM) }
+                    )
+                }
+
+                if (activeFilterCount >= 2) {
+                    Row(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(activePreset.primary.copy(alpha = if (isDark) 0.18f else 0.12f))
+                            .border(1.dp, activePreset.primary.copy(alpha = 0.35f), CircleShape)
+                            .clickable {
+                                onSelectCategory("ALL")
+                                onSelectFolder?.invoke(null)
+                                onSelectSortOrder(NotesSortOrder.CUSTOM)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("active_filter_reset_all_pill"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = tr("مسح الكل", "Tout effacer", "Clear all", "Sfeḍ akk"),
+                            tint = activePreset.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = tr("مسح الكل", "Tout effacer", "Clear all", "Sfeḍ akk"),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = activePreset.primary
+                        )
+                    }
+                }
+            }
+        }
+            }
+        }
+    }
+
+    if (showViewModeMenu) {
+        CategorizedViewModeSheet(
+            currentViewMode = viewMode,
+            isDark = isDark,
+            textColor = textColor,
+            hintColor = hintColor,
+            accentColor = activePreset.primary,
+            surfaceColor = activePreset.surface,
+            onSelectMode = { mode ->
+                showViewModeMenu = false
+                onSelectViewMode(mode)
+            },
+            onDismiss = { showViewModeMenu = false }
+        )
+    }
+}
+
+@Composable
+private fun ActiveFilterDismissChip(
+    icon: ImageVector,
+    label: String,
+    accentColor: Color,
+    isDark: Boolean,
+    textColor: Color,
+    testTag: String,
+    onClear: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(accentColor.copy(alpha = if (isDark) 0.18f else 0.12f))
+            .border(1.dp, accentColor.copy(alpha = 0.42f), CircleShape)
+            .clickable(onClick = onClear)
+            .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = tr("إزالة الفلتر", "Supprimer filtre", "Clear filter", "Kkes amzizdeg"),
+            tint = accentColor,
+            modifier = Modifier.size(13.dp)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategorizedViewModeSheet(
+    currentViewMode: NotesViewMode,
+    isDark: Boolean,
+    textColor: Color,
+    hintColor: Color,
+    accentColor: Color,
+    surfaceColor: Color,
+    onSelectMode: (NotesViewMode) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val categories = remember {
+        listOf(
+            Triple(
+                "essential",
+                listOf(NotesViewMode.GRID, NotesViewMode.LIST, NotesViewMode.COMPACT),
+                Triple("أساسي", "Essentiel", "Essential")
+            ),
+            Triple(
+                "productivity",
+                listOf(NotesViewMode.KANBAN, NotesViewMode.CALENDAR, NotesViewMode.TIMELINE, NotesViewMode.STACKS),
+                Triple("إنتاجي وتنظيمي", "Productivité", "Productivity")
+            ),
+            Triple(
+                "creative",
+                listOf(NotesViewMode.GALLERY, NotesViewMode.MAGAZINE, NotesViewMode.FOCUS_DECK),
+                Triple("إبداعي وتركيز", "Créatif & Focus", "Creative & Focus")
+            )
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        dragHandle = null,
+        containerColor = liquidGlassOverlayContainerColor(surfaceColor, fallbackAlpha = 1f),
+        contentColor = textColor,
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("view_mode_bottom_sheet"),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = tr("طريقة عرض الملاحظات", "Mode d'affichage", "Choose View Mode", "Fren timeẓri"),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = textColor
+                )
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(textColor.copy(alpha = 0.08f))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = tr("إغلاق", "Fermer", "Close", "Mdel"),
+                        tint = hintColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            categories.forEach { (_, modes, titles) ->
+                Text(
+                    text = tr(titles.first, titles.second, titles.third, titles.third),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = hintColor
+                )
+
+                val colsPerRow = if (modes.size == 3) 3 else 2
+                val rows = remember(modes, colsPerRow) { modes.chunked(colsPerRow) }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rows.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { mode ->
+                                val selected = mode == currentViewMode
+                                val optionIcon = when (mode) {
+                                    NotesViewMode.GRID -> Icons.Default.GridView
+                                    NotesViewMode.LIST -> Icons.Default.ViewAgenda
+                                    NotesViewMode.GALLERY -> Icons.Default.AutoAwesomeMosaic
+                                    NotesViewMode.MAGAZINE -> Icons.Default.MenuBook
+                                    NotesViewMode.COMPACT -> Icons.Default.ViewHeadline
+                                    NotesViewMode.TIMELINE -> Icons.Default.Timeline
+                                    NotesViewMode.KANBAN -> Icons.Default.ViewKanban
+                                    NotesViewMode.CALENDAR -> Icons.Default.CalendarMonth
+                                    NotesViewMode.FOCUS_DECK -> Icons.Default.ViewCarousel
+                                    NotesViewMode.STACKS -> Icons.Default.Layers
+                                }
+                                val optionLabel = when (mode) {
+                                    NotesViewMode.GRID -> tr("شبكة", "Vue grille", "Grid View", "Tiferkit")
+                                    NotesViewMode.LIST -> tr("قائمة", "Vue liste", "List View", "Tabdart")
+                                    NotesViewMode.GALLERY -> tr("معرض", "Galerie", "Gallery View", "Gallery View")
+                                    NotesViewMode.MAGAZINE -> tr("مجلة", "Magazine", "Magazine View", "Magazine View")
+                                    NotesViewMode.COMPACT -> tr("مضغوط", "Compact", "Compact View", "Compact View")
+                                    NotesViewMode.TIMELINE -> tr("خط زمني", "Chronologie", "Timeline View", "Timeline View")
+                                    NotesViewMode.KANBAN -> tr("كانبان", "Kanban", "Kanban Board", "Kanban Board")
+                                    NotesViewMode.CALENDAR -> tr("التقويم", "Calendrier", "Calendar & Agenda", "Awitay")
+                                    NotesViewMode.FOCUS_DECK -> tr("تركيز", "Focus", "Focus Deck", "Focus Deck")
+                                    NotesViewMode.STACKS -> tr("مجموعات", "Piles", "Smart Stacks", "Smart Stacks")
+                                }
+                                val tileBg = if (selected) {
+                                    accentColor.copy(alpha = if (isDark) 0.22f else 0.14f)
+                                } else {
+                                    textColor.copy(alpha = if (isDark) 0.06f else 0.04f)
+                                }
+                                val tileBorder = if (selected) {
+                                    accentColor.copy(alpha = 0.65f)
+                                } else {
+                                    textColor.copy(alpha = if (isDark) 0.10f else 0.08f)
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(tileBg)
+                                        .border(1.dp, tileBorder, RoundedCornerShape(13.dp))
+                                        .clickable { onSelectMode(mode) }
+                                        .padding(horizontal = if (colsPerRow == 3) 7.dp else 10.dp, vertical = 7.dp)
+                                        .testTag("view_mode_option_${mode.id}"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(if (colsPerRow == 3) 5.dp else 8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = optionIcon,
+                                        contentDescription = null,
+                                        tint = if (selected) accentColor else hintColor,
+                                        modifier = Modifier.size(if (colsPerRow == 3) 16.dp else 18.dp)
+                                    )
+                                    Text(
+                                        text = optionLabel,
+                                        color = if (selected) accentColor else textColor,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = if (colsPerRow == 3) 11.sp else 12.sp,
+                                        lineHeight = 13.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (selected && colsPerRow == 2) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            tint = accentColor,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

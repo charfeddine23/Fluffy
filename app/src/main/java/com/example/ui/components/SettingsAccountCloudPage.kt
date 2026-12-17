@@ -2,13 +2,11 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,6 +39,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,11 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -126,6 +122,7 @@ internal fun SettingsAccountCloudPage(
     onOpenBackupRestore: () -> Unit,
     onOpenCloudSync: () -> Unit,
     onOpenCloudAuth: () -> Unit,
+    onOpenProfile: () -> Unit = {},
     onClose: () -> Unit,
     adminDriveRequests: List<DriveAccessRequestItem> = emptyList(),
     reviewingDriveRequestUserId: String? = null,
@@ -144,36 +141,13 @@ internal fun SettingsAccountCloudPage(
         label = "account_status_secondary"
     )
 
-    val haloRotation: Float
-    val auraPulse: Float
-    val beaconScale: Float
-    if (reduceMotionEnabled) {
-        haloRotation = 0f
-        auraPulse = 0.94f
-        beaconScale = 1.0f
+    val beaconScale: Float = if (reduceMotionEnabled) {
+        1.0f
     } else {
         val profileInfinite = rememberInfiniteTransition(label = "drawer_profile_lights")
-        haloRotation = profileInfinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 7500, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "drawer_halo_rotation"
-        ).value
-        auraPulse = profileInfinite.animateFloat(
-            initialValue = 0.80f,
-            targetValue = 1.08f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "drawer_aura_pulse"
-        ).value
-        beaconScale = profileInfinite.animateFloat(
+        profileInfinite.animateFloat(
             initialValue = 0.85f,
-            targetValue = 1.28f,
+            targetValue = 1.25f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
@@ -204,105 +178,46 @@ internal fun SettingsAccountCloudPage(
         }
     }
 
-    // 1. Unified Profile Hero Card
+    // 1. Compact Horizontal Profile Summary Card (Full detailed editor lives in AccountProfileScreen)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
             .border(
-                width = 1.4.dp,
+                width = 1.2.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        lightSecondary.copy(alpha = 0.65f),
-                        lightPrimary.copy(alpha = 0.24f),
-                        primaryAccent.copy(alpha = 0.40f),
-                        lightPrimary.copy(alpha = 0.62f)
+                        lightSecondary.copy(alpha = 0.58f),
+                        lightPrimary.copy(alpha = 0.22f),
+                        primaryAccent.copy(alpha = 0.36f)
                     )
                 ),
-                shape = RoundedCornerShape(24.dp)
+                shape = RoundedCornerShape(22.dp)
             )
     ) {
         LiquidGlassCard(
             isDark = effectiveDark,
             tint = if (isLinked) GlassTint.EMERALD else GlassTint.FROST,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             borderWidth = 0.dp,
             customFill = cardTileColor,
             testTag = "account_hero_card",
             modifier = Modifier.fillMaxWidth()
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(145.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                lightPrimary.copy(alpha = if (effectiveDark) 0.24f else 0.14f),
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width / 2f, size.height * 0.50f),
-                            radius = size.width * 0.56f
-                        ),
-                        radius = size.width * 0.56f,
-                        center = Offset(size.width / 2f, size.height * 0.50f)
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = tr("الملف الشخصي", "Profil", "Profile", "Amaɣnu"),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = subTextColor
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(lightPrimary.copy(alpha = 0.16f))
-                                .border(1.dp, lightPrimary.copy(alpha = 0.42f), CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .scale(beaconScale)
-                                    .clip(CircleShape)
-                                    .background(lightSecondary)
-                            )
-                            Text(
-                                text = if (isLinked) {
-                                    tr("مرتبط", "Lié", "Linked", "Yeqqen")
-                                } else {
-                                    tr("غير مرتبط", "Non lié", "Unlinked", "Ur yeqqin ara")
-                                },
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = lightSecondary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
                     Box(
                         modifier = Modifier
-                            .size(102.dp)
+                            .size(58.dp)
                             .testTag("profile_avatar_edit_trigger")
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -310,41 +225,6 @@ internal fun SettingsAccountCloudPage(
                             ) { onShowAvatarPicker() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(
-                            modifier = Modifier
-                                .size(100.dp)
-                                .scale(auraPulse)
-                        ) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        lightPrimary.copy(alpha = 0.34f),
-                                        lightSecondary.copy(alpha = 0.14f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                        }
-
-                        Canvas(
-                            modifier = Modifier
-                                .size(92.dp)
-                                .graphicsLayer { rotationZ = haloRotation }
-                        ) {
-                            drawCircle(
-                                brush = Brush.sweepGradient(
-                                    colors = listOf(
-                                        lightSecondary,
-                                        lightPrimary.copy(alpha = 0.22f),
-                                        Color.White.copy(alpha = 0.88f),
-                                        lightPrimary.copy(alpha = 0.22f),
-                                        lightSecondary
-                                    )
-                                ),
-                                style = Stroke(width = 2.6.dp.toPx())
-                            )
-                        }
-
                         ProfileAvatar(
                             photoUrl = profilePhotoUrl,
                             firstName = profileFirstName,
@@ -353,26 +233,24 @@ internal fun SettingsAccountCloudPage(
                             email = profileEmail,
                             isDark = effectiveDark,
                             avatarChoice = profileAvatarChoice,
-                            size = 82.dp,
+                            size = 56.dp,
                             borderWidth = 2.dp,
-                            fontSize = 26.sp,
+                            fontSize = 18.sp,
                             customRingBrush = Brush.linearGradient(
                                 listOf(lightSecondary, lightPrimary)
                             )
                         )
-
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(4.dp)
-                                .size(28.dp)
+                                .size(22.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.linearGradient(
                                         listOf(lightPrimary, primaryAccent)
                                     )
                                 )
-                                .border(2.dp, activePreset.surface, CircleShape),
+                                .border(1.5.dp, activePreset.surface, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -384,53 +262,114 @@ internal fun SettingsAccountCloudPage(
                                     "Beddel tugna d yisem"
                                 ),
                                 tint = Color.White,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = fullProfileName,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            AccountTierBadge(
+                                isPremium = isPremium,
+                                isDark = effectiveDark,
+                                isArabic = isArabic,
+                                onClick = onOpenPremiumUpgrade
+                            )
+                        }
+
+                        val subIdentity = when {
+                            !profileEmail.isNullOrBlank() -> profileEmail
+                            isGuestMode -> tr("وضع الضيف", "Mode invité", "Guest Mode", "Askar n inebgi")
+                            else -> ""
+                        }
+                        if (subIdentity.isNotBlank()) {
+                            Text(
+                                text = subIdentity,
+                                fontSize = 11.5.sp,
+                                color = subTextColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(lightPrimary.copy(alpha = 0.14f))
+                            .border(1.dp, lightPrimary.copy(alpha = 0.36f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .scale(beaconScale)
+                                .clip(CircleShape)
+                                .background(lightSecondary)
+                        )
+                        Text(
+                            text = if (isLinked) {
+                                tr("مرتبط", "Lié", "Linked", "Yeqqen")
+                            } else {
+                                tr("غير مرتبط", "Non lié", "Unlinked", "Ur yeqqin ara")
+                            },
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = lightSecondary
+                        )
+                    }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            space = 8.dp,
-                            alignment = Alignment.CenterHorizontally
-                        ),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minHeight = 32.dp)
+                            .clip(CircleShape)
+                            .background(primaryAccent.copy(alpha = if (effectiveDark) 0.16f else 0.10f))
+                            .border(0.8.dp, primaryAccent.copy(alpha = 0.38f), CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(bounded = true),
+                                onClick = onOpenProfile
+                            )
+                            .padding(horizontal = 11.dp, vertical = 5.dp)
+                            .testTag("settings_open_full_profile_btn"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = fullProfileName,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = textColor,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            text = tr("الملف الكامل", "Profil complet", "Full Profile", "Amaɣnu ummid"),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryAccent
                         )
-                        AccountTierBadge(
-                            isPremium = isPremium,
-                            isDark = effectiveDark,
-                            isArabic = isArabic,
-                            onClick = onOpenPremiumUpgrade
-                        )
-                    }
-
-                    val subIdentity = when {
-                        !profileEmail.isNullOrBlank() -> profileEmail
-                        isGuestMode -> tr("وضع الضيف", "Mode invité", "Guest Mode", "Askar n inebgi")
-                        else -> ""
-                    }
-                    if (subIdentity.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = subIdentity,
-                            fontSize = 12.sp,
-                            color = subTextColor,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = primaryAccent,
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
