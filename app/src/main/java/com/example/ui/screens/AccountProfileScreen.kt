@@ -1135,6 +1135,7 @@ fun AccountProfileScreen(
                                 isDark = effectiveDark,
                                 isArabic = isArabic,
                                 ownDriveRequest = ownDriveAccessRequest,
+                                isAdminUser = isAdminUser,
                                 isSubmittingDriveRequest = isSubmittingDriveAccessRequest,
                                 onRequestDriveAccess = onRequestDriveAccess,
                                 onToggleAutoBackup = onToggleDriveAutoBackup,

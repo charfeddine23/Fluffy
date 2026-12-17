@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
+import com.example.data.model.PremiumRequestStatus
 import com.example.data.repository.DriveApiDisabledException
 import com.example.data.repository.DriveTokenResult
 import com.example.data.repository.DriveUnauthorizedException
@@ -34,6 +35,25 @@ internal class FluffyDriveBackupDelegate(
 
     private fun preferredDriveAccountEmail(): String? =
         vm.driveBackupState.value.linkedAccountEmail?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun isDriveAccessApproved(): Boolean {
+        return vm.isAdminUser.value ||
+            vm.ownDriveAccessRequest.value?.parsedStatus == PremiumRequestStatus.APPROVED
+    }
+
+    private fun requireDriveAccessApprovedOrNotify(): Boolean {
+        if (isDriveAccessApproved()) return true
+        val msg = translateText(
+            vm.appLanguage.value,
+            ar = "خدمة Google Drive متاحة بدعوة فقط — أرسل طلب وصول إلى المشرف أولاً",
+            fr = "Google Drive est sur invitation uniquement — envoyez d'abord une demande à l'administrateur",
+            en = "Google Drive is Invite only — please send an access request to the administrator first",
+            tzm = "Google Drive yella s usnebgi kan — azen asuter i unebdad"
+        )
+        updateDriveState { it.copy(autoBackupEnabled = false, isBusy = false, isRestoring = false, lastError = msg) }
+        vm.showSnackbar(msg)
+        return false
+    }
 
     fun updateDriveState(transform: (GoogleDriveBackupUiState) -> GoogleDriveBackupUiState) {
         val next = transform(vm.driveBackupState.value)
@@ -200,6 +220,9 @@ internal class FluffyDriveBackupDelegate(
     }
 
     fun setDriveAutoBackupEnabled(enabled: Boolean) {
+        if (enabled && !requireDriveAccessApprovedOrNotify()) {
+            return
+        }
         updateDriveState {
             it.copy(
                 autoBackupEnabled = enabled,
@@ -354,8 +377,8 @@ internal class FluffyDriveBackupDelegate(
         val previousEmail = vm.driveBackupState.value.linkedAccountEmail?.trim()
         val isDifferentAccount = !cleanEmail.equals(previousEmail, ignoreCase = true)
         if (isDifferentAccount) {
-            ScannerDriveSyncManager.clearSyncMappingKeepPendingDeletes(vm.getApplication())
-            HeavyNoteDriveSyncManager.clearSyncMappingKeepPendingDeletes(vm.getApplication())
+            ScannerDriveSyncManager.clearAllSyncState(vm.getApplication())
+            HeavyNoteDriveSyncManager.clearAllSyncState(vm.getApplication())
         }
 
         updateDriveState { cur ->
@@ -363,12 +386,25 @@ internal class FluffyDriveBackupDelegate(
                 linkedAccountEmail = cleanEmail,
                 isAuthorized = false,
                 needsConsent = false,
-                isBusy = true,
+                isBusy = isDriveAccessApproved(),
                 isRestoring = false,
                 lastBackupAt = if (isDifferentAccount) 0L else cur.lastBackupAt,
                 lastBackupSizeBytes = if (isDifferentAccount) 0L else cur.lastBackupSizeBytes,
                 lastError = null
             )
+        }
+
+        if (!isDriveAccessApproved()) {
+            vm.showSnackbar(
+                translateText(
+                    vm.appLanguage.value,
+                    ar = "تم اختيار الحساب ($cleanEmail) — أرسل طلب دعوة للمشرف لتفعيل Google Drive",
+                    fr = "Compte sélectionné ($cleanEmail) — envoyez une demande d'invitation à l'administrateur",
+                    en = "Account selected ($cleanEmail) — request an administrator invite to enable Google Drive",
+                    tzm = "Amiḍan yettwafren ($cleanEmail) — azen asuter i unebdad"
+                )
+            )
+            return
         }
 
         vm.viewModelScope.launch {
@@ -546,6 +582,7 @@ internal class FluffyDriveBackupDelegate(
 
     fun backUpToGoogleDriveNow() {
         if (vm.driveBackupState.value.isBusy || vm.driveBackupState.value.isRestoring) return
+        if (!requireDriveAccessApprovedOrNotify()) return
         vm.viewModelScope.launch {
             val app = vm.getApplication<Application>()
             updateDriveState { it.copy(isBusy = true, isRestoring = false, lastError = null) }
@@ -586,6 +623,7 @@ internal class FluffyDriveBackupDelegate(
 
     fun restoreFromGoogleDriveNow() {
         if (vm.driveBackupState.value.isBusy || vm.driveBackupState.value.isRestoring) return
+        if (!requireDriveAccessApprovedOrNotify()) return
         vm.viewModelScope.launch {
             val app = vm.getApplication<Application>()
             updateDriveState { it.copy(isBusy = true, isRestoring = true, lastError = null) }

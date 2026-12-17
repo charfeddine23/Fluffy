@@ -962,13 +962,11 @@ class NewFeaturesIntegrationTest {
         assertTrue("Backup & Restore (top=$manualTop) should be below Google Drive (top=$driveTop)", manualTop > driveTop)
         assertTrue("Cloud Sync (top=$cloudTop) should be below Backup & Restore (top=$manualTop)", cloudTop > manualTop)
 
-        // Tapping Google Drive opens the dedicated Google Drive page with Invite only + 2-line Last backup
+        // Tapping Google Drive opens the dedicated Google Drive page cleanly (Access Notice moved to Admin Console)
         composeRule.onNodeWithTag("account_drive_backup_card").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("account_drive_backup_detail_page").assertIsDisplayed()
-        composeRule.onNodeWithTag("drive_invite_only_badge").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Invite only").assertIsDisplayed()
-        composeRule.onNodeWithTag("drive_request_admin_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Access Notice").assertDoesNotExist()
         composeRule.onNodeWithTag("drive_last_backup_time_line").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("drive_last_backup_size_line").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("drive_backup_now_button").performScrollTo().assertIsDisplayed()
@@ -1079,13 +1077,11 @@ class NewFeaturesIntegrationTest {
             cloudTop > manualTop
         )
 
-        // Tap Google Drive row -> enters dedicated Google Drive settings page
+        // Tap Google Drive row -> enters dedicated Google Drive settings page (Access Notice moved to Admin Console)
         composeRule.onNodeWithTag("settings_drive_backup_card").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_drive_backup_detail_page").assertIsDisplayed()
-        composeRule.onNodeWithTag("drive_invite_only_badge").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Invite only").assertIsDisplayed()
-        composeRule.onNodeWithTag("drive_request_admin_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Access Notice").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_drive_auto_backup_switch").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_drive_change_account_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Switch account").assertIsDisplayed()
@@ -1973,14 +1969,16 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("drive_change_account_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Switch account").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Switch account (charfeddine23aa@gmail.com)").assertDoesNotExist()
-        composeRule.onNodeWithTag("drive_invite_only_badge").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Invite only").assertIsDisplayed()
+        composeRule.onNodeWithText("Access Notice").assertDoesNotExist()
 
+        // Tapping Back up Now while unapproved opens the Invite only request dialog
+        composeRule.onNodeWithTag("drive_backup_now_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drive_invite_only_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("Invite only").assertIsDisplayed()
         composeRule.onNodeWithTag("drive_request_note_input")
-            .performScrollTo()
             .performTextInput("Please invite tester@gmail.com")
         composeRule.onNodeWithTag("drive_request_admin_button")
-            .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
 
@@ -1988,8 +1986,9 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
-    fun `admin console dialog supports reviewing Google Drive invite requests`() {
+    fun `admin console dialog includes Access Notice tab with approve, revoke access, and delete request actions`() {
         val decisions = mutableListOf<Triple<String, Boolean, String>>()
+        val deletedIds = mutableListOf<String>()
         composeRule.setContent {
             val preset = AppThemeRegistry.defaultDark
             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
@@ -2009,11 +2008,22 @@ class NewFeaturesIntegrationTest {
                                 note = "Need Drive access",
                                 status = PremiumRequestStatus.PENDING.id,
                                 updatedAt = 1_700_000_000_000L
+                            ),
+                            DriveAccessRequestItem(
+                                userId = "d2",
+                                userEmail = "approved@gmail.com",
+                                displayName = "Approved User",
+                                note = "Approved earlier",
+                                status = PremiumRequestStatus.APPROVED.id,
+                                updatedAt = 1_700_000_100_000L
                             )
                         ),
                         reviewingDriveUserId = null,
                         onReviewDriveRequest = { uid, approve, reason ->
                             decisions.add(Triple(uid, approve, reason))
+                        },
+                        onDeleteDriveRequest = { uid ->
+                            deletedIds.add(uid)
                         },
                         onDismiss = {}
                     )
@@ -2025,10 +2035,16 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("admin_section_drive").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("admin_drive_requests_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_drive_invite_only_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("admin_drive_request_item_d1").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("admin_approve_drive_request_d1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("admin_drive_request_item_d2").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Revoke Access").assertIsDisplayed()
+        composeRule.onNodeWithTag("admin_reject_drive_request_d2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("admin_delete_drive_request_d2").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        assertEquals(listOf(Triple("d1", true, "")), decisions)
+        assertEquals(listOf(Triple("d1", true, ""), Triple("d2", false, "")), decisions)
+        assertEquals(listOf("d2"), deletedIds)
     }
 }

@@ -66,23 +66,28 @@ jobs:
       - name: Setup Persistent Signing Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
           # Always use the exact same signing key across releases so Android supports direct in-place updates
+          EFFECTIVE_STORE_PASS="${STORE_PASSWORD:-android}"
+          if [ -z "$STORE_PASSWORD" ]; then
+            echo "::warning::STORE_PASSWORD secret is not set; using fallback keystore password. Configure KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD in GitHub Secrets."
+          fi
+
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > my-upload-key.jks
             echo "Loaded persistent keystore from KEYSTORE_BASE64 secret."
           elif [ -f "my-upload-key.jks" ]; then
-            echo "Using persistent repository keystore my-upload-key.jks."
+            echo "::warning::Using repository keystore my-upload-key.jks. Migrate to KEYSTORE_BASE64 GitHub Secret."
           elif [ -f "my-upload-key.base64" ]; then
             base64 -d my-upload-key.base64 > my-upload-key.jks
-            echo "Decoded persistent keystore from my-upload-key.base64."
+            echo "::warning::Decoded persistent keystore from repository my-upload-key.base64. Migrate to KEYSTORE_BASE64 GitHub Secret."
           else
             echo "Error: Persistent keystore not found. Cannot guarantee in-place update compatibility."
             exit 1
           fi
 
-          keytool -list -keystore my-upload-key.jks -storepass "$STORE_PASSWORD" -alias upload
+          keytool -list -keystore my-upload-key.jks -storepass "$EFFECTIVE_STORE_PASS" -alias upload
 
       - name: Create google-services.json
         env:
@@ -117,6 +122,7 @@ jobs:
         id: package_apk
         run: |
           VERSION="${{ steps.versioning.outputs.version_name }}"
+          VERSION_CODE="${{ steps.versioning.outputs.version_code }}"
 
           # Extract app_name from strings.xml (e.g., Fluffy)
           APP_NAME=$(grep -oE '<string name="app_name">[^<]+</string>' app/src/main/res/values/strings.xml | sed -E 's/<string name="app_name">([^<]+)<\/string>/\1/' | tr -d '\r\n' | sed 's/[[:space:]]\+/_/g')
@@ -142,7 +148,17 @@ jobs:
 
           APK_SHA256=$(sha256sum "$APK_NAME" | awk '{print $1}')
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
-          echo "APK SHA-256: $APK_SHA256"
+
+          # Store verification metadata in a dedicated JSON release asset instead of public release notes
+          cat > update-metadata.json <<EOF
+          {
+            "versionName": "${VERSION}",
+            "versionCode": ${VERSION_CODE},
+            "apkName": "${APK_NAME}",
+            "sha256": "${APK_SHA256}"
+          }
+          EOF
+          echo "metadata_path=update-metadata.json" >> "$GITHUB_OUTPUT"
 
           # Verify signature & versionCode when Android build-tools are present
           APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name "apksigner" 2>/dev/null | sort -V | tail -n 1)
@@ -175,7 +191,9 @@ jobs:
         with:
           tag_name: v${{ steps.versioning.outputs.version_name }}
           name: ${{ steps.package_apk.outputs.app_name }} v${{ steps.versioning.outputs.version_name }}
-          files: ${{ steps.package_apk.outputs.apk_path }}
+          files: |
+            ${{ steps.package_apk.outputs.apk_path }}
+            ${{ steps.package_apk.outputs.metadata_path }}
           draft: false
           prerelease: false
           make_latest: true
@@ -183,9 +201,7 @@ jobs:
             ### ${{ steps.package_apk.outputs.app_name }} - Release v${{ steps.versioning.outputs.version_name }}
 
             - **Download APK**: `${{ steps.package_apk.outputs.apk_name }}`
-            - **Version Code**: `${{ steps.versioning.outputs.version_code }}`
-            - **SHA-256**: `${{ steps.package_apk.outputs.apk_sha256 }}`
-            - **Direct Update Ready**: Signed with the persistent release certificate and monotonic `versionCode` so you can install directly over any previous version without uninstalling first.
+            - **Direct Update Ready**: Signed with the persistent release certificate so you can install directly over any previous version without uninstalling first.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -363,6 +363,9 @@ internal class FluffyPremiumAdminDelegate(
             result.onSuccess {
                 val now = System.currentTimeMillis()
                 val cleanReason = if (approve) "" else rejectionReason.trim().take(300)
+                val wasApproved = vm.adminDriveAccessRequests.value
+                    .firstOrNull { it.userId == targetUserId }
+                    ?.parsedStatus == PremiumRequestStatus.APPROVED
                 vm.adminDriveAccessRequests.value = vm.adminDriveAccessRequests.value.map { item ->
                     if (item.userId == targetUserId) {
                         item.copy(
@@ -377,6 +380,9 @@ internal class FluffyPremiumAdminDelegate(
                     if (approve) {
                         if (vm.isArabic.value) "تمت الموافقة على دعوة Google Drive للمستخدم ✓"
                         else "Google Drive invite request approved ✓"
+                    } else if (wasApproved) {
+                        if (vm.isArabic.value) "تم سحب ترخيص Google Drive من الحساب"
+                        else "Google Drive access revoked for account"
                     } else {
                         if (vm.isArabic.value) "تم رفض طلب Google Drive"
                         else "Google Drive request declined"

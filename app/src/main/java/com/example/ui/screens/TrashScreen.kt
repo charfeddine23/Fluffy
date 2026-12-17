@@ -53,6 +53,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -126,9 +127,14 @@ fun TrashScreen(
     val displayedNotes = remember(trashedNotes, searchQuery, sortOrder) {
         val q = searchQuery.trim().lowercase()
         val filtered = if (q.isEmpty()) trashedNotes else trashedNotes.filter { note ->
-            note.title.lowercase().contains(q) ||
-                NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
-                note.category.lowercase().contains(q)
+            if (note.isLocked) {
+                note.title.lowercase().contains(q) ||
+                    note.category.lowercase().contains(q)
+            } else {
+                note.title.lowercase().contains(q) ||
+                    NotePagesCodec.plainTextSnippet(note).lowercase().contains(q) ||
+                    note.category.lowercase().contains(q)
+            }
         }
         sortNotesList(filtered, sortOrder, respectPinnedFirst = false)
     }
@@ -198,6 +204,7 @@ fun TrashScreen(
                     ) {
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(44.dp)
                                 .testTag("trash_back_button")
                                 .liquidGlass(
@@ -254,7 +261,8 @@ fun TrashScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
                                 .testTag("trash_view_mode_toggle")
                                 .liquidGlass(isDark = isDark, tint = GlassTint.FROST, shape = CircleShape, borderWidth = 1.dp)
                                 .clickable { showViewMenu = true },
@@ -300,7 +308,8 @@ fun TrashScreen(
                     Box {
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(40.dp)
                                 .testTag("trash_sort_toggle")
                                 .liquidGlass(isDark = isDark, tint = GlassTint.FROST, shape = CircleShape, borderWidth = 1.dp)
                                 .clickable { showSortMenu = true },
@@ -744,7 +753,10 @@ private fun CleanTrashCard(
         customColorArgb = note.customColorArgb,
         backgroundId = note.backgroundId
     )
-    val snippet = remember(note.content, note.pagesJson) { NotePagesCodec.plainTextSnippet(note) }
+    val snippet = remember(note.content, note.pagesJson, note.isLocked, isArabic) {
+        if (note.isLocked) com.example.data.model.LockedNoteMask.maskedCardSnippet(isArabic)
+        else NotePagesCodec.plainTextSnippet(note)
+    }
 
     LiquidGlassCard(
         isDark = cardSurface.effectiveDark,
@@ -785,7 +797,7 @@ private fun CleanTrashCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = note.category,
+                    text = if (note.isLocked) "🔒 ${note.category}" else note.category,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = cardSurface.accentColor

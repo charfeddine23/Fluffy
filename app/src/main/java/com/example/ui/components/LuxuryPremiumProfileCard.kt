@@ -81,6 +81,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1140,7 +1141,12 @@ fun AdminConsoleDialog(
                         ),
                         Triple(
                             1,
-                            tr("دعوات Drive ($pendingDriveCount)", "Google Drive ($pendingDriveCount)", "Google Drive ($pendingDriveCount)", "Google Drive ($pendingDriveCount)"),
+                            tr(
+                                "Access Notice ($pendingDriveCount)",
+                                "Access Notice ($pendingDriveCount)",
+                                "Access Notice ($pendingDriveCount)",
+                                "Access Notice ($pendingDriveCount)"
+                            ),
                             amber
                         )
                     )
@@ -1602,6 +1608,7 @@ fun AdminPremiumRequestsCard(
                                             onClick = { onDeleteRequest(req.userId) },
                                             enabled = reviewingUserId == null,
                                             modifier = Modifier
+                                                .minimumInteractiveComponentSize()
                                                 .size(34.dp)
                                                 .testTag("admin_delete_request_${req.userId}")
                                         ) {
@@ -1908,6 +1915,7 @@ fun AdminPremiumRequestsCard(
                                         onClick = { onRemoveSecondaryAdmin(adminEntry.email) },
                                         enabled = !isManagingAdmins,
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .size(32.dp)
                                             .testTag("admin_remove_admin_${adminEntry.email}")
                                     ) {
@@ -1990,7 +1998,30 @@ fun AdminDriveRequestsCard(
 
     val expandedRejectUserIds = remember { mutableStateMapOf<String, Boolean>() }
     val rejectReasonsByUser = remember { mutableStateMapOf<String, String>() }
+    var selectedTab by remember { mutableStateOf(AdminRequestFilterTab.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
+
     val pendingCount = requests.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+    val approvedCount = requests.count { it.parsedStatus == PremiumRequestStatus.APPROVED }
+    val rejectedCount = requests.count { it.parsedStatus == PremiumRequestStatus.REJECTED || it.parsedStatus == PremiumRequestStatus.NONE }
+
+    val filteredRequests = remember(requests, selectedTab, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        requests.filter { req ->
+            val st = req.parsedStatus
+            val matchesTab = when (selectedTab) {
+                AdminRequestFilterTab.ALL -> true
+                AdminRequestFilterTab.PENDING -> st == PremiumRequestStatus.PENDING
+                AdminRequestFilterTab.APPROVED -> st == PremiumRequestStatus.APPROVED
+                AdminRequestFilterTab.REJECTED -> st == PremiumRequestStatus.REJECTED || st == PremiumRequestStatus.NONE
+            }
+            val matchesQuery = q.isBlank() ||
+                req.userEmail.lowercase().contains(q) ||
+                req.displayName.lowercase().contains(q) ||
+                req.note.lowercase().contains(q)
+            matchesTab && matchesQuery
+        }
+    }
 
     Box(
         modifier = modifier
@@ -2047,10 +2078,10 @@ fun AdminDriveRequestsCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = tr(
-                                "طلبات دعوة Google Drive",
-                                "Invitations Google Drive",
-                                "Google Drive Invite Requests",
-                                "Isutaren n Google Drive"
+                                "Access Notice • طلبات Google Drive",
+                                "Access Notice • Google Drive",
+                                "Access Notice • Google Drive",
+                                "Access Notice • Google Drive"
                             ),
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -2058,10 +2089,10 @@ fun AdminDriveRequestsCard(
                         )
                         Text(
                             text = tr(
-                                "قبول أو رفض طلبات الوصول إلى ميزة Invite only",
-                                "Accepter ou refuser les demandes d'accès Drive",
-                                "Review user requests for Invite only Drive access",
-                                "Qbel neɣ agi isutaren n Google Drive"
+                                "موافقة أو سحب ترخيص Google Drive وحذف الطلبات (Invite only)",
+                                "Approuver, révoquer l'accès ou supprimer les demandes",
+                                "Approve, revoke access, or delete Invite only Drive requests",
+                                "Qbel, kkes tasiregt neɣ kkes isutaren n Google Drive"
                             ),
                             fontSize = 11.5.sp,
                             color = metaColor
@@ -2071,30 +2102,101 @@ fun AdminDriveRequestsCard(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (pendingCount > 0) gold.copy(alpha = 0.20f) else emeraldBase.copy(alpha = 0.16f))
-                            .border(
-                                1.dp,
-                                if (pendingCount > 0) gold.copy(alpha = 0.55f) else emerald.copy(alpha = 0.45f),
-                                CircleShape
-                            )
+                            .background(gold.copy(alpha = 0.18f))
+                            .border(1.dp, gold.copy(alpha = 0.52f), CircleShape)
                             .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .testTag("admin_drive_invite_only_badge")
                     ) {
                         Text(
-                            text = if (pendingCount > 0) {
-                                if (isArabic) "$pendingCount معلق" else "$pendingCount Pending"
-                            } else {
-                                "${requests.size}"
-                            },
-                            fontSize = 11.sp,
+                            text = "Invite only",
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (pendingCount > 0) (if (effectiveDark) goldBright else Color(0xFF92400E)) else emerald
+                            color = if (effectiveDark) goldBright else Color(0xFF92400E)
                         )
                     }
                 }
 
+                // Filter Tabs: All / Pending / Approved / Rejected
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val tabItems = listOf(
+                        Triple(AdminRequestFilterTab.ALL, if (isArabic) "الكل (${requests.size})" else "All (${requests.size})", emerald),
+                        Triple(AdminRequestFilterTab.PENDING, if (isArabic) "معلّق ($pendingCount)" else "Pending ($pendingCount)", gold),
+                        Triple(AdminRequestFilterTab.APPROVED, if (isArabic) "مرخّص ($approvedCount)" else "Approved ($approvedCount)", emerald),
+                        Triple(AdminRequestFilterTab.REJECTED, if (isArabic) "مسحوب/مرفوض ($rejectedCount)" else "Revoked ($rejectedCount)", rose)
+                    )
+                    tabItems.forEach { (tab, label, tint) ->
+                        val active = selectedTab == tab
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 34.dp)
+                                .testTag("admin_drive_filter_${tab.id}")
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) tint.copy(alpha = 0.22f)
+                                    else metaColor.copy(alpha = 0.08f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (active) tint.copy(alpha = 0.65f) else metaColor.copy(alpha = 0.18f),
+                                    CircleShape
+                                )
+                                .clickable { selectedTab = tab }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (active) tint else metaColor
+                            )
+                        }
+                    }
+                }
+
+                if (requests.isNotEmpty()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null, tint = metaColor, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = null, tint = metaColor, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        placeholder = {
+                            Text(
+                                text = tr("بحث بالبريد أو الاسم...", "Rechercher par e-mail...", "Search by email or name...", "Nadi s imayl..."),
+                                fontSize = 12.sp,
+                                color = metaColor.copy(alpha = 0.7f)
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = gold,
+                            unfocusedBorderColor = metaColor.copy(alpha = 0.25f),
+                            focusedTextColor = textColor,
+                            unfocusedTextColor = textColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_drive_requests_search_input")
+                    )
+                }
+
                 HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
 
-                if (requests.isEmpty()) {
+                if (filteredRequests.isEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2112,9 +2214,9 @@ fun AdminDriveRequestsCard(
                         )
                         Text(
                             text = tr(
-                                "لا توجد طلبات دعوة Google Drive حالياً",
-                                "Aucune demande Google Drive pour le moment",
-                                "No Google Drive invite requests yet",
+                                "لا توجد طلبات دعوة Google Drive مطابقة حالياً",
+                                "Aucune demande Google Drive correspondante",
+                                "No matching Google Drive invite requests",
                                 "Ulac isutaren n Google Drive tura"
                             ),
                             fontSize = 12.sp,
@@ -2123,7 +2225,7 @@ fun AdminDriveRequestsCard(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        requests.forEach { req ->
+                        filteredRequests.forEach { req ->
                             val status = req.parsedStatus
                             val isBusy = reviewingUserId == req.userId
                             val rejectExpanded = expandedRejectUserIds[req.userId] == true
@@ -2210,6 +2312,7 @@ fun AdminDriveRequestsCard(
                                             onClick = { onDeleteRequest(req.userId) },
                                             enabled = reviewingUserId == null,
                                             modifier = Modifier
+                                                .minimumInteractiveComponentSize()
                                                 .size(34.dp)
                                                 .testTag("admin_delete_drive_request_${req.userId}")
                                         ) {
@@ -2341,7 +2444,11 @@ fun AdminDriveRequestsCard(
                                             )
                                             Spacer(Modifier.width(4.dp))
                                             Text(
-                                                text = tr("رفض", "Refuser", "Reject", "Agi"),
+                                                text = if (status == PremiumRequestStatus.APPROVED) {
+                                                    tr("سحب الترخيص", "Révoquer l'accès", "Revoke Access", "Kkes tasiregt")
+                                                } else {
+                                                    tr("رفض", "Refuser", "Reject", "Agi")
+                                                },
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = rose

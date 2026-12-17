@@ -298,4 +298,74 @@ class SecurityAndUpdateHardeningTest {
         composeRule.waitForIdle()
         assertEquals("9876", submittedPasskey)
     }
+
+    @Test
+    fun appUpdateManager_parsesUpdateMetadataJsonAndRejectsMalformedHash() {
+        val validHex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        val json = """{"versionName":"1.2.0","versionCode":1050,"sha256":"$validHex"}"""
+        val (code, sha) = AppUpdateManager.parseMetadataJson(json)
+        assertEquals(1050, code)
+        assertEquals(validHex, sha)
+
+        val badJson = """{"versionCode":0,"sha256":"short-hash"}"""
+        val (badCode, badSha) = AppUpdateManager.parseMetadataJson(badJson)
+        assertNull(badCode)
+        assertNull(badSha)
+    }
+
+    @Test
+    fun audioStorageManager_cleansOrphanedAudioFilesAndPreservesReferencedOnes() {
+        val orphaned = com.example.data.storage.AudioStorageManager.createNewRecordingFile(app, "wav").apply {
+            writeText("orphan")
+        }
+        val referenced = com.example.data.storage.AudioStorageManager.createNewRecordingFile(app, "wav").apply {
+            writeText("keep")
+        }
+        val remainingNote = com.example.data.model.NoteEntity(
+            id = 1L,
+            title = "Voice Note",
+            content = "",
+            audioFilePath = referenced.absolutePath
+        )
+
+        com.example.data.storage.AudioStorageManager.cleanupOrphanedAudioFiles(
+            context = app,
+            candidatePaths = listOf(orphaned.absolutePath, referenced.absolutePath),
+            remainingNotes = listOf(remainingNote)
+        )
+
+        assertFalse("Orphaned internal audio file must be deleted", orphaned.exists())
+        assertTrue("Referenced internal audio file must be preserved", referenced.exists())
+        referenced.delete()
+    }
+
+    @Test
+    fun scannerRepository_clearAllWorkspaceDataWipesDocsAndPrefs() {
+        val docsDir = File(app.filesDir, "scanner_docs").apply { mkdirs() }
+        val dummyDoc = File(docsDir, "doc_page.jpg").apply { writeText("scan") }
+        val prefs = app.getSharedPreferences("fluffy_scanner_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString("test_key", "sensitive").commit()
+
+        runBlocking {
+            com.charfeddine.fluffy.scanner.data.repository.ScannerRepository.clearAllWorkspaceData(app)
+        }
+
+        assertFalse("Scanner document file must be deleted on workspace wipe", dummyDoc.exists())
+        assertFalse("Scanner prefs must be cleared on workspace wipe", prefs.contains("test_key"))
+    }
+
+    @Test
+    fun driveAutoBackupGate_blocksEnablingAutoBackupWithoutApproval() {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertFalse(vm.isAdminUser.value)
+        assertNull(vm.ownDriveAccessRequest.value)
+        vm.setDriveAutoBackupEnabled(true)
+
+        assertFalse(
+            "Drive auto-backup must remain disabled when Drive access is not approved",
+            vm.driveBackupState.value.autoBackupEnabled
+        )
+    }
 }

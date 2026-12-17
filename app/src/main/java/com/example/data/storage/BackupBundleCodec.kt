@@ -267,8 +267,10 @@ internal object BackupBundleCodec {
         }
 
         val jsonText = root.toString(2)
-        val localBackupFile = File(subDir(context, BACKUPS_DIR), FULL_BACKUP_FILE)
-        atomicWriteUtf8(localBackupFile, jsonText)
+        runCatching {
+            val legacyBackupFile = File(subDir(context, BACKUPS_DIR), FULL_BACKUP_FILE)
+            if (legacyBackupFile.exists()) legacyBackupFile.delete()
+        }
         jsonText
     }
 

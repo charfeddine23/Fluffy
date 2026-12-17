@@ -8,6 +8,7 @@ import com.example.data.repository.GoogleDriveBackupRepository
 import com.example.data.repository.HeavyNoteDriveSyncManager
 import com.example.data.repository.ScannerDriveSyncManager
 import com.example.data.storage.AudioCloudPolicy
+import com.example.data.storage.AudioStorageManager
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.data.storage.NoteImageStorageManager
 import com.example.reminders.NoteReminderScheduler
@@ -29,15 +30,45 @@ internal class FluffyAuthCloudSyncDelegate(
 ) {
 
     suspend fun purgeExpiredTrashNotes() = withContext(Dispatchers.IO) {
+        val app = vm.getApplication<Application>()
         val cutoff = System.currentTimeMillis() - FluffyViewModel.TRASH_RETENTION_MILLIS
         val expired = vm.repository.getExpiredTrashNotes(cutoff)
         if (expired.isNotEmpty()) {
-            expired.forEach { NoteReminderScheduler.cancelReminder(vm.getApplication(), it.id) }
+            val candidateImages = expired.flatMap { NoteImageStorageManager.extractImagePaths(it) }.distinct()
+            val candidateAudio = expired.mapNotNull { it.audioFilePath.trim().takeIf { p -> p.isNotEmpty() } }.distinct()
+            expired.forEach {
+                NoteReminderScheduler.cancelReminder(app, it.id)
+                if (it.syncId.isNotBlank()) {
+                    vm.noteVersionDao.deleteVersionsForSyncId(it.syncId)
+                }
+            }
             vm.repository.deleteExpiredTrash(cutoff)
+            if (candidateImages.isNotEmpty() || candidateAudio.isNotEmpty()) {
+                val remainingNotes = vm.repository.getAllNotesOnce()
+                val remainingVaultMeta = vm.vaultDao.getAllVaultItemsOnce().mapNotNull {
+                    LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
+                }
+                if (candidateImages.isNotEmpty()) {
+                    NoteImageStorageManager.cleanupOrphanedImages(
+                        context = app,
+                        candidatePaths = candidateImages,
+                        remainingNotes = remainingNotes,
+                        remainingVaultMetaNotes = remainingVaultMeta
+                    )
+                }
+                if (candidateAudio.isNotEmpty()) {
+                    AudioStorageManager.cleanupOrphanedAudioFiles(
+                        context = app,
+                        candidatePaths = candidateAudio,
+                        remainingNotes = remainingNotes,
+                        remainingVaultMetaNotes = remainingVaultMeta
+                    )
+                }
+            }
             val expiredSyncIds = expired.mapNotNull { it.syncId.takeIf { s -> s.isNotBlank() } }
             if (expiredSyncIds.isNotEmpty()) {
                 HeavyNoteDriveSyncManager.deleteHeavyNotesFromDriveNowOrSchedule(
-                    vm.getApplication(),
+                    app,
                     expiredSyncIds
                 )
             }
@@ -45,7 +76,7 @@ internal class FluffyAuthCloudSyncDelegate(
             if (uid != null) {
                 expired.forEach { note ->
                     if (note.syncId.isNotBlank()) {
-                        runCatching { FirebaseSyncRepository.deleteNote(vm.getApplication(), uid, note.syncId) }
+                        runCatching { FirebaseSyncRepository.deleteNote(app, uid, note.syncId) }
                     }
                 }
             }
@@ -634,10 +665,11 @@ internal class FluffyAuthCloudSyncDelegate(
                 vm.vaultDao.deleteAllVaultItems()
                 vm.noteVersionDao.deleteAllVersions()
                 LocalDeviceStorageManager.clearAccountWorkspaceData(app)
+                com.charfeddine.fluffy.scanner.data.repository.ScannerRepository.clearAllWorkspaceData(app)
                 GoogleDriveBackupScheduler.cancelAll(app)
                 GoogleDriveBackupRepository.clearAccountDrivePrefs(vm.prefs)
-                ScannerDriveSyncManager.clearSyncMappingKeepPendingDeletes(app)
-                HeavyNoteDriveSyncManager.clearSyncMappingKeepPendingDeletes(app)
+                ScannerDriveSyncManager.clearAllSyncState(app)
+                HeavyNoteDriveSyncManager.clearAllSyncState(app)
                 runCatching { FluffyWidgetCache.syncFromNotes(app, emptyList()) }
                 vm.lastAppliedRemoteSettingsAt = 0L
                 vm.commitPrefsIo {
@@ -670,6 +702,7 @@ internal class FluffyAuthCloudSyncDelegate(
         vm.isVaultUnlockedForSession.value = false
         vm.vaultSessionId.value += 1L
         vm.pendingLockedNoteUnlock.value = null
+        vm.pendingLockedNoteRemovesLock.value = false
         vm.vaultSortOrderIds.value = emptyList()
         vm.vaultMetaRevision.value += 1L
         vm.profileFirstName.value = ""

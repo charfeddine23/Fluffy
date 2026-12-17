@@ -321,9 +321,9 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            LaunchedEffect(pendingExternalPdf, isAppLocked) {
+            LaunchedEffect(pendingExternalPdf, isAppLocked, currentUser, isGuestMode) {
                 val targetUri = pendingExternalPdf ?: return@LaunchedEffect
-                if (!isAppLocked) {
+                if (!isAppLocked && (currentUser != null || isGuestMode)) {
                     pendingExternalPdfUri.value = null
                     isExternalPdfSessionActive = true
                     viewModel.openScannerHub()
@@ -336,10 +336,12 @@ class MainActivity : FragmentActivity() {
                 if (isAppLocked) return@LaunchedEffect
                 when (share) {
                     is IncomingSharePayload.PdfShare -> {
-                        pendingIncomingShare.value = null
-                        isExternalPdfSessionActive = true
-                        viewModel.openScannerHub()
-                        scannerViewModel.openExternalPdfUri(share.uri, isArabic = isArabic)
+                        if (currentUser != null || isGuestMode) {
+                            pendingIncomingShare.value = null
+                            isExternalPdfSessionActive = true
+                            viewModel.openScannerHub()
+                            scannerViewModel.openExternalPdfUri(share.uri, isArabic = isArabic)
+                        }
                     }
                     is IncomingSharePayload.TextShare -> {
                         if (currentUser != null || isGuestMode) {
@@ -431,8 +433,8 @@ class MainActivity : FragmentActivity() {
                         } else {
                             val currentEditingNote = editingNote
                             val activeScreen = when {
-                                isScannerHubOpen && (currentUser != null || isGuestMode || isExternalPdfSessionActive) -> FluffyScreenState.ScannerHub
                                 currentUser == null && !isGuestMode -> FluffyScreenState.Welcome
+                                isScannerHubOpen && (currentUser != null || isGuestMode || isExternalPdfSessionActive) -> FluffyScreenState.ScannerHub
                                 isVaultOpen -> FluffyScreenState.Vault
                                 isScannerHubOpen -> FluffyScreenState.ScannerHub
                                 currentEditingNote != null -> FluffyScreenState.Editor(currentEditingNote)

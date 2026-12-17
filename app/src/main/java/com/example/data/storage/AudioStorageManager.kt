@@ -258,4 +258,36 @@ object AudioStorageManager {
                 durationSec = dur
             )
         }
+
+    fun isInternalAudioFile(context: Context, path: String): Boolean {
+        if (path.isBlank() || path.startsWith("content://") || path.startsWith("file://")) return false
+        return runCatching {
+            val dirPath = audioDir(context).canonicalPath
+            val filePath = File(path).canonicalPath
+            filePath.startsWith("$dirPath${File.separator}")
+        }.getOrDefault(false)
+    }
+
+    fun cleanupOrphanedAudioFiles(
+        context: Context,
+        candidatePaths: Collection<String>,
+        remainingNotes: List<NoteEntity>,
+        remainingVaultMetaNotes: List<NoteEntity> = emptyList()
+    ) {
+        if (candidatePaths.isEmpty()) return
+        val appContext = context.applicationContext
+        val referenced = HashSet<String>()
+        remainingNotes.forEach { n ->
+            n.audioFilePath.trim().takeIf { it.isNotEmpty() }?.let { referenced.add(it) }
+        }
+        remainingVaultMetaNotes.forEach { n ->
+            n.audioFilePath.trim().takeIf { it.isNotEmpty() }?.let { referenced.add(it) }
+        }
+        candidatePaths.forEach { raw ->
+            val clean = raw.trim()
+            if (clean.isNotEmpty() && clean !in referenced && isInternalAudioFile(appContext, clean)) {
+                runCatching { File(clean).delete() }
+            }
+        }
+    }
 }

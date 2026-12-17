@@ -11,6 +11,7 @@ import com.example.data.repository.CloudSyncStatus
 import com.example.data.repository.FirebaseSyncRepository
 import com.example.data.repository.HeavyNoteDriveSyncManager
 import com.example.data.storage.AudioCloudPolicy
+import com.example.data.storage.AudioStorageManager
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.data.storage.NoteImageStorageManager
 import com.example.reminders.NoteReminderScheduler
@@ -227,6 +228,7 @@ internal class FluffyNotesCrudDelegate(
             val saved = withContext(Dispatchers.IO + NonCancellable) {
                 vm.noteSaveMutex.withLock {
                     val current = vm.editingNote.value ?: return@withContext null
+                    val previousAudioPath = current.audioFilePath.trim()
                     val ensuredSyncId = current.syncId.ifBlank { UUID.randomUUID().toString() }
                     val targetSortOrder = if (current.id == 0L) {
                         vm.repository.getMinSortOrder() - 1000L
@@ -255,6 +257,18 @@ internal class FluffyNotesCrudDelegate(
                     )
                     val id = vm.repository.insertOrUpdate(updatedNote)
                     val persisted = if (current.id == 0L && id > 0) updatedNote.copy(id = id) else updatedNote
+                    if (previousAudioPath.isNotEmpty() && previousAudioPath != audioFilePath.trim()) {
+                        val app = vm.getApplication<Application>()
+                        val remainingVaultMeta = vm.vaultDao.getAllVaultItemsOnce().mapNotNull {
+                            LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
+                        }
+                        AudioStorageManager.cleanupOrphanedAudioFiles(
+                            context = app,
+                            candidatePaths = listOf(previousAudioPath),
+                            remainingNotes = vm.repository.getAllNotesOnce(),
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
                     if (persisted.reminderAt > System.currentTimeMillis() && !persisted.isDeleted) {
                         NoteReminderScheduler.scheduleReminder(vm.getApplication(), persisted.id, persisted.reminderAt, persisted.syncId)
                     } else if (persisted.reminderAt <= 0L && persisted.id > 0L) {
@@ -305,6 +319,7 @@ internal class FluffyNotesCrudDelegate(
             val saved = withContext(Dispatchers.IO + NonCancellable) {
                 vm.noteSaveMutex.withLock {
                     val current = vm.editingNote.value ?: return@withContext null
+                    val previousAudioPath = current.audioFilePath.trim()
                     val ensuredSyncId = current.syncId.ifBlank { UUID.randomUUID().toString() }
                     val targetSortOrder = if (current.id == 0L) {
                         vm.repository.getMinSortOrder() - 1000L
@@ -333,6 +348,18 @@ internal class FluffyNotesCrudDelegate(
                     )
                     val id = vm.repository.insertOrUpdate(updatedNote)
                     val persisted = if (current.id == 0L && id > 0) updatedNote.copy(id = id) else updatedNote
+                    if (previousAudioPath.isNotEmpty() && previousAudioPath != audioFilePath.trim()) {
+                        val app = vm.getApplication<Application>()
+                        val remainingVaultMeta = vm.vaultDao.getAllVaultItemsOnce().mapNotNull {
+                            LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
+                        }
+                        AudioStorageManager.cleanupOrphanedAudioFiles(
+                            context = app,
+                            candidatePaths = listOf(previousAudioPath),
+                            remainingNotes = vm.repository.getAllNotesOnce(),
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
                     if (persisted.reminderAt > System.currentTimeMillis() && !persisted.isDeleted) {
                         NoteReminderScheduler.scheduleReminder(vm.getApplication(), persisted.id, persisted.reminderAt, persisted.syncId)
                     } else if (persisted.reminderAt <= 0L && persisted.id > 0L) {
@@ -519,21 +546,33 @@ internal class FluffyNotesCrudDelegate(
             withContext(Dispatchers.IO) {
                 val app = vm.getApplication<Application>()
                 val candidateImages = NoteImageStorageManager.extractImagePaths(note)
+                val candidateAudio = note.audioFilePath.trim().takeIf { it.isNotEmpty() }?.let(::listOf).orEmpty()
                 NoteReminderScheduler.cancelReminder(app, note.id)
                 vm.repository.deleteNote(note)
                 if (note.syncId.isNotBlank()) {
                     vm.noteVersionDao.deleteVersionsForSyncId(note.syncId)
                 }
-                if (candidateImages.isNotEmpty()) {
+                if (candidateImages.isNotEmpty() || candidateAudio.isNotEmpty()) {
+                    val remainingNotes = vm.repository.getAllNotesOnce()
                     val remainingVaultMeta = vm.vaultDao.getAllVaultItemsOnce().mapNotNull {
                         LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
                     }
-                    NoteImageStorageManager.cleanupOrphanedImages(
-                        context = app,
-                        candidatePaths = candidateImages,
-                        remainingNotes = vm.repository.getAllNotesOnce(),
-                        remainingVaultMetaNotes = remainingVaultMeta
-                    )
+                    if (candidateImages.isNotEmpty()) {
+                        NoteImageStorageManager.cleanupOrphanedImages(
+                            context = app,
+                            candidatePaths = candidateImages,
+                            remainingNotes = remainingNotes,
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
+                    if (candidateAudio.isNotEmpty()) {
+                        AudioStorageManager.cleanupOrphanedAudioFiles(
+                            context = app,
+                            candidatePaths = candidateAudio,
+                            remainingNotes = remainingNotes,
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
                 }
             }
             syncNoteDeleteIfSignedIn(note.syncId)
@@ -547,6 +586,7 @@ internal class FluffyNotesCrudDelegate(
                 val app = vm.getApplication<Application>()
                 val items = vm.repository.getTrashedNotesOnce()
                 val candidateImages = items.flatMap { NoteImageStorageManager.extractImagePaths(it) }.distinct()
+                val candidateAudio = items.mapNotNull { it.audioFilePath.trim().takeIf { p -> p.isNotEmpty() } }.distinct()
                 items.forEach {
                     NoteReminderScheduler.cancelReminder(app, it.id)
                     if (it.syncId.isNotBlank()) {
@@ -554,16 +594,27 @@ internal class FluffyNotesCrudDelegate(
                     }
                 }
                 vm.repository.emptyTrash()
-                if (candidateImages.isNotEmpty()) {
+                if (candidateImages.isNotEmpty() || candidateAudio.isNotEmpty()) {
+                    val remainingNotes = vm.repository.getAllNotesOnce()
                     val remainingVaultMeta = vm.vaultDao.getAllVaultItemsOnce().mapNotNull {
                         LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
                     }
-                    NoteImageStorageManager.cleanupOrphanedImages(
-                        context = app,
-                        candidatePaths = candidateImages,
-                        remainingNotes = vm.repository.getAllNotesOnce(),
-                        remainingVaultMetaNotes = remainingVaultMeta
-                    )
+                    if (candidateImages.isNotEmpty()) {
+                        NoteImageStorageManager.cleanupOrphanedImages(
+                            context = app,
+                            candidatePaths = candidateImages,
+                            remainingNotes = remainingNotes,
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
+                    if (candidateAudio.isNotEmpty()) {
+                        AudioStorageManager.cleanupOrphanedAudioFiles(
+                            context = app,
+                            candidatePaths = candidateAudio,
+                            remainingNotes = remainingNotes,
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
                 }
                 items
             }
@@ -849,20 +900,35 @@ internal class FluffyNotesCrudDelegate(
             withContext(Dispatchers.IO) {
                 val app = vm.getApplication<Application>()
                 val candidateImages = notes.flatMap { NoteImageStorageManager.extractImagePaths(it) }.distinct()
+                val candidateAudio = notes.mapNotNull { it.audioFilePath.trim().takeIf { p -> p.isNotEmpty() } }.distinct()
                 notes.forEach { note ->
                     NoteReminderScheduler.cancelReminder(app, note.id)
+                    if (note.syncId.isNotBlank()) {
+                        vm.noteVersionDao.deleteVersionsForSyncId(note.syncId)
+                    }
                     vm.repository.deleteNote(note)
                 }
-                if (candidateImages.isNotEmpty()) {
+                if (candidateImages.isNotEmpty() || candidateAudio.isNotEmpty()) {
+                    val remainingNotes = vm.repository.getAllNotesOnce()
                     val remainingVaultMeta = vm.vaultDao.getAllVaultItemsOnce().mapNotNull {
                         LocalDeviceStorageManager.loadVaultNoteMetadata(app, it.id)
                     }
-                    NoteImageStorageManager.cleanupOrphanedImages(
-                        context = app,
-                        candidatePaths = candidateImages,
-                        remainingNotes = vm.repository.getAllNotesOnce(),
-                        remainingVaultMetaNotes = remainingVaultMeta
-                    )
+                    if (candidateImages.isNotEmpty()) {
+                        NoteImageStorageManager.cleanupOrphanedImages(
+                            context = app,
+                            candidatePaths = candidateImages,
+                            remainingNotes = remainingNotes,
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
+                    if (candidateAudio.isNotEmpty()) {
+                        AudioStorageManager.cleanupOrphanedAudioFiles(
+                            context = app,
+                            candidatePaths = candidateAudio,
+                            remainingNotes = remainingNotes,
+                            remainingVaultMetaNotes = remainingVaultMeta
+                        )
+                    }
                 }
             }
             val syncIds = notes.mapNotNull { it.syncId.takeIf { s -> s.isNotBlank() } }

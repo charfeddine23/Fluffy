@@ -390,6 +390,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val pendingLockedNoteUnlock = MutableStateFlow<NoteEntity?>(null)
+    internal val pendingLockedNoteRemovesLock = MutableStateFlow(false)
     val editorExternalSyncNonce = MutableStateFlow(0L)
 
     init {
@@ -511,7 +512,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
         }
-        checkForUpdates(isManual = false)
+        if (!android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            checkForUpdates(isManual = false)
+        }
     }
 
     // --- Theme, Appearance, Language & Profile ---
@@ -733,19 +736,38 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun requestOpenNote(note: NoteEntity) {
         if (note.isLocked) {
+            pendingLockedNoteRemovesLock.value = false
             pendingLockedNoteUnlock.value = note
         } else {
             openExistingNote(note)
         }
     }
 
+    fun requestToggleNoteLock(note: NoteEntity) {
+        if (note.isLocked) {
+            pendingLockedNoteRemovesLock.value = true
+            pendingLockedNoteUnlock.value = note
+        } else {
+            toggleNoteLock(note)
+        }
+    }
+
     fun dismissPendingLockedNoteUnlock() {
         pendingLockedNoteUnlock.value = null
+        pendingLockedNoteRemovesLock.value = false
     }
 
     fun completeLockedNoteUnlock(note: NoteEntity) {
+        val shouldRemoveLock = pendingLockedNoteRemovesLock.value
         pendingLockedNoteUnlock.value = null
-        openExistingNote(note)
+        pendingLockedNoteRemovesLock.value = false
+        if (shouldRemoveLock) {
+            if (note.isLocked) {
+                toggleNoteLock(note)
+            }
+        } else {
+            openExistingNote(note)
+        }
     }
 
     fun closeEditor() {

@@ -722,6 +722,7 @@ fun SettingsDrawer(
                                         driveBackupState = driveBackupState,
                                         cardTileColor = cardTileColor,
                                         ownDriveRequest = ownDriveAccessRequest,
+                                        isAdminUser = isAdminUser,
                                         isSubmittingDriveRequest = isSubmittingDriveAccessRequest,
                                         onRequestDriveAccess = onRequestDriveAccess,
                                         onToggleDriveAutoBackup = onToggleDriveAutoBackup,

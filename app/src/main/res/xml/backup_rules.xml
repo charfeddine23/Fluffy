@@ -4,7 +4,8 @@
     <exclude domain="sharedpref" path="fluffy_scanner_vault_prefs.xml" />
     <exclude domain="sharedpref" path="fluffy_notes_vault_fallback_prefs.xml" />
     <exclude domain="sharedpref" path="fluffy_scanner_prefs.xml" />
-    <exclude domain="file" path="vault_raw" />
+    <exclude domain="file" path="fluffy_persistent_store" />
     <exclude domain="file" path="scanner_docs" />
+    <exclude domain="file" path="scanner_exports" />
     <exclude domain="database" path="." />
 </full-backup-content>

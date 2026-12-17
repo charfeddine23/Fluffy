@@ -40,6 +40,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -61,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.GlassTint
 import com.example.data.model.PremiumRequestStatus
@@ -84,6 +87,7 @@ fun GoogleDriveSettingsContent(
     onChangeAccount: () -> Unit,
     modifier: Modifier = Modifier,
     ownDriveRequest: DriveAccessRequestItem? = null,
+    isAdminUser: Boolean = false,
     isSubmittingDriveRequest: Boolean = false,
     onRequestDriveAccess: (String) -> Unit = {},
     cardShape: Shape = RoundedCornerShape(22.dp),
@@ -112,6 +116,9 @@ fun GoogleDriveSettingsContent(
     val appLanguage = LocalAppLanguage.current
 
     var requestNote by rememberSaveable { mutableStateOf("") }
+    var showInviteRequestDialog by remember { mutableStateOf(false) }
+    val requestStatus = ownDriveRequest?.parsedStatus ?: PremiumRequestStatus.NONE
+    val isDriveAccessApproved = isAdminUser || requestStatus == PremiumRequestStatus.APPROVED
 
     val formattedTime = remember(state.lastBackupAt, appLanguage) {
         if (state.lastBackupAt > 0L) {
@@ -415,232 +422,182 @@ fun GoogleDriveSettingsContent(
             }
         }
 
-        // 1B. Invite Only Notice & Request Access to Administrator Card
-        val requestStatus = ownDriveRequest?.parsedStatus ?: PremiumRequestStatus.NONE
-        LiquidGlassCard(
-            isDark = isDark,
-            tint = when (requestStatus) {
-                PremiumRequestStatus.APPROVED -> GlassTint.EMERALD
-                else -> GlassTint.FROST
-            },
-            shape = cardShape,
-            borderWidth = 1.1.dp,
-            customFill = surfaceFill,
-            testTag = "drive_invite_only_card",
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+        // Access Notice has been moved to Admin Console (no inline card inside Google Drive).
+        if (showInviteRequestDialog && !isDriveAccessApproved) {
+            Dialog(onDismissRequest = { showInviteRequestDialog = false }) {
+                LiquidGlassCard(
+                    isDark = isDark,
+                    tint = GlassTint.FROST,
+                    shape = cardShape,
+                    borderWidth = 1.2.dp,
+                    customFill = surfaceFill,
+                    testTag = "drive_invite_request_dialog",
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(amberTint.copy(alpha = if (effectiveDark) 0.18f else 0.13f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AdminPanelSettings,
-                                contentDescription = null,
-                                tint = amberTint,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Text(
-                            text = tr(
-                                "ملاحظة الوصول",
-                                "Accès Google Drive",
-                                "Access Notice",
-                                "Alɣu n unekcum"
-                            ),
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(amberTint.copy(alpha = 0.16f))
-                            .border(1.dp, amberTint.copy(alpha = 0.48f), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .testTag("drive_invite_only_badge")
-                    ) {
-                        Text(
-                            text = "Invite only",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = amberTint
-                        )
-                    }
-                }
-
-                Text(
-                    text = tr(
-                        "خدمة Google Drive متاحة حالياً بدعوة فقط (Invite only). يمكنك إرسال طلب إلى المشرف لإضافة بريدك وتفعيل الوصول.",
-                        "Google Drive est actuellement sur invitation uniquement (Invite only). Envoyez une demande à l'administrateur pour activer votre accès.",
-                        "Google Drive backup is currently Invite only. Send a request to the administrator to invite your Google account.",
-                        "Google Drive yella s usnebgi kan (Invite only). Azen asuter i unebdad iwakken ad yessermed amiḍan-ik."
-                    ),
-                    fontSize = 12.sp,
-                    color = metaColor,
-                    lineHeight = 17.sp
-                )
-
-                if (ownDriveRequest != null && requestStatus != PremiumRequestStatus.NONE) {
-                    val (statusLabel, statusTint) = when (requestStatus) {
-                        PremiumRequestStatus.PENDING -> tr(
-                            "حالة الطلب: قيد مراجعة المشرف",
-                            "Statut : en attente de l'administrateur",
-                            "Status: Pending administrator review",
-                            "Addad: Yettṛaǧu anebdad"
-                        ) to amberTint
-                        PremiumRequestStatus.APPROVED -> tr(
-                            "حالة الطلب: تمت الموافقة والدعوة ✓",
-                            "Statut : invitation approuvée ✓",
-                            "Status: Approved by administrator ✓",
-                            "Addad: Yettwaqbel ✓"
-                        ) to emeraldTint
-                        PremiumRequestStatus.REJECTED,
-                        PremiumRequestStatus.NONE -> tr(
-                            "حالة الطلب: تم الرفض",
-                            "Statut : refusé",
-                            "Status: Declined",
-                            "Addad: Yettwagi"
-                        ) to roseTint
-                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(statusTint.copy(alpha = if (effectiveDark) 0.14f else 0.10f))
-                            .border(1.dp, statusTint.copy(alpha = 0.34f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = statusLabel,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = statusTint
-                        )
-                        if (requestStatus == PremiumRequestStatus.REJECTED &&
-                            ownDriveRequest.rejectionReason.isNotBlank()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = ownDriveRequest.rejectionReason,
-                                fontSize = 11.sp,
-                                color = roseTint
+                                text = "Google Drive",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textColor
                             )
-                        } else if (ownDriveRequest.note.isNotBlank()) {
-                            Text(
-                                text = ownDriveRequest.note,
-                                fontSize = 11.sp,
-                                color = metaColor
-                            )
-                        }
-                    }
-                }
-
-                if (requestStatus != PremiumRequestStatus.APPROVED) {
-                    OutlinedTextField(
-                        value = requestNote,
-                        onValueChange = { if (it.length <= 500) requestNote = it },
-                        singleLine = true,
-                        enabled = !isSubmittingDriveRequest,
-                        placeholder = {
-                            Text(
-                                text = tr(
-                                    "ملاحظة اختيارية أو بريد Google للدعوة...",
-                                    "Note ou e-mail Google (optionnel)...",
-                                    "Optional note or Gmail for the administrator...",
-                                    "Tazmilt neɣ imayl Google..."
-                                ),
-                                fontSize = 12.sp,
-                                color = metaColor.copy(alpha = 0.7f)
-                            )
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = amberTint,
-                            unfocusedBorderColor = dividerColor,
-                            focusedTextColor = textColor,
-                            unfocusedTextColor = textColor
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("drive_request_note_input")
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("drive_request_admin_button")
-                            .clip(buttonShape)
-                            .background(amberTint.copy(alpha = if (effectiveDark) 0.18f else 0.13f))
-                            .border(1.dp, amberTint.copy(alpha = 0.44f), buttonShape)
-                            .clickable(
-                                enabled = !isSubmittingDriveRequest,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = true)
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(amberTint.copy(alpha = 0.16f))
+                                    .border(1.dp, amberTint.copy(alpha = 0.48f), CircleShape)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .testTag("drive_invite_only_badge")
                             ) {
-                                onRequestDriveAccess(requestNote.trim())
+                                Text(
+                                    text = "Invite only",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = amberTint
+                                )
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        if (isSubmittingDriveRequest) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = amberTint
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = null,
-                                tint = amberTint,
-                                modifier = Modifier.size(16.dp)
+                        }
+
+                        Text(
+                            text = tr(
+                                "خدمة Google Drive متاحة حالياً بدعوة فقط (Invite only). يمكنك إرسال طلب إلى المشرف لإضافة بريدك وتفعيل الوصول.",
+                                "Google Drive est actuellement sur invitation uniquement (Invite only). Envoyez une demande à l'administrateur pour activer votre accès.",
+                                "Google Drive backup is currently Invite only. Send a request to the administrator to invite your Google account.",
+                                "Google Drive yella s usnebgi kan (Invite only). Azen asuter i unebdad iwakken ad yessermed amiḍan-ik."
+                            ),
+                            fontSize = 12.sp,
+                            color = metaColor,
+                            lineHeight = 17.sp
+                        )
+
+                        if (ownDriveRequest != null && requestStatus != PremiumRequestStatus.NONE) {
+                            val (statusLabel, statusTint) = when (requestStatus) {
+                                PremiumRequestStatus.PENDING -> tr(
+                                    "حالة الطلب: قيد مراجعة المشرف",
+                                    "Statut : en attente de l'administrateur",
+                                    "Status: Pending administrator review",
+                                    "Addad: Yettṛaǧu anebdad"
+                                ) to amberTint
+                                PremiumRequestStatus.APPROVED -> tr(
+                                    "حالة الطلب: تمت الموافقة والدعوة ✓",
+                                    "Statut : invitation approuvée ✓",
+                                    "Status: Approved by administrator ✓",
+                                    "Addad: Yettwaqbel ✓"
+                                ) to emeraldTint
+                                PremiumRequestStatus.REJECTED,
+                                PremiumRequestStatus.NONE -> tr(
+                                    "حالة الطلب: تم الرفض / سحب الترخيص",
+                                    "Statut : refusé ou révoqué",
+                                    "Status: Declined / Revoked",
+                                    "Addad: Yettwagi"
+                                ) to roseTint
+                            }
+                            Text(
+                                text = statusLabel,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = statusTint
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (requestStatus == PremiumRequestStatus.PENDING) {
-                                tr(
-                                    "تحديث الطلب للمشرف",
-                                    "Mettre à jour la demande",
-                                    "Update Request to Administrator",
-                                    "Smuynet asuter i unebdad"
+
+                        OutlinedTextField(
+                            value = requestNote,
+                            onValueChange = { if (it.length <= 500) requestNote = it },
+                            singleLine = true,
+                            enabled = !isSubmittingDriveRequest,
+                            placeholder = {
+                                Text(
+                                    text = tr(
+                                        "ملاحظة اختيارية أو بريد Google للدعوة...",
+                                        "Note ou e-mail Google (optionnel)...",
+                                        "Optional note or Gmail for the administrator...",
+                                        "Tazmilt neɣ imayl Google..."
+                                    ),
+                                    fontSize = 12.sp,
+                                    color = metaColor.copy(alpha = 0.7f)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = amberTint,
+                                unfocusedBorderColor = dividerColor,
+                                focusedTextColor = textColor,
+                                unfocusedTextColor = textColor
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("drive_request_note_input")
+                        )
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("drive_request_admin_button")
+                                .clip(buttonShape)
+                                .background(amberTint.copy(alpha = if (effectiveDark) 0.18f else 0.13f))
+                                .border(1.dp, amberTint.copy(alpha = 0.44f), buttonShape)
+                                .clickable(
+                                    enabled = !isSubmittingDriveRequest,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = true)
+                                ) {
+                                    onRequestDriveAccess(requestNote.trim())
+                                    showInviteRequestDialog = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            if (isSubmittingDriveRequest) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = amberTint
                                 )
                             } else {
-                                tr(
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = null,
+                                    tint = amberTint,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = tr(
                                     "إرسال طلب إلى المشرف",
                                     "Envoyer une demande à l'administrateur",
                                     "Send Request to Administrator",
                                     "Azen asuter i unebdad"
+                                ),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = amberTint
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(onClick = { showInviteRequestDialog = false }) {
+                                Text(
+                                    text = tr("إغلاق", "Fermer", "Close", "Mdel"),
+                                    color = metaColor
                                 )
-                            },
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = amberTint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -704,7 +661,12 @@ fun GoogleDriveSettingsContent(
 
                 Switch(
                     checked = state.autoBackupEnabled,
-                    onCheckedChange = onToggleAutoBackup,
+                    onCheckedChange = { wantEnable ->
+                        if (!isDriveAccessApproved && wantEnable) {
+                            showInviteRequestDialog = true
+                        }
+                        onToggleAutoBackup(wantEnable)
+                    },
                     enabled = !state.isBusy && !state.isRestoring,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
@@ -712,7 +674,9 @@ fun GoogleDriveSettingsContent(
                         uncheckedThumbColor = metaColor,
                         uncheckedTrackColor = metaColor.copy(alpha = 0.25f)
                     ),
-                    modifier = Modifier.testTag(switchTestTag)
+                    modifier = Modifier
+                        .alpha(if (isDriveAccessApproved) 1f else 0.55f)
+                        .testTag(switchTestTag)
                 )
             }
         }
@@ -741,6 +705,7 @@ fun GoogleDriveSettingsContent(
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag(backupButtonTestTag)
+                            .alpha(if (isDriveAccessApproved) 1f else 0.58f)
                             .clip(buttonShape)
                             .background(emeraldBase.copy(alpha = if (effectiveDark) 0.18f else 0.12f))
                             .border(1.dp, emeraldBase.copy(alpha = 0.40f), buttonShape)
@@ -748,7 +713,10 @@ fun GoogleDriveSettingsContent(
                                 enabled = !state.isBusy && !state.isRestoring,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(bounded = true)
-                            ) { onBackupNow() }
+                            ) {
+                                if (!isDriveAccessApproved) showInviteRequestDialog = true
+                                onBackupNow()
+                            }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
@@ -761,7 +729,7 @@ fun GoogleDriveSettingsContent(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.Backup,
+                                imageVector = if (isDriveAccessApproved) Icons.Rounded.Backup else Icons.Rounded.Lock,
                                 contentDescription = null,
                                 tint = emeraldTint,
                                 modifier = Modifier.size(17.dp)
@@ -788,6 +756,7 @@ fun GoogleDriveSettingsContent(
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag(restoreButtonTestTag)
+                            .alpha(if (isDriveAccessApproved) 1f else 0.58f)
                             .clip(buttonShape)
                             .background(blueTint.copy(alpha = if (effectiveDark) 0.18f else 0.12f))
                             .border(1.dp, blueTint.copy(alpha = 0.40f), buttonShape)
@@ -795,7 +764,10 @@ fun GoogleDriveSettingsContent(
                                 enabled = !state.isBusy && !state.isRestoring,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(bounded = true)
-                            ) { onRestoreNow() }
+                            ) {
+                                if (!isDriveAccessApproved) showInviteRequestDialog = true
+                                onRestoreNow()
+                            }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
@@ -808,7 +780,7 @@ fun GoogleDriveSettingsContent(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.CloudDownload,
+                                imageVector = if (isDriveAccessApproved) Icons.Rounded.CloudDownload else Icons.Rounded.Lock,
                                 contentDescription = null,
                                 tint = blueTint,
                                 modifier = Modifier.size(17.dp)

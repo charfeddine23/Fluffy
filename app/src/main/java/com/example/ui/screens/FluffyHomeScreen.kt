@@ -532,7 +532,7 @@ fun FluffyHomeScreen(
                         },
                         onToggleSelectedLock = { target ->
                             selectedNoteIds = emptySet()
-                            viewModel.toggleNoteLock(target)
+                            viewModel.requestToggleNoteLock(target)
                         },
                         onMoveSelectedToVault = { target ->
                             selectedNoteIds = emptySet()

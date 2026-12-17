@@ -797,13 +797,16 @@ fun DocumentDetailEditorScreen(
                                             } else activeAnnotations
                                             scannerViewModel.updatePageMarkups(pg, nextAnn, activeSignatures, activeWatermark)
                                         },
-                                        modifier = Modifier.size(36.dp)
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(36.dp)
                                     ) {
                                         Icon(Icons.Default.Undo, contentDescription = "Undo", tint = ScannerGlassPalette.AmberGlow, modifier = Modifier.size(18.dp))
                                     }
 
                                     Box(
                                         modifier = Modifier
+                                            .minimumInteractiveComponentSize()
                                             .clip(CircleShape)
                                             .background(ScannerGlassPalette.EdgeOverlayCyan)
                                             .clickable { activeTool = AnnotationTool.NONE }

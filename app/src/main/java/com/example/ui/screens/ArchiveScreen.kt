@@ -48,6 +48,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -197,6 +198,7 @@ fun ArchiveScreen(
                 ) {
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(44.dp)
                             .testTag("archive_back_button")
                             .liquidGlass(
@@ -250,6 +252,7 @@ fun ArchiveScreen(
                         }
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(40.dp)
                                 .testTag("archive_view_mode_toggle")
                                 .liquidGlass(isDark = isDark, tint = GlassTint.FROST, shape = CircleShape, borderWidth = 1.2.dp)
@@ -296,6 +299,7 @@ fun ArchiveScreen(
                     Box {
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(40.dp)
                                 .testTag("archive_sort_toggle")
                                 .liquidGlass(isDark = isDark, tint = GlassTint.FROST, shape = CircleShape, borderWidth = 1.2.dp)

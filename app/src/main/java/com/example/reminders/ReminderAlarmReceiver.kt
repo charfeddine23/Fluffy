@@ -147,11 +147,19 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 val prefs = appContext.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE)
                 val isArabic = prefs.getBoolean("is_arabic", true)
 
-                val title = note.title.ifBlank {
-                    if (isArabic) "تذكير بمسودة Fluffy" else "Fluffy Draft Reminder"
+                val title = if (note.isLocked) {
+                    if (isArabic) "🔒 تذكير بملاحظة محمية" else "🔒 Protected Note Reminder"
+                } else {
+                    note.title.ifBlank {
+                        if (isArabic) "تذكير بمسودة Fluffy" else "Fluffy Draft Reminder"
+                    }
                 }
-                val snippet = NotePagesCodec.plainTextSnippet(note).trim().ifBlank {
-                    if (isArabic) "اضغط لفتح المسودة ومراجعتها" else "Tap to open and review your draft"
+                val snippet = if (note.isLocked) {
+                    if (isArabic) "افتح التطبيق وأكّد هويتك لعرض المحتوى" else "Open app and authenticate to view content"
+                } else {
+                    NotePagesCodec.plainTextSnippet(note).trim().ifBlank {
+                        if (isArabic) "اضغط لفتح المسودة ومراجعتها" else "Tap to open and review your draft"
+                    }
                 }
 
                 val openIntent = Intent(appContext, MainActivity::class.java).apply {

@@ -156,7 +156,7 @@ class FluffyPinnedWidgetProvider : AppWidgetProvider() {
                         try {
                             val dao = FluffyDatabase.getDatabase(context).noteDao()
                             val note = dao.getNoteByIdOnce(noteId)
-                            if (note != null) {
+                            if (note != null && !note.isLocked) {
                                 val items = ChecklistItem.jsonToList(note.checklistJson).toMutableList()
                                 if (taskIndex in items.indices) {
                                     val target = items[taskIndex]

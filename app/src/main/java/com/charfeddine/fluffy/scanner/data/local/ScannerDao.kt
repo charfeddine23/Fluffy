@@ -100,4 +100,16 @@ interface ScannerDao {
 
     @Query("DELETE FROM saved_signatures WHERE id = :signatureId")
     suspend fun deleteSignatureById(signatureId: String)
+
+    @Query("DELETE FROM scanner_folders")
+    suspend fun deleteAllFolders()
+
+    @Query("DELETE FROM scanned_documents")
+    suspend fun deleteAllDocuments()
+
+    @Query("DELETE FROM scanned_pages")
+    suspend fun deleteAllPages()
+
+    @Query("DELETE FROM saved_signatures")
+    suspend fun deleteAllSignatures()
 }

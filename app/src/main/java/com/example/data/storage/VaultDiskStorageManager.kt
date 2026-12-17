@@ -815,6 +815,17 @@ internal object VaultDiskStorageManager {
                 val backupFile = File(BackupBundleCodec.subDir(context, BackupBundleCodec.BACKUPS_DIR), FULL_BACKUP_FILE)
                 if (backupFile.exists()) backupFile.delete()
             }
+            listOf(
+                NoteImageStorageManager.imagesDir(context),
+                AudioStorageManager.audioDir(context),
+                File(context.applicationContext.filesDir, "profile_avatars")
+            ).forEach { dir ->
+                runCatching {
+                    if (dir.exists()) {
+                        dir.listFiles()?.forEach { file -> file.deleteRecursively() }
+                    }
+                }
+            }
         }
     }
 

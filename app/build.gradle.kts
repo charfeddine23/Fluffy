@@ -93,7 +93,7 @@ android {
       isIncludeAndroidResources = true
       all {
         it.jvmArgs("-Xmx2g")
-        it.forkEvery = 4L
+        it.forkEvery = 2L
       }
     }
   }
@@ -131,6 +131,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.exifinterface)
   implementation(libs.androidx.biometric)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)

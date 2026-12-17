@@ -3,7 +3,7 @@ package com.charfeddine.fluffy.scanner.data.repository
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import com.charfeddine.fluffy.scanner.data.local.ScannerDao
 import com.charfeddine.fluffy.scanner.data.model.SavedSignatureEntity
 import com.charfeddine.fluffy.scanner.data.model.ScannedDocumentEntity
@@ -311,5 +311,37 @@ class ScannerRepository(
     companion object {
         private const val THIRTY_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
         private val MAGIC_ENC_HEADER = "FLFENC1".toByteArray(Charsets.US_ASCII)
+
+        suspend fun clearAllWorkspaceData(context: Context) = withContext(Dispatchers.IO) {
+            val appContext = context.applicationContext
+            runCatching {
+                val dao = com.charfeddine.fluffy.scanner.data.local.ScannerDatabase
+                    .getDatabase(appContext)
+                    .scannerDao()
+                dao.deleteAllPages()
+                dao.deleteAllDocuments()
+                dao.deleteAllFolders()
+                dao.deleteAllSignatures()
+            }
+            listOf(
+                File(appContext.filesDir, "scanner_docs"),
+                File(appContext.filesDir, "scanner_exports"),
+                File(appContext.cacheDir, "scanner_share")
+            ).forEach { dir ->
+                runCatching {
+                    if (dir.exists()) {
+                        dir.listFiles()?.forEach { it.deleteRecursively() }
+                    }
+                }
+            }
+            listOf("fluffy_scanner_prefs", "fluffy_scanner_vault_prefs").forEach { prefsName ->
+                runCatching {
+                    appContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                        .edit()
+                        .clear()
+                        .commit()
+                }
+            }
+        }
     }
 }

@@ -13,7 +13,7 @@ import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import androidx.camera.core.ImageProxy
 import com.charfeddine.fluffy.scanner.data.model.DocumentQuad

@@ -104,7 +104,7 @@ object HeavyNoteDriveSyncManager {
 
     fun clearAllSyncState(context: Context) {
         synchronized(prefsLock) {
-            syncPrefs(context).edit().clear().apply()
+            syncPrefs(context).edit().clear().commit()
         }
     }
 

@@ -112,15 +112,17 @@ object AppUpdateManager {
                 var apkUrl = ""
                 var apkName = ""
                 var apkSize = 0L
+                var metadataUrl = ""
 
                 for (i in 0 until assets.length()) {
                     val asset = assets.getJSONObject(i)
                     val name = asset.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
+                    if (name.endsWith(".apk", ignoreCase = true) && apkUrl.isBlank()) {
                         apkUrl = asset.optString("browser_download_url", "")
                         apkName = name
                         apkSize = asset.optLong("size", 0L)
-                        break
+                    } else if (name.equals(UPDATE_METADATA_ASSET_NAME, ignoreCase = true) && metadataUrl.isBlank()) {
+                        metadataUrl = asset.optString("browser_download_url", "")
                     }
                 }
 
@@ -133,8 +135,13 @@ object AppUpdateManager {
                     return@withContext CheckResult.AlreadyLatest
                 }
 
-                val remoteCode = extractVersionCode(rawNotes)
-                val expectedSha256 = extractSha256(rawNotes)
+                val (metaCode, metaSha256) = if (metadataUrl.isNotBlank()) {
+                    fetchUpdateMetadata(metadataUrl)
+                } else {
+                    null to null
+                }
+                val remoteCode = metaCode ?: extractVersionCode(rawNotes)
+                val expectedSha256 = metaSha256 ?: extractSha256(rawNotes)
                 val currentVersion = BuildConfig.VERSION_NAME.removePrefix("v").removePrefix("V").trim()
                 val currentCode = BuildConfig.VERSION_CODE
 
@@ -394,6 +401,34 @@ object AppUpdateManager {
         }
         context.startActivity(installIntent)
         return true
+    }
+
+    private const val UPDATE_METADATA_ASSET_NAME = "update-metadata.json"
+
+    private fun fetchUpdateMetadata(url: String): Pair<Int?, String?> {
+        return runCatching {
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .header("User-Agent", "Fluffy-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null to null
+                val raw = resp.body?.string().orEmpty()
+                parseMetadataJson(raw)
+            }
+        }.getOrDefault(null to null)
+    }
+
+    internal fun parseMetadataJson(raw: String): Pair<Int?, String?> {
+        if (raw.isBlank()) return null to null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val code = obj.optInt("versionCode", -1).takeIf { it > 0 }
+            val sha = obj.optString("sha256", "").trim().lowercase()
+                .takeIf { it.matches(Regex("^[a-f0-9]{64}$")) }
+            code to sha
+        }.getOrDefault(null to null)
     }
 
     internal fun extractVersionCode(body: String): Int? {
