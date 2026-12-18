@@ -150,6 +150,12 @@ import com.charfeddine.fluffy.scanner.ui.theme.ScannerLaserIcon
 import com.charfeddine.fluffy.scanner.ui.theme.formatScannerBytes
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.charfeddine.fluffy.scanner.ui.theme.scannerGlassSurface
+import com.example.ui.components.ScannerHubLoadingSkeleton
+import com.example.ui.components.SyncStatusActionStrip
+import com.example.viewmodel.SyncState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -162,7 +168,13 @@ fun ScannerHubScreen(
     onLaunchAppIdScanner: () -> Unit = { scannerViewModel.openCameraScanner(appendToDocId = null, initialMode = ScanMode.ID_CARD) },
     onAddMoreCamera: (String) -> Unit = { docId -> scannerViewModel.openCameraScanner(appendToDocId = docId, initialMode = ScanMode.ID_CARD) },
     onRequestProtectedAccess: (targetId: String, onUnlocked: () -> Unit) -> Unit,
-    onExitEcosystem: () -> Unit
+    onExitEcosystem: () -> Unit,
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    isCloudSignedIn: Boolean = false,
+    onRetrySync: (() -> Unit)? = null
 ) {
     val currentFolderId by scannerViewModel.currentFolderId.collectAsState()
     val allFolders by scannerViewModel.allFolders.collectAsState()
@@ -175,6 +187,12 @@ fun ScannerHubScreen(
     val sortOption by scannerViewModel.sortOption.collectAsState()
     val isGridView by scannerViewModel.isGridView.collectAsState()
     val unlockedIds by scannerViewModel.unlockedProtectedIds.collectAsState()
+    val hasLoadedInitialScannerData by scannerViewModel.hasLoadedInitialScannerData.collectAsState()
+    val isInitialLoading = !hasLoadedInitialScannerData && visibleDocs.isEmpty() && allFolders.isEmpty() && trashedDocs.isEmpty()
+    val showScannerSkeleton = isInitialLoading ||
+        isSyncing ||
+        syncState == SyncState.NO_SYNC_OFFLINE ||
+        (!isOnline && !isSynced)
 
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -335,6 +353,7 @@ fun ScannerHubScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         ScannerDarkLiquidBackdrop {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -454,7 +473,19 @@ fun ScannerHubScreen(
                     }
                 }
 
-                if (showTrash) {
+                if (showScannerSkeleton) {
+                    ScannerHubLoadingSkeleton(
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        onRetrySync = onRetrySync,
+                        isCloudSignedIn = isCloudSignedIn,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                } else if (showTrash) {
                     if (trashedDocs.isNotEmpty()) {
                         Row(
                             modifier = Modifier
@@ -720,6 +751,20 @@ fun ScannerHubScreen(
                             )
                         }
                     }
+
+                    SyncStatusActionStrip(
+                        isDark = true,
+                        forceDark = true,
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        onRetrySync = onRetrySync,
+                        isCloudSignedIn = isCloudSignedIn,
+                        badgeTestTag = "scanner_offline_unsynced_badge",
+                        retryTestTag = "scanner_sync_retry_button",
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
 
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -1361,6 +1406,8 @@ fun ScannerHubScreen(
                 }
             }
         }
+        }
+        }
     }
 
     // Create Folder Dialog
@@ -1503,7 +1550,6 @@ fun ScannerHubScreen(
                 }
             }
         }
-    }
     }
 }
 

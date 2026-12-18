@@ -83,6 +83,25 @@ service cloud.firestore {
              data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time;
     }
 
+    function isValidCrashReportFields(data, reportId) {
+      return data.reportId is string && data.reportId == reportId &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() <= 320 &&
+             data.displayName is string && data.displayName.size() <= 120 &&
+             data.errorType is string && data.errorType.size() >= 1 && data.errorType.size() <= 160 &&
+             data.message is string && data.message.size() <= 2000 &&
+             data.stackTrace is string && data.stackTrace.size() <= 24000 &&
+             data.screenTag is string && data.screenTag.size() <= 120 &&
+             data.deviceModel is string && data.deviceModel.size() <= 120 &&
+             data.androidVersion is string && data.androidVersion.size() <= 64 &&
+             data.appVersion is string && data.appVersion.size() <= 64 &&
+             data.fatal is bool &&
+             data.status in ['open', 'resolved'] &&
+             data.createdAt is int && data.createdAt >= 0 &&
+             data.updatedAt is int && data.updatedAt >= 0 &&
+             data.serverUpdatedAt is timestamp && data.serverUpdatedAt <= request.time;
+    }
+
     function isValidNote(data) {
       return data.syncId is string && data.syncId.size() >= 1 && data.syncId.size() <= 128 &&
              data.userId is string && data.userId == request.auth.uid &&
@@ -428,6 +447,52 @@ service cloud.firestore {
                                incoming().keys().hasOnly(['email', 'addedByEmail', 'createdAt', 'serverUpdatedAt']) &&
                                isValidAdminEntry(incoming(), adminEmail);
       allow delete: if isPrimaryAdmin() && adminEmail != 'charfeddine23aa@gmail.com';
+    }
+
+    // Crashlytics / Crash Reporting submitted by signed-in users immediately on error, managed strictly by Admins
+    match /crash_reports/{reportId} {
+      allow get: if isPremiumAdmin() || (isOwner(existing().userId) && isValidId(reportId));
+      allow list: if isPremiumAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().keys().hasAll([
+                         'reportId', 'userId', 'userEmail', 'displayName',
+                         'errorType', 'message', 'stackTrace', 'screenTag',
+                         'deviceModel', 'androidVersion', 'appVersion',
+                         'fatal', 'status', 'createdAt', 'updatedAt', 'serverUpdatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'reportId', 'userId', 'userEmail', 'displayName',
+                         'errorType', 'message', 'stackTrace', 'screenTag',
+                         'deviceModel', 'androidVersion', 'appVersion',
+                         'fatal', 'status', 'createdAt', 'updatedAt', 'serverUpdatedAt'
+                       ]) &&
+                       isValidCrashReportFields(incoming(), reportId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       (request.auth.token.email == null ||
+                        incoming().userEmail == '' ||
+                        incoming().userEmail.lower() == request.auth.token.email.lower());
+      allow update: if isPremiumAdmin() &&
+                       isValidId(reportId) &&
+                       isValidCrashReportFields(incoming(), reportId) &&
+                       incoming().reportId == existing().reportId &&
+                       incoming().userId == existing().userId &&
+                       incoming().userEmail == existing().userEmail &&
+                       incoming().displayName == existing().displayName &&
+                       incoming().errorType == existing().errorType &&
+                       incoming().message == existing().message &&
+                       incoming().stackTrace == existing().stackTrace &&
+                       incoming().screenTag == existing().screenTag &&
+                       incoming().deviceModel == existing().deviceModel &&
+                       incoming().androidVersion == existing().androidVersion &&
+                       incoming().appVersion == existing().appVersion &&
+                       incoming().fatal == existing().fatal &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status', 'updatedAt', 'serverUpdatedAt'
+                       ]);
+      allow delete: if isPremiumAdmin() && isValidId(reportId);
     }
 
     // Scanner Local-Only Policy:

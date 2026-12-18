@@ -432,72 +432,90 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
-    fun `luxury premium profile card submits activation request and transitions to pending then vip`() {
+    fun `luxury premium profile card button opens Fluffy Crown VIP screen and transitions to pending then vip`() {
         composeRule.mainClock.autoAdvance = false
         var premiumState by mutableStateOf(false)
         var linkedState by mutableStateOf(false)
         var ownRequestState by mutableStateOf<PremiumRequestItem?>(null)
+        var showVipScreen by mutableStateOf(false)
         var authTriggered = false
-        var detailsOpened = false
 
         composeRule.setContent {
             val preset = AppThemeRegistry.defaultDark
             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
                 FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
-                    LuxuryPremiumProfileCard(
-                        isPremium = premiumState,
-                        isDark = true,
-                        isArabic = false,
-                        isCloudLinked = linkedState,
-                        ownRequest = ownRequestState,
-                        onRequestAuth = {
-                            authTriggered = true
-                            linkedState = true
-                        },
-                        onSubmitActivationRequest = { note ->
-                            ownRequestState = PremiumRequestItem(
-                                userId = "user_1",
-                                userEmail = "user@example.com",
-                                displayName = "Test User",
-                                note = note,
-                                status = PremiumRequestStatus.PENDING.id
-                            )
-                        },
-                        onOpenFullDetails = { detailsOpened = true }
-                    )
+                    Box {
+                        LuxuryPremiumProfileCard(
+                            isPremium = premiumState,
+                            isDark = true,
+                            isArabic = false,
+                            isCloudLinked = linkedState,
+                            ownRequest = ownRequestState,
+                            onOpenFullDetails = { showVipScreen = true }
+                        )
+                        PremiumUpgradeDialog(
+                            visible = showVipScreen,
+                            isPremium = premiumState,
+                            isDark = true,
+                            isArabic = false,
+                            isCloudLinked = linkedState,
+                            ownRequest = ownRequestState,
+                            onRequestAuth = {
+                                authTriggered = true
+                                linkedState = true
+                            },
+                            onSubmitActivationRequest = { note ->
+                                ownRequestState = PremiumRequestItem(
+                                    userId = "user_1",
+                                    userEmail = "user@example.com",
+                                    displayName = "Test User",
+                                    note = note,
+                                    status = PremiumRequestStatus.PENDING.id
+                                )
+                            },
+                            onDismiss = { showVipScreen = false }
+                        )
+                    }
                 }
             }
         }
 
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.onNodeWithTag("luxury_premium_profile_card").assertIsDisplayed()
+        composeRule.onNodeWithText("Fluffy Crown VIP").assertIsDisplayed()
 
-        // Unlinked account prompts Google Sign-In first
-        composeRule.onNodeWithTag("profile_premium_link_google_btn").performClick()
+        // Pressing Fluffy Crown VIP button opens full Fluffy Crown VIP screen
+        composeRule.onNodeWithTag("luxury_premium_profile_card").performClick()
+        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.onNodeWithTag("fluffy_crown_vip_screen").assertIsDisplayed()
+
+        // Unlinked account prompts Google Sign-In
+        composeRule.onNodeWithTag("premium_dialog_link_google_btn").performScrollTo().performClick()
         repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
         assertTrue(authTriggered)
 
-        // Linked account opens request composer and submits activation request
-        composeRule.onNodeWithTag("profile_premium_toggle_request_btn").performClick()
+        // Re-open Fluffy Crown VIP screen now linked and submit activation request
+        composeRule.onNodeWithTag("luxury_premium_profile_card").performClick()
         repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
-
-        composeRule.onNodeWithTag("profile_premium_note_input").performTextInput("Please activate my account")
+        composeRule.onNodeWithTag("premium_request_note_input").performScrollTo().performTextInput("Please activate my account")
         composeRule.mainClock.advanceTimeByFrame()
-        composeRule.onNodeWithTag("profile_premium_submit_request_btn").performClick()
+        composeRule.onNodeWithTag("premium_request_submit_button").performScrollTo().performClick()
         repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
 
         assertEquals(PremiumRequestStatus.PENDING, ownRequestState?.parsedStatus)
-        composeRule.onNodeWithTag("profile_premium_pending_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("premium_dialog_pending_badge").performScrollTo().assertIsDisplayed()
 
-        // Simulate admin approval arriving from Firestore
+        // Dismiss screen and simulate admin approval arriving from Firestore
+        composeRule.onNodeWithTag("premium_dialog_close").performClick()
+        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
         ownRequestState = ownRequestState?.copy(status = PremiumRequestStatus.APPROVED.id)
         premiumState = true
         repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
 
         composeRule.onNodeWithText("VIP ✓").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile_premium_details_btn").performClick()
-        composeRule.mainClock.advanceTimeByFrame()
-        assertTrue(detailsOpened)
+        composeRule.onNodeWithTag("luxury_premium_profile_card").performClick()
+        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.onNodeWithText("Premium Mode Active").performScrollTo().assertIsDisplayed()
     }
 
     @Test

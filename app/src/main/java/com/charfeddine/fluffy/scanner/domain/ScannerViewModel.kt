@@ -160,6 +160,7 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     // Async Processing & Snackbar Feedback
     val isBusy = MutableStateFlow(false)
     val statusMessage = MutableStateFlow<String?>(null)
+    val hasLoadedInitialScannerData = MutableStateFlow(false)
 
     private val pageBitmapLruCache = object : LruCache<String, Bitmap>(
         (Runtime.getRuntime().maxMemory() / 1024L / 8L).toInt().coerceIn(8 * 1024, 36 * 1024)
@@ -291,6 +292,14 @@ class ScannerViewModel(application: Application) : AndroidViewModel(application)
     init {
         OfflineOcrAndBarcodeEngine.init(application)
         viewModelScope.launch {
+            launch {
+                withContext(Dispatchers.IO) {
+                    repository.activeDocuments.first()
+                    repository.folders.first()
+                    repository.trashedDocuments.first()
+                }
+                hasLoadedInitialScannerData.value = true
+            }
             val purgedIds = repository.purgeExpiredTrash()
             if (purgedIds.isNotEmpty()) {
                 ScannerDriveSyncManager.onScannerDocumentsDeleted(getApplication(), purgedIds)

@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AdminAccountEntry
+import com.example.data.model.CrashReportItem
 import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
@@ -93,6 +94,7 @@ import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
+import com.example.viewmodel.SyncState
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -198,6 +200,16 @@ fun SettingsDrawer(
     onConsumeInitialSubPage: () -> Unit = {},
     appearanceConfig: AppearanceConfig = LocalAppearanceConfig.current,
     appearanceCallbacks: AppearanceCallbacks = AppearanceCallbacks(),
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    onRetrySync: (() -> Unit)? = null,
+    adminCrashReports: List<CrashReportItem> = emptyList(),
+    updatingCrashReportId: String? = null,
+    onToggleCrashReportResolved: ((reportId: String, resolved: Boolean) -> Unit)? = null,
+    onDeleteCrashReport: ((reportId: String) -> Unit)? = null,
+    onCrashReportCopied: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var currentPage by remember {
@@ -715,7 +727,17 @@ fun SettingsDrawer(
                                         adminDriveRequests = adminDriveRequests,
                                         reviewingDriveRequestUserId = reviewingDriveRequestUserId,
                                         onReviewDriveRequest = onReviewDriveRequest,
-                                        onDeleteDriveRequest = onDeleteDriveRequest
+                                        onDeleteDriveRequest = onDeleteDriveRequest,
+                                        isOnline = isOnline,
+                                        isSynced = isSynced,
+                                        isSyncing = isSyncing,
+                                        syncState = syncState,
+                                        onRetrySync = onRetrySync,
+                                        adminCrashReports = adminCrashReports,
+                                        updatingCrashReportId = updatingCrashReportId,
+                                        onToggleCrashReportResolved = onToggleCrashReportResolved,
+                                        onDeleteCrashReport = onDeleteCrashReport,
+                                        onCrashReportCopied = onCrashReportCopied
                                     )
                                 }
 
@@ -765,7 +787,12 @@ fun SettingsDrawer(
                                         onOpenCloudAuth = onOpenCloudAuth,
                                         onSyncCloudNow = onSyncCloudNow,
                                         onSignOutFirebase = onSignOutFirebase,
-                                        onClose = onClose
+                                        onClose = onClose,
+                                        isOnline = isOnline,
+                                        isSynced = isSynced,
+                                        isSyncing = isSyncing,
+                                        syncState = syncState,
+                                        onRetrySync = onRetrySync
                                     )
                                 }
 

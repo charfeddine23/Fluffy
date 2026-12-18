@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -89,10 +90,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
@@ -111,6 +114,7 @@ import com.example.ui.components.CompactNoteCard
 import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.FolderManagerAndPickerDialog
 import com.example.ui.components.GalleryNoteCard
+import com.example.ui.components.HomeLoadingSkeleton
 import com.example.ui.components.KanbanBoardView
 import com.example.ui.components.MagazineNoteCard
 import com.example.ui.components.NoteCard
@@ -132,6 +136,7 @@ import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.update.UpdateUiState
 import com.example.viewmodel.FluffyViewModel
+import com.example.viewmodel.SyncState
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -192,6 +197,13 @@ fun FluffyHomeScreen(
     val folders by viewModel.allFolders.collectAsState()
     val selectedFolderId by viewModel.selectedFolderId.collectAsState()
     val allActiveNotes by viewModel.allActiveNotes.collectAsState()
+    val isOnline by viewModel.isOnline.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
+    val isSynced by viewModel.isSynced.collectAsState()
+    val syncState by viewModel.syncState.collectAsState()
+    val showSyncLoadingSkeleton = isSyncing ||
+        syncState == SyncState.NO_SYNC_OFFLINE ||
+        (!isOnline && !isSynced)
 
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
@@ -377,10 +389,11 @@ fun FluffyHomeScreen(
 
     val twoMmEdgeDp = rememberTwoMillimetersDp()
 
-    FrostedBackdrop(isDark = isDark, showBlurryEdges = false) {
-        var dragStartX by remember { mutableFloatStateOf(0f) }
-        var totalDragX by remember { mutableFloatStateOf(0f) }
-        var drawerTriggered by remember { mutableStateOf(false) }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        FrostedBackdrop(isDark = isDark, showBlurryEdges = false) {
+            var dragStartX by remember { mutableFloatStateOf(0f) }
+            var totalDragX by remember { mutableFloatStateOf(0f) }
+            var drawerTriggered by remember { mutableStateOf(false) }
 
         Box(
             modifier = Modifier
@@ -513,6 +526,11 @@ fun FluffyHomeScreen(
                         profileEmail = currentUser?.email,
                         isCloudSignedIn = currentUser != null,
                         isGuestMode = isGuestMode,
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        onRetrySync = { viewModel.retrySync() },
                         pendingAdminRequestsCount = pendingAdminRequestsCount,
                         onOpenCloudAuth = { viewModel.openAccountScreen() },
                         selectedNote = selectedActionNote,
@@ -1637,17 +1655,33 @@ fun FluffyHomeScreen(
                     .windowInsetsPadding(WindowInsets.statusBars),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                topHeaderContent(
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 920.dp)
-                )
-                notesFeedContent(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .widthIn(max = 920.dp)
-                )
+                if (showSyncLoadingSkeleton) {
+                    HomeLoadingSkeleton(
+                        isDark = isDark,
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        onRetrySync = { viewModel.retrySync() },
+                        isCloudSignedIn = currentUser != null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .widthIn(max = 920.dp)
+                    )
+                } else {
+                    topHeaderContent(
+                        Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 920.dp)
+                    )
+                    notesFeedContent(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .widthIn(max = 920.dp)
+                    )
+                }
             }
 
             // Floating Glass Bottom Bar or Optional Floating Glass Dock
@@ -1722,6 +1756,8 @@ fun FluffyHomeScreen(
             val reviewingDriveRequestUserId by viewModel.reviewingDriveRequestUserId.collectAsState()
             val secondaryAdmins by viewModel.secondaryAdmins.collectAsState()
             val isManagingAdmins by viewModel.isManagingAdmins.collectAsState()
+            val adminCrashReports by viewModel.adminCrashReports.collectAsState()
+            val updatingCrashReportId by viewModel.updatingCrashReportId.collectAsState()
 
             // Settings Drawer (Opened via left/right half-screen swipe or menu icon)
             SettingsDrawer(
@@ -1846,7 +1882,23 @@ fun FluffyHomeScreen(
                     onSelectCustomAccent = { viewModel.setCustomAccentArgb(it) },
                     onToggleReduceMotion = { viewModel.setReduceMotionEnabled(it) },
                     onResetAppearance = { viewModel.resetAppearanceToDefaults() }
-                )
+                ),
+                isOnline = isOnline,
+                isSynced = isSynced,
+                isSyncing = isSyncing,
+                syncState = syncState,
+                onRetrySync = { viewModel.retrySync() },
+                adminCrashReports = adminCrashReports,
+                updatingCrashReportId = updatingCrashReportId,
+                onToggleCrashReportResolved = { reportId, resolved ->
+                    viewModel.toggleCrashReportResolved(reportId, resolved)
+                },
+                onDeleteCrashReport = { reportId ->
+                    viewModel.deleteCrashReport(reportId)
+                },
+                onCrashReportCopied = { msg ->
+                    viewModel.showSnackbar(msg)
+                }
             )
         }
 
@@ -1986,6 +2038,7 @@ fun FluffyHomeScreen(
                 },
                 onDismiss = { reminderTargetNote = null }
             )
+        }
         }
     }
 }

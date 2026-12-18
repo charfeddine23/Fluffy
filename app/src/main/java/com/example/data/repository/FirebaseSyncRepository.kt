@@ -9,6 +9,8 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
+import com.example.data.model.CrashReportItem
+import com.example.data.model.CrashReportStatus
 import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.NoteEntity
 import com.example.data.model.NotePagesCodec
@@ -21,6 +23,7 @@ import com.example.data.storage.FluffySettingsSnapshot
 import com.example.data.storage.LocalDeviceStorageManager
 import com.example.data.storage.NoteImageStorageManager
 import com.example.data.storage.NotesVaultCryptoHelper
+import com.example.utils.CrashReporter
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -98,6 +101,7 @@ object FirebaseSyncRepository {
     private const val COLLECTION_PREMIUM_REQUESTS = "premium_requests"
     private const val COLLECTION_DRIVE_ACCESS_REQUESTS = "drive_access_requests"
     private const val COLLECTION_ADMINS = "admins"
+    private const val COLLECTION_CRASH_REPORTS = "crash_reports"
 
     // Keep inline file base64 strictly below Firestore's 1 MiB document size limit
     private const val MAX_FIRESTORE_INLINE_BYTES = 520 * 1024L
@@ -1224,6 +1228,178 @@ object FirebaseSyncRepository {
         )
     }
 
+    suspend fun submitCrashReport(
+        context: Context,
+        report: CrashReportItem
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val authUser = getAuthOrNull(context)?.currentUser
+        val uid = authUser?.uid?.trim().orEmpty()
+        if (uid.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Signed-in Firebase user required for crash upload"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+
+        val cleanId = report.reportId
+            .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            .ifBlank { "crash_${System.currentTimeMillis()}" }
+            .take(128)
+        val cleanEmail = (authUser?.email ?: report.userEmail).trim().take(320)
+        val cleanDisplayName = (report.displayName.ifBlank { authUser?.displayName.orEmpty() })
+            .trim()
+            .take(120)
+        val now = System.currentTimeMillis()
+        val createdAt = report.createdAt.takeIf { it > 0L } ?: now
+        val updatedAt = report.updatedAt.takeIf { it >= createdAt } ?: now
+
+        val payload = hashMapOf<String, Any>(
+            "reportId" to cleanId,
+            "userId" to uid,
+            "userEmail" to cleanEmail,
+            "displayName" to cleanDisplayName,
+            "errorType" to report.errorType.ifBlank { "Exception" }.take(160),
+            "message" to report.message.take(2000),
+            "stackTrace" to report.stackTrace.take(24000),
+            "screenTag" to report.screenTag.ifBlank { "app" }.take(120),
+            "deviceModel" to report.deviceModel.take(120),
+            "androidVersion" to report.androidVersion.take(64),
+            "appVersion" to report.appVersion.take(64),
+            "fatal" to report.fatal,
+            "status" to CrashReportStatus.OPEN.id,
+            "createdAt" to createdAt,
+            "updatedAt" to updatedAt,
+            "serverUpdatedAt" to FieldValue.serverTimestamp()
+        )
+
+        try {
+            db.collection(COLLECTION_CRASH_REPORTS)
+                .document(cleanId)
+                .set(payload)
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Failed submitting crash report $cleanId", e)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAllCrashReportsForAdmin(
+        context: Context,
+        adminEmail: String?,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
+    ): Flow<List<CrashReportItem>> {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) return flowOf(emptyList())
+        val db = getFirestoreOrNull(context) ?: return flowOf(emptyList())
+        val path = COLLECTION_CRASH_REPORTS
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_CRASH_REPORTS)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(200)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        handleFirestoreError(error, OperationType.LIST, path)
+                        return@addSnapshotListener
+                    }
+                    if (snapshot == null) return@addSnapshotListener
+                    val items = snapshot.documents
+                        .mapNotNull { it.toCrashReportItemOrNull() }
+                        .sortedByDescending { it.createdAt }
+                    trySend(items)
+                }
+            awaitClose { reg.remove() }
+        }
+    }
+
+    suspend fun updateCrashReportStatus(
+        context: Context,
+        adminEmail: String?,
+        reportId: String,
+        resolved: Boolean,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) {
+            return@withContext Result.failure(SecurityException("Admin account required"))
+        }
+        val cleanId = reportId.trim()
+        if (cleanId.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Crash report ID is blank"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_CRASH_REPORTS/$cleanId"
+        try {
+            val now = System.currentTimeMillis()
+            val nextStatus = if (resolved) CrashReportStatus.RESOLVED.id else CrashReportStatus.OPEN.id
+            db.collection(COLLECTION_CRASH_REPORTS)
+                .document(cleanId)
+                .update(
+                    mapOf(
+                        "status" to nextStatus,
+                        "updatedAt" to now,
+                        "serverUpdatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCrashReport(
+        context: Context,
+        adminEmail: String?,
+        reportId: String,
+        allowAdmin: Boolean = AdminAccountPolicy.isAdminEmail(adminEmail)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!allowAdmin && !AdminAccountPolicy.isAdminEmail(adminEmail)) {
+            return@withContext Result.failure(SecurityException("Admin account required"))
+        }
+        val cleanId = reportId.trim()
+        if (cleanId.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Crash report ID is blank"))
+        }
+        val db = getFirestoreOrNull(context)
+            ?: return@withContext Result.failure(IllegalStateException("Firestore is unavailable"))
+        val path = "$COLLECTION_CRASH_REPORTS/$cleanId"
+        try {
+            db.collection(COLLECTION_CRASH_REPORTS)
+                .document(cleanId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private fun DocumentSnapshot.toCrashReportItemOrNull(): CrashReportItem? {
+        if (!exists()) return null
+        val rid = getString("reportId")?.takeIf { it.isNotBlank() } ?: id
+        return CrashReportItem(
+            reportId = rid,
+            userId = getString("userId") ?: "",
+            userEmail = getString("userEmail") ?: "",
+            displayName = getString("displayName") ?: "",
+            errorType = getString("errorType") ?: "Exception",
+            message = getString("message") ?: "",
+            stackTrace = getString("stackTrace") ?: "",
+            screenTag = getString("screenTag") ?: "app",
+            deviceModel = getString("deviceModel") ?: "",
+            androidVersion = getString("androidVersion") ?: "",
+            appVersion = getString("appVersion") ?: "",
+            fatal = getBoolean("fatal") ?: false,
+            status = getString("status") ?: CrashReportStatus.OPEN.id,
+            createdAt = getLong("createdAt") ?: 0L,
+            updatedAt = getLong("updatedAt") ?: 0L
+        )
+    }
+
     private fun DocumentSnapshot.toNoteEntityOrNull(): NoteEntity? {
         if (!exists()) return null
         val sid = getString("syncId")?.takeIf { it.isNotBlank() } ?: id
@@ -1374,6 +1550,18 @@ object FirebaseSyncRepository {
         val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
         val jsonString = buildFirestoreErrorJson(exception, operationType, path, currentUser)
         Log.e("FirestoreError", "Firestore Error: $jsonString")
+        val fsEx = generateSequence(exception) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        val isTransientOffline = fsEx?.code == FirebaseFirestoreException.Code.UNAVAILABLE
+        val isCrashPath = path?.startsWith(COLLECTION_CRASH_REPORTS) == true
+        if (!isTransientOffline && !isCrashPath && exception !is CancellationException) {
+            CrashReporter.reportNonFatal(
+                throwable = exception,
+                screenTag = "firestore:${operationType.value}",
+                customMessage = "Firestore ${operationType.value} failed at ${path.orEmpty()}: ${exception.localizedMessage ?: exception.message.orEmpty()}"
+            )
+        }
         return jsonString
     }
 }

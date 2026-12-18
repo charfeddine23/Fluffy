@@ -10,6 +10,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.style.TextAlign
 import com.charfeddine.fluffy.scanner.domain.ScannerViewModel
 import com.charfeddine.fluffy.scanner.ui.components.ScannerRootHost
@@ -82,6 +84,15 @@ internal fun MainAppScreenHost(
     onOpenEditorFolderPicker: () -> Unit,
     onOpenKnowledgeGraph: () -> Unit
 ) {
+    val isOnline by viewModel.isOnline.collectAsState()
+    val isSynced by viewModel.isSynced.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
+    val syncState by viewModel.syncState.collectAsState()
+    val currentUser by viewModel.currentUser.collectAsState()
+    val hasLoadedInitialVault by viewModel.hasLoadedInitialVault.collectAsState()
+    val hasLoadedInitialArchive by viewModel.hasLoadedInitialArchive.collectAsState()
+    val hasLoadedInitialTrash by viewModel.hasLoadedInitialTrash.collectAsState()
+
     AnimatedContent(
         targetState = activeScreen,
         contentKey = { screen ->
@@ -168,6 +179,13 @@ internal fun MainAppScreenHost(
                     onRestoreBatch = { notes -> viewModel.restoreNotesBatch(notes) },
                     onDeleteForeverBatch = { notes -> viewModel.deleteNotesForeverBatch(notes) },
                     onEmptyTrash = { viewModel.emptyTrash() },
+                    isOnline = isOnline,
+                    isSynced = isSynced,
+                    isSyncing = isSyncing,
+                    syncState = syncState,
+                    isCloudSignedIn = currentUser != null,
+                    isInitialLoading = !hasLoadedInitialTrash,
+                    onRetrySync = { viewModel.retrySync() },
                     onBack = { viewModel.closeTrashScreen() }
                 )
             }
@@ -183,6 +201,13 @@ internal fun MainAppScreenHost(
                     onUnarchiveBatch = { notes -> viewModel.archiveNotesBatch(notes, archived = false) },
                     onMoveToVaultBatch = { notes -> viewModel.moveNotesToVaultBatch(notes) },
                     onMoveToTrashBatch = { notes -> viewModel.deleteNotesBatch(notes) },
+                    isOnline = isOnline,
+                    isSynced = isSynced,
+                    isSyncing = isSyncing,
+                    syncState = syncState,
+                    isCloudSignedIn = currentUser != null,
+                    isInitialLoading = !hasLoadedInitialArchive,
+                    onRetrySync = { viewModel.retrySync() },
                     onBack = { viewModel.closeArchiveScreen() }
                 )
             }
@@ -214,6 +239,12 @@ internal fun MainAppScreenHost(
                         onExitExternalPdfSession()
                         viewModel.closeScannerHub()
                     },
+                    isOnline = isOnline,
+                    isSynced = isSynced,
+                    isSyncing = isSyncing,
+                    syncState = syncState,
+                    isCloudSignedIn = currentUser != null,
+                    onRetrySync = { viewModel.retrySync() },
                     scannerViewModel = scannerViewModel
                 )
             }
@@ -367,7 +398,14 @@ internal fun MainAppScreenHost(
                     onOpenScanner = {
                         viewModel.closeVault()
                         viewModel.openScannerHub()
-                    }
+                    },
+                    isOnline = isOnline,
+                    isSynced = isSynced,
+                    isSyncing = isSyncing,
+                    syncState = syncState,
+                    isCloudSignedIn = currentUser != null,
+                    isInitialLoading = !hasLoadedInitialVault,
+                    onRetrySync = { viewModel.retrySync() }
                 )
             }
             is FluffyScreenState.Editor -> {

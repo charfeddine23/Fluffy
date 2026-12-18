@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import android.net.Uri
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
+import com.example.data.model.CrashReportItem
 import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.GlassTint
 import com.example.data.model.PremiumPlanDuration
@@ -73,6 +74,7 @@ import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.tr
+import com.example.viewmodel.SyncState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,7 +129,17 @@ internal fun SettingsAccountCloudPage(
     adminDriveRequests: List<DriveAccessRequestItem> = emptyList(),
     reviewingDriveRequestUserId: String? = null,
     onReviewDriveRequest: ((targetUserId: String, approve: Boolean, rejectionReason: String) -> Unit)? = null,
-    onDeleteDriveRequest: ((targetUserId: String) -> Unit)? = null
+    onDeleteDriveRequest: ((targetUserId: String) -> Unit)? = null,
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    onRetrySync: (() -> Unit)? = null,
+    adminCrashReports: List<CrashReportItem> = emptyList(),
+    updatingCrashReportId: String? = null,
+    onToggleCrashReportResolved: ((reportId: String, resolved: Boolean) -> Unit)? = null,
+    onDeleteCrashReport: ((reportId: String) -> Unit)? = null,
+    onCrashReportCopied: ((String) -> Unit)? = null
 ) {
     val isLinked = isCloudSignedIn
     val lightPrimary by animateColorAsState(
@@ -405,12 +417,12 @@ internal fun SettingsAccountCloudPage(
             it.parsedStatus == PremiumRequestStatus.PENDING
         } + adminDriveRequests.count {
             it.parsedStatus == PremiumRequestStatus.PENDING
-        }
+        } + adminCrashReports.count { !it.isResolved }
 
         Spacer(modifier = Modifier.height(14.dp))
         AdminConsoleActionButton(
             pendingCount = pendingRequestsCount,
-            totalCount = adminPremiumRequests.size + adminDriveRequests.size,
+            totalCount = adminPremiumRequests.size + adminDriveRequests.size + adminCrashReports.size,
             isDark = effectiveDark,
             isArabic = isArabic,
             onClick = { showAdminConsolePage = true }
@@ -429,6 +441,11 @@ internal fun SettingsAccountCloudPage(
             reviewingDriveUserId = reviewingDriveRequestUserId,
             onReviewDriveRequest = onReviewDriveRequest,
             onDeleteDriveRequest = onDeleteDriveRequest,
+            crashReports = adminCrashReports,
+            updatingCrashReportId = updatingCrashReportId,
+            onToggleCrashReportResolved = onToggleCrashReportResolved,
+            onDeleteCrashReport = onDeleteCrashReport,
+            onCrashReportCopied = onCrashReportCopied,
             isPrimaryAdmin = isPrimaryAdmin || AdminAccountPolicy.isPrimaryAdminEmail(profileEmail),
             secondaryAdmins = secondaryAdmins,
             isManagingAdmins = isManagingAdmins,
@@ -496,6 +513,19 @@ internal fun SettingsAccountCloudPage(
         cloudSyncStatus = cloudSyncStatus
     )
 
+    SyncStatusActionStrip(
+        isDark = effectiveDark,
+        isOnline = isOnline,
+        isSynced = isSynced,
+        isSyncing = isSyncing,
+        syncState = syncState,
+        onRetrySync = onRetrySync,
+        isCloudSignedIn = isLinked,
+        badgeTestTag = "settings_offline_unsynced_badge",
+        retryTestTag = "settings_sync_retry_button",
+        modifier = Modifier.padding(bottom = 10.dp)
+    )
+
     LiquidGlassCard(
         isDark = effectiveDark,
         tint = if (isLinked || driveBackupState.isAuthorized) GlassTint.EMERALD else GlassTint.FROST,
@@ -547,19 +577,27 @@ internal fun SettingsAccountCloudPage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = driveSubtitle,
-                        fontSize = 11.5.sp,
-                        color = if (driveNeedsAttention) {
-                            driveAmberTint
-                        } else if (driveBackupState.lastBackupAt > 0L || (driveBackupState.isAuthorized && driveBackupState.autoBackupEnabled)) {
-                            driveEmeraldTint
-                        } else {
-                            subTextColor
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (driveBackupState.isBusy || driveBackupState.isRestoring) {
+                        CloudSyncStatusShimmerBar(
+                            isDark = effectiveDark,
+                            testTag = "settings_drive_shimmer_placeholder",
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    } else {
+                        Text(
+                            text = driveSubtitle,
+                            fontSize = 11.5.sp,
+                            color = if (driveNeedsAttention) {
+                                driveAmberTint
+                            } else if (driveBackupState.lastBackupAt > 0L || (driveBackupState.isAuthorized && driveBackupState.autoBackupEnabled)) {
+                                driveEmeraldTint
+                            } else {
+                                subTextColor
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Icon(
@@ -701,13 +739,21 @@ internal fun SettingsAccountCloudPage(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = syncSubtitle,
-                        fontSize = 11.5.sp,
-                        color = if (cloudSyncStatus is CloudSyncStatus.Error) Color(0xFFF43F5E) else subTextColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (cloudSyncStatus is CloudSyncStatus.Syncing || isSyncing) {
+                        CloudSyncStatusShimmerBar(
+                            isDark = effectiveDark,
+                            testTag = "cloud_sync_shimmer_placeholder",
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    } else {
+                        Text(
+                            text = syncSubtitle,
+                            fontSize = 11.5.sp,
+                            color = if (cloudSyncStatus is CloudSyncStatus.Error) Color(0xFFF43F5E) else subTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Icon(
@@ -920,7 +966,12 @@ internal fun SettingsCloudSyncSubPage(
     onOpenCloudAuth: () -> Unit,
     onSyncCloudNow: () -> Unit,
     onSignOutFirebase: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    onRetrySync: (() -> Unit)? = null
 ) {
     val isLinked = isCloudSignedIn
     val isSyncBusy = cloudSyncStatus is CloudSyncStatus.Syncing
@@ -1003,11 +1054,19 @@ internal fun SettingsCloudSyncSubPage(
                             fontWeight = FontWeight.Bold,
                             color = textColor
                         )
-                        Text(
-                            text = syncSubtitle,
-                            fontSize = 11.5.sp,
-                            color = if (cloudSyncStatus is CloudSyncStatus.Error) Color(0xFFF43F5E) else subTextColor
-                        )
+                        if (isSyncBusy || isSyncing) {
+                            CloudSyncStatusShimmerBar(
+                                isDark = effectiveDark,
+                                testTag = "settings_cloud_sync_subpage_shimmer_placeholder",
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        } else {
+                            Text(
+                                text = syncSubtitle,
+                                fontSize = 11.5.sp,
+                                color = if (cloudSyncStatus is CloudSyncStatus.Error) Color(0xFFF43F5E) else subTextColor
+                            )
+                        }
                         if (isLinked && !profileEmail.isNullOrBlank()) {
                             Text(
                                 text = profileEmail,
@@ -1019,6 +1078,18 @@ internal fun SettingsCloudSyncSubPage(
                         }
                     }
                 }
+
+                SyncStatusActionStrip(
+                    isDark = effectiveDark,
+                    isOnline = isOnline,
+                    isSynced = isSynced,
+                    isSyncing = isSyncing || isSyncBusy,
+                    syncState = syncState,
+                    onRetrySync = onRetrySync,
+                    isCloudSignedIn = isLinked,
+                    badgeTestTag = "settings_subpage_offline_unsynced_badge",
+                    retryTestTag = "settings_subpage_sync_retry_button"
+                )
 
                 HorizontalDivider(color = dividerColor)
 

@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -78,6 +79,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Unarchive
@@ -147,6 +149,7 @@ import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.ui.theme.translateText
 import com.example.update.UpdateUiState
+import com.example.viewmodel.SyncState
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -172,6 +175,11 @@ fun FluffyTopBar(
     profileEmail: String? = null,
     isCloudSignedIn: Boolean = false,
     isGuestMode: Boolean = false,
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    onRetrySync: (() -> Unit)? = null,
     pendingAdminRequestsCount: Int = 0,
     onOpenCloudAuth: () -> Unit = {},
     selectedNote: NoteEntity? = null,
@@ -1047,13 +1055,22 @@ fun FluffyTopBar(
                 if (searchQuery.isEmpty()) {
                     val emeraldTone = if (activePreset.isDark) Color(0xFF34D399) else Color(0xFF047857)
                     val skyTone = if (activePreset.isDark) Color(0xFF38BDF8) else Color(0xFF0369A1)
-                    val cloudPillColor = if (isCloudSignedIn) emeraldTone else skyTone
+                    val amberTone = if (activePreset.isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+                    val isOfflineOrUnsynced = !isOnline ||
+                        syncState == SyncState.NO_SYNC_OFFLINE ||
+                        syncState == SyncState.ERROR
+                    val cloudPillColor = when {
+                        isSyncing -> skyTone
+                        isOfflineOrUnsynced -> amberTone
+                        isCloudSignedIn -> emeraldTone
+                        else -> skyTone
+                    }
                     Row(
                         modifier = Modifier
                             .height(32.dp)
                             .testTag("topbar_cloud_auth_button")
                             .clip(RoundedCornerShape(16.dp))
-                            .background(cloudPillColor.copy(alpha = if (isCloudSignedIn) 0.16f else 0.14f))
+                            .background(cloudPillColor.copy(alpha = if (isCloudSignedIn || isOfflineOrUnsynced) 0.16f else 0.14f))
                             .clickable(onClick = onOpenCloudAuth)
                             .padding(horizontal = if (!isCloudSignedIn && isGuestMode) 10.dp else 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1061,6 +1078,8 @@ fun FluffyTopBar(
                     ) {
                         Icon(
                             imageVector = when {
+                                isSyncing -> Icons.Default.Sync
+                                isOfflineOrUnsynced -> Icons.Default.CloudOff
                                 isCloudSignedIn -> Icons.Default.CloudDone
                                 isGuestMode -> Icons.Default.PersonOutline
                                 else -> Icons.Default.CloudQueue
@@ -1074,7 +1093,7 @@ fun FluffyTopBar(
                                 text = tr("ضيف", "Invité", "Guest", "Inebgi"),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = skyTone
+                                color = cloudPillColor
                             )
                         }
                     }
@@ -1107,6 +1126,18 @@ fun FluffyTopBar(
                 }
             }
         }
+
+        // Compact Offline / Unsynced Status Badge + Clean Retry Action near Sync Control
+        SyncStatusActionStrip(
+            isDark = isDark,
+            isOnline = isOnline,
+            isSynced = isSynced,
+            isSyncing = isSyncing,
+            syncState = syncState,
+            onRetrySync = onRetrySync,
+            isCloudSignedIn = isCloudSignedIn,
+            modifier = Modifier.padding(top = 8.dp)
+        )
 
         // Active Filter / Folder / Sort Quick-Dismiss Pills Strip
         val hasCategoryFilter = !selectedCategory.equals("ALL", ignoreCase = true)

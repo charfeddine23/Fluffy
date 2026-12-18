@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,12 +10,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,8 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -65,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.GlassTint
 import com.example.data.model.PremiumRequestItem
 import com.example.data.model.PremiumRequestStatus
+import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.FluffyButton
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.theme.LocalAppThemePreset
@@ -203,78 +209,118 @@ fun PremiumUpgradeDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Box(
+        BackHandler(onBack = onDismiss)
+
+        FrostedBackdrop(
+            isDark = effectiveDark,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp)
-                .widthIn(max = 440.dp)
-                .clip(RoundedCornerShape(30.dp))
-                .border(width = 1.6.dp, brush = cardBorderBrush, shape = RoundedCornerShape(30.dp))
+                .fillMaxSize()
+                .testTag("fluffy_crown_vip_screen")
         ) {
-            LiquidGlassCard(
-                isDark = effectiveDark,
-                tint = GlassTint.AMBER,
-                shape = RoundedCornerShape(30.dp),
-                borderWidth = 0.dp,
-                customFill = activePreset.surface.copy(alpha = if (effectiveDark) 0.94f else 0.97f),
-                isOverlaySurface = true,
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
             ) {
-                Column(
+                // Full-screen Top Bar
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 22.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(36.dp)
-                                .testTag("premium_dialog_close")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = if (isArabic) "إغلاق" else "Close",
-                                tint = bodyColor,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(activePreset.surfaceVariant.copy(alpha = if (effectiveDark) 0.70f else 0.90f))
+                            .border(1.dp, goldAccent.copy(alpha = 0.35f), CircleShape)
+                            .testTag("premium_dialog_close")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = if (isArabic) "إغلاق" else "Close",
+                            tint = titleColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
 
-                        Box(
+                    Text(
+                        text = if (isArabic) "عضوية VIP الملكية" else "VIP Membership",
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = titleColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 520.dp)
+                            .clip(RoundedCornerShape(30.dp))
+                            .border(width = 1.6.dp, brush = cardBorderBrush, shape = RoundedCornerShape(30.dp))
+                    ) {
+                    LiquidGlassCard(
+                        isDark = effectiveDark,
+                        tint = GlassTint.AMBER,
+                        shape = RoundedCornerShape(30.dp),
+                        borderWidth = 0.dp,
+                        customFill = activePreset.surface.copy(alpha = if (effectiveDark) 0.92f else 0.97f),
+                        isOverlaySurface = true,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
                             modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(68.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            goldAccent.copy(alpha = 0.32f),
-                                            goldBright.copy(alpha = 0.10f),
-                                            Color.Transparent
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                goldAccent.copy(alpha = 0.32f),
+                                                goldBright.copy(alpha = 0.10f),
+                                                Color.Transparent
+                                            )
                                         )
                                     )
+                                    .border(
+                                        width = 1.6.dp,
+                                        brush = Brush.linearGradient(listOf(goldBright, goldAccent)),
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.WorkspacePremium,
+                                    contentDescription = null,
+                                    tint = goldBright,
+                                    modifier = Modifier.size(36.dp)
                                 )
-                                .border(
-                                    width = 1.6.dp,
-                                    brush = Brush.linearGradient(listOf(goldBright, goldAccent)),
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.WorkspacePremium,
-                                contentDescription = null,
-                                tint = goldBright,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
-                    }
+                            }
 
                     if (isPremium) {
                         Text(
@@ -678,6 +724,10 @@ fun PremiumUpgradeDialog(
                             }
                         }
                     }
+                }
+            }
+        }
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
             }
         }

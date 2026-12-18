@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,11 +63,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.GlassTint
@@ -78,7 +81,9 @@ import com.example.data.model.NotesSortOrder
 import com.example.data.model.NotesViewMode
 import com.example.data.model.sortNotesList
 import com.example.ui.components.BatchSelectionTopBar
+import com.example.ui.components.CollectionNotesLoadingSkeleton
 import com.example.ui.components.CompactNoteCard
+import com.example.ui.components.SyncStatusActionStrip
 import com.example.ui.components.TimelineNoteRow
 import com.example.ui.components.TimelineSectionHeader
 import com.example.ui.components.groupChronologically
@@ -88,6 +93,7 @@ import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
+import com.example.viewmodel.SyncState
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -103,6 +109,13 @@ fun ArchiveScreen(
     onMoveToVaultBatch: ((List<NoteEntity>) -> Unit)? = null,
     onMoveToTrashBatch: ((List<NoteEntity>) -> Unit)? = null,
     onBack: () -> Unit,
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    isCloudSignedIn: Boolean = false,
+    isInitialLoading: Boolean = false,
+    onRetrySync: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val activePreset = LocalAppThemePreset.current
@@ -148,13 +161,33 @@ fun ArchiveScreen(
         selectedIds = if (note.id in selectedIds) selectedIds - note.id else selectedIds + note.id
     }
 
+    val showArchiveSkeleton = isInitialLoading ||
+        isSyncing ||
+        syncState == SyncState.NO_SYNC_OFFLINE ||
+        (!isOnline && !isSynced)
+
     FrostedBackdrop(isDark = isDark, modifier = modifier) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-        ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+            ) {
+                if (showArchiveSkeleton) {
+                    CollectionNotesLoadingSkeleton(
+                        isDark = isDark,
+                        isTrashMode = false,
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        onRetrySync = onRetrySync,
+                        isCloudSignedIn = isCloudSignedIn,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    return@Column
+                }
             if (selectedIds.isNotEmpty()) {
                 BatchSelectionTopBar(
                     selectedCount = selectedIds.size,
@@ -347,6 +380,19 @@ fun ArchiveScreen(
                     }
                 }
             }
+
+            SyncStatusActionStrip(
+                isDark = isDark,
+                isOnline = isOnline,
+                isSynced = isSynced,
+                isSyncing = isSyncing,
+                syncState = syncState,
+                onRetrySync = onRetrySync,
+                isCloudSignedIn = isCloudSignedIn,
+                badgeTestTag = "archive_offline_unsynced_badge",
+                retryTestTag = "archive_sync_retry_button",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
 
             // Search Pill inside Archive
             if (archivedNotes.isNotEmpty()) {
@@ -614,6 +660,7 @@ fun ArchiveScreen(
                     }
                 }
             }
+        }
         }
     }
 }

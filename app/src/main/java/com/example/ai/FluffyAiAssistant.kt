@@ -374,6 +374,7 @@ class AiAssistantSessionController(
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "AI generation timed out after fallback", e)
+                com.example.utils.CrashReporter.reportNonFatal(throwable = e, screenTag = "ai_assistant")
                 _state.value = AiStreamState.Error(
                     if (isArabic) "انتهت مهلة الاتصال بالمساعد. تحقق من الإنترنت وحاول مجدداً."
                     else "AI request timed out. Check your connection and try again."
@@ -382,6 +383,7 @@ class AiAssistantSessionController(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI generation failed", e)
+                com.example.utils.CrashReporter.reportNonFatal(throwable = e, screenTag = "ai_assistant")
                 _state.value = AiStreamState.Error(
                     e.localizedMessage ?: if (isArabic) "تعذر تشغيل المساعد الذكي." else "AI request failed."
                 )
@@ -411,6 +413,7 @@ class AiAssistantSessionController(
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Checklist extraction timed out", e)
+                com.example.utils.CrashReporter.reportNonFatal(throwable = e, screenTag = "ai_checklist")
                 _state.value = AiStreamState.Error(
                     if (isArabic) "انتهت مهلة استخراج المهام. حاول مرة أخرى."
                     else "Checklist extraction timed out. Please try again."
@@ -419,6 +422,7 @@ class AiAssistantSessionController(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Checklist extraction failed", e)
+                com.example.utils.CrashReporter.reportNonFatal(throwable = e, screenTag = "ai_checklist")
                 _state.value = AiStreamState.Error(
                     e.localizedMessage ?: if (isArabic) "تعذر استخراج قائمة المهام." else "Failed to extract tasks."
                 )

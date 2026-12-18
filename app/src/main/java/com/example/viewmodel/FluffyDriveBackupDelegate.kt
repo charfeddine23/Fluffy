@@ -103,6 +103,7 @@ internal class FluffyDriveBackupDelegate(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
+                com.example.utils.CrashReporter.reportNonFatal(app, e, screenTag = "backup_export")
                 val msg = e.localizedMessage ?: "Failed to export backup file"
                 updateLocalBackupState {
                     it.copy(
@@ -174,6 +175,7 @@ internal class FluffyDriveBackupDelegate(
                 }
                 vm.showSnackbar(invalidMsg)
             } catch (e: Exception) {
+                com.example.utils.CrashReporter.reportNonFatal(app, e, screenTag = "backup_restore")
                 val msg = e.localizedMessage ?: "Failed to restore backup file"
                 updateLocalBackupState {
                     it.copy(

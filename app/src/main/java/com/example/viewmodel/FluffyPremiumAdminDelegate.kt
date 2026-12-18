@@ -122,6 +122,17 @@ internal class FluffyPremiumAdminDelegate(
                                                 }
                                             }
                                     }
+                                    launch {
+                                        FirebaseSyncRepository.observeAllCrashReportsForAdmin(
+                                            context = vm.getApplication(),
+                                            adminEmail = email,
+                                            allowAdmin = true
+                                        )
+                                            .catch { /* logged inside repository */ }
+                                            .collect { reports ->
+                                                vm.adminCrashReports.value = reports
+                                            }
+                                    }
                                 }
                             }
                         } else {
@@ -129,6 +140,7 @@ internal class FluffyPremiumAdminDelegate(
                             vm.adminDataSyncJob = null
                             vm.adminPremiumRequests.value = emptyList()
                             vm.adminDriveAccessRequests.value = emptyList()
+                            vm.adminCrashReports.value = emptyList()
                             vm.secondaryAdmins.value = emptyList()
                             val activeByRequest = vm.ownPremiumRequest.value?.isCurrentlyActive() == true
                             applyAuthoritativePremiumState(
@@ -474,6 +486,77 @@ internal class FluffyPremiumAdminDelegate(
                 vm.showSnackbar(
                     if (vm.isArabic.value) "تعذر إزالة المشرف: ${err.localizedMessage ?: "خطأ"}"
                     else "Could not remove admin: ${err.localizedMessage ?: "Error"}"
+                )
+            }
+        }
+    }
+
+    fun toggleCrashReportResolved(reportId: String, resolved: Boolean) {
+        val email = vm.currentUser.value?.email
+        if (!vm.isAdminUser.value && !AdminAccountPolicy.isAdminEmail(email)) return
+        if (vm.updatingCrashReportId.value != null) return
+        vm.viewModelScope.launch {
+            vm.updatingCrashReportId.value = reportId
+            val result = FirebaseSyncRepository.updateCrashReportStatus(
+                context = vm.getApplication(),
+                adminEmail = email,
+                reportId = reportId,
+                resolved = resolved,
+                allowAdmin = vm.isAdminUser.value
+            )
+            vm.updatingCrashReportId.value = null
+            result.onSuccess {
+                val now = System.currentTimeMillis()
+                val nextStatus = if (resolved) {
+                    com.example.data.model.CrashReportStatus.RESOLVED.id
+                } else {
+                    com.example.data.model.CrashReportStatus.OPEN.id
+                }
+                vm.adminCrashReports.value = vm.adminCrashReports.value.map { item ->
+                    if (item.reportId == reportId) item.copy(status = nextStatus, updatedAt = now) else item
+                }
+                vm.showSnackbar(
+                    if (resolved) {
+                        if (vm.isArabic.value) "تم وضع علامة تمت المعالجة على التقرير ✓"
+                        else "Crash report marked as resolved ✓"
+                    } else {
+                        if (vm.isArabic.value) "تمت إعادة فتح تقرير الخطأ"
+                        else "Crash report reopened"
+                    }
+                )
+            }.onFailure { err ->
+                vm.showSnackbar(
+                    if (vm.isArabic.value) "تعذر تحديث حالة الخطأ: ${err.localizedMessage ?: "خطأ"}"
+                    else "Failed to update crash report: ${err.localizedMessage ?: "Error"}"
+                )
+            }
+        }
+    }
+
+    fun deleteCrashReport(reportId: String) {
+        val email = vm.currentUser.value?.email
+        if (!vm.isAdminUser.value && !AdminAccountPolicy.isAdminEmail(email)) return
+        if (vm.updatingCrashReportId.value != null) return
+        vm.viewModelScope.launch {
+            vm.updatingCrashReportId.value = reportId
+            val result = FirebaseSyncRepository.deleteCrashReport(
+                context = vm.getApplication(),
+                adminEmail = email,
+                reportId = reportId,
+                allowAdmin = vm.isAdminUser.value
+            )
+            vm.updatingCrashReportId.value = null
+            result.onSuccess {
+                vm.adminCrashReports.value =
+                    vm.adminCrashReports.value.filterNot { it.reportId == reportId }
+                vm.showSnackbar(
+                    if (vm.isArabic.value) "تم حذف تقرير الخطأ"
+                    else "Crash report deleted"
+                )
+            }.onFailure { err ->
+                vm.showSnackbar(
+                    if (vm.isArabic.value) "تعذر حذف التقرير: ${err.localizedMessage ?: "خطأ"}"
+                    else "Failed to delete crash report: ${err.localizedMessage ?: "Error"}"
                 )
             }
         }

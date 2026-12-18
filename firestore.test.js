@@ -567,3 +567,97 @@ test("Google Drive invite-only access requests enforce owner pending creation an
   await assertSucceeds(adminDb.doc(reqRefAlice).delete());
 });
 
+test("Crash reports allow signed-in owner creation while restricting list, resolve, and delete to admins", async () => {
+  const now = Date.now();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv
+    .authenticatedContext(ALICE_UID, {
+      email: "alice@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const bobDb = testEnv
+    .authenticatedContext(BOB_UID, {
+      email: "bob@example.com",
+      email_verified: true,
+    })
+    .firestore();
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid_999", {
+      email: "charfeddine23aa@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+
+  const reportId = "crash_1700000000_abc123";
+  const validCrash = {
+    reportId,
+    userId: ALICE_UID,
+    userEmail: "alice@example.com",
+    displayName: "Alice",
+    errorType: "IllegalStateException",
+    message: "Unexpected state in PDF exporter",
+    stackTrace: "java.lang.IllegalStateException: Unexpected state\n\tat com.example.PdfExporter.export(PdfExporter.kt:42)",
+    screenTag: "pdf_library",
+    deviceModel: "Pixel 8",
+    androidVersion: "Android 14 (API 34)",
+    appVersion: "2.4.0",
+    fatal: true,
+    status: "open",
+    createdAt: now - 1000,
+    updatedAt: now - 1000,
+    serverUpdatedAt: new Date(now - 500),
+  };
+
+  // Unauthenticated context cannot create or list crash reports
+  await assertFails(unauthDb.doc(`crash_reports/${reportId}`).set(validCrash));
+  await assertFails(unauthDb.collection("crash_reports").get());
+
+  // Signed-in user cannot spoof another userId or pre-resolve a crash report or inject extra fields
+  await assertFails(
+    aliceDb.doc(`crash_reports/${reportId}`).set({
+      ...validCrash,
+      userId: BOB_UID,
+    })
+  );
+  await assertFails(
+    aliceDb.doc(`crash_reports/${reportId}`).set({
+      ...validCrash,
+      status: "resolved",
+    })
+  );
+  await assertFails(
+    aliceDb.doc(`crash_reports/${reportId}`).set({
+      ...validCrash,
+      extraField: "hack",
+    })
+  );
+
+  // Valid crash report creation succeeds for Alice
+  await assertSucceeds(aliceDb.doc(`crash_reports/${reportId}`).set(validCrash));
+  await assertSucceeds(aliceDb.doc(`crash_reports/${reportId}`).get());
+
+  // Non-admins cannot list all crash reports, read Bob's/Alice's other reports, resolve, or delete
+  await assertFails(aliceDb.collection("crash_reports").get());
+  await assertFails(bobDb.doc(`crash_reports/${reportId}`).get());
+  await assertFails(
+    aliceDb.doc(`crash_reports/${reportId}`).update({
+      status: "resolved",
+      updatedAt: Date.now(),
+      serverUpdatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertFails(aliceDb.doc(`crash_reports/${reportId}`).delete());
+
+  // Admin can list all crash reports, mark resolved/reopen, and delete
+  await assertSucceeds(adminDb.collection("crash_reports").get());
+  await assertSucceeds(
+    adminDb.doc(`crash_reports/${reportId}`).update({
+      status: "resolved",
+      updatedAt: Date.now(),
+      serverUpdatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertSucceeds(adminDb.doc(`crash_reports/${reportId}`).delete());
+});
+

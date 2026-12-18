@@ -171,13 +171,17 @@ internal class FluffyAuthCloudSyncDelegate(
         if (uid.isBlank()) return
         vm.cloudSyncJob?.cancel()
         vm.cloudSyncJob = vm.viewModelScope.launch {
-            vm.cloudSyncStatus.value = CloudSyncStatus.Syncing
-            try {
-                reconcileLocalAndCloud(uid)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                vm.cloudSyncStatus.value = toFriendlySyncError(e, isInitial = true)
+            if (vm.refreshConnectivity()) {
+                vm.cloudSyncStatus.value = CloudSyncStatus.Syncing
+                try {
+                    reconcileLocalAndCloud(uid)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    vm.cloudSyncStatus.value = toFriendlySyncError(e, isInitial = true)
+                }
+            } else {
+                vm.cloudSyncStatus.value = CloudSyncStatus.Disconnected
             }
 
             launch {
@@ -684,6 +688,7 @@ internal class FluffyAuthCloudSyncDelegate(
                     remove("use_google_account_name")
                     remove("cached_admin_emails")
                     remove("is_premium")
+                    remove(FluffyViewModel.PREF_HAS_SYNCED_ONCE)
                     putBoolean("is_guest_mode", false)
                     if (!targetNewUid.isNullOrBlank()) {
                         putString(FluffyViewModel.PREF_ACTIVE_DATA_OWNER_UID, targetNewUid)
@@ -693,6 +698,7 @@ internal class FluffyAuthCloudSyncDelegate(
                 }
             }
         }
+        vm.hasSyncedCache.value = false
         vm.editingNote.value = null
         vm.isCreatingNew.value = false
         vm.selectedFolderId.value = null

@@ -335,6 +335,54 @@
         "createdAt",
         "serverUpdatedAt"
       ]
+    },
+    "CrashReport": {
+      "title": "CrashReport",
+      "description": "Real-time fatal crash or non-fatal runtime error report submitted immediately for admin triage.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "displayName": { "type": "string" },
+        "errorType": { "type": "string" },
+        "message": { "type": "string" },
+        "stackTrace": { "type": "string" },
+        "screenTag": { "type": "string" },
+        "deviceModel": { "type": "string" },
+        "androidVersion": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "fatal": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "createdAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "reportId",
+        "userId",
+        "userEmail",
+        "displayName",
+        "errorType",
+        "message",
+        "stackTrace",
+        "screenTag",
+        "deviceModel",
+        "androidVersion",
+        "appVersion",
+        "fatal",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "serverUpdatedAt"
+      ]
     }
   },
   "firestore": {
@@ -357,6 +405,10 @@
     "/admins/{adminEmail}": {
       "schema": { "$ref": "#/entities/SecondaryAdmin" },
       "description": "Dynamic admin accounts managed by the primary admin charfeddine23aa@gmail.com."
+    },
+    "/crash_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/CrashReport" },
+      "description": "Immediate crash and runtime error logs readable and manageable strictly by admins."
     }
   }
 }

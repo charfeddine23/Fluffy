@@ -2,7 +2,11 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -53,9 +57,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -64,6 +70,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+
+enum class SyncState {
+    IDLE,
+    SYNCING,
+    SYNCED,
+    NO_SYNC_OFFLINE,
+    ERROR
+}
 
 class FluffyViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -222,6 +236,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val isSubmittingDriveAccessRequest = MutableStateFlow(false)
     val adminDriveAccessRequests = MutableStateFlow<List<DriveAccessRequestItem>>(emptyList())
     val secondaryAdmins = MutableStateFlow<List<AdminAccountEntry>>(emptyList())
+    val adminCrashReports = MutableStateFlow<List<com.example.data.model.CrashReportItem>>(emptyList())
+    val updatingCrashReportId = MutableStateFlow<String?>(null)
     val isManagingAdmins = MutableStateFlow(false)
     val reviewingRequestUserId = MutableStateFlow<String?>(null)
     val reviewingDriveRequestUserId = MutableStateFlow<String?>(null)
@@ -259,6 +275,90 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val pendingDriveConsentIntent = MutableStateFlow<PendingIntent?>(null)
     val pendingDriveAccountPicker = MutableStateFlow(false)
     internal var pendingDriveAction: DrivePendingAction? = null
+
+    private val connectivityManager: ConnectivityManager? =
+        application.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+
+    private fun readSystemOnline(): Boolean = runCatching {
+        val cm = connectivityManager ?: return@runCatching false
+        val network = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(false)
+
+    internal val _isOnline = MutableStateFlow(readSystemOnline())
+    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+
+    internal val hasLoadedInitialNotes = MutableStateFlow(false)
+    internal val hasLoadedInitialVault = MutableStateFlow(false)
+    internal val hasLoadedInitialArchive = MutableStateFlow(false)
+    internal val hasLoadedInitialTrash = MutableStateFlow(false)
+    internal val hasSyncedCache = MutableStateFlow(
+        prefs.getBoolean(PREF_HAS_SYNCED_ONCE, false) || driveBackupState.value.lastBackupAt > 0L
+    )
+
+    val isSyncing: StateFlow<Boolean> = combine(
+        cloudSyncStatus,
+        driveBackupState,
+        hasLoadedInitialNotes
+    ) { cloud, drive, loaded ->
+        cloud is CloudSyncStatus.Syncing || drive.isBusy || drive.isRestoring || !loaded
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    val isSynced: StateFlow<Boolean> = combine(
+        cloudSyncStatus,
+        driveBackupState,
+        hasSyncedCache
+    ) { cloud, drive, cached ->
+        cloud is CloudSyncStatus.Synced || drive.lastBackupAt > 0L || cached
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, hasSyncedCache.value)
+
+    val syncState: StateFlow<SyncState> = combine(
+        isSyncing,
+        isOnline,
+        isSynced,
+        cloudSyncStatus,
+        currentUser
+    ) { syncing, online, synced, cloud, user ->
+        when {
+            syncing -> SyncState.SYNCING
+            !online && !synced -> SyncState.NO_SYNC_OFFLINE
+            !synced && cloud is CloudSyncStatus.Error -> SyncState.NO_SYNC_OFFLINE
+            !synced && user != null && cloud is CloudSyncStatus.Disconnected -> SyncState.NO_SYNC_OFFLINE
+            synced -> SyncState.SYNCED
+            cloud is CloudSyncStatus.Error -> SyncState.ERROR
+            else -> SyncState.IDLE
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SyncState.SYNCING)
+
+    val shouldShowHomeLoadingSkeleton: StateFlow<Boolean> = combine(
+        isSyncing,
+        syncState,
+        isOnline,
+        isSynced
+    ) { syncing, state, online, synced ->
+        syncing || state == SyncState.NO_SYNC_OFFLINE || (!online && !synced)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    private var networkCallbackRegistered = false
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            _isOnline.value = readSystemOnline()
+        }
+
+        override fun onLost(network: Network) {
+            _isOnline.value = readSystemOnline()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            _isOnline.value = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                readSystemOnline()
+        }
+
+        override fun onUnavailable() {
+            _isOnline.value = readSystemOnline()
+        }
+    }
 
     internal var cloudSyncJob: Job? = null
     internal var premiumSyncJob: Job? = null
@@ -302,7 +402,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             val app = getApplication<Application>()
             encryptedItems.map { LocalDeviceStorageManager.decryptVaultItemFromStorage(app, it) }
         }
-        if (sortMode != NotesSortOrder.CUSTOM) {
+        val sortedItems = if (sortMode != NotesSortOrder.CUSTOM) {
             sortVaultItemsList(items, metaMap, sortMode)
         } else {
             val orderIndex = HashMap<String, Int>(orderIds.size)
@@ -315,6 +415,8 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
         }
+        hasLoadedInitialVault.value = true
+        sortedItems
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val archivedNotes: StateFlow<List<NoteEntity>> = repository.archivedNotes
@@ -394,7 +496,57 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     val editorExternalSyncNonce = MutableStateFlow(0L)
 
     init {
+        com.example.utils.CrashReporter.installGlobalHandler(application)
+        runCatching {
+            connectivityManager?.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        }
         viewModelScope.launch {
+            launch(Dispatchers.IO) {
+                com.example.utils.CrashReporter.flushPendingReports(application)
+            }
+            launch {
+                repository.allNotes.first()
+                hasLoadedInitialNotes.value = true
+            }
+            launch {
+                repository.archivedNotes.first()
+                hasLoadedInitialArchive.value = true
+            }
+            launch {
+                repository.trashedNotes.first()
+                hasLoadedInitialTrash.value = true
+            }
+
+            launch {
+                combine(cloudSyncStatus, driveBackupState) { cloud, drive ->
+                    cloud is CloudSyncStatus.Synced || drive.lastBackupAt > 0L
+                }.collect { syncedNow ->
+                    if (syncedNow && !hasSyncedCache.value) {
+                        hasSyncedCache.value = true
+                        applyPrefs { putBoolean(PREF_HAS_SYNCED_ONCE, true) }
+                    }
+                }
+            }
+
+            launch {
+                var wasOnline = _isOnline.value
+                isOnline.collect { nowOnline ->
+                    if (!wasOnline && nowOnline) {
+                        val uid = currentUser.value?.uid
+                        if (!uid.isNullOrBlank()) {
+                            launch(Dispatchers.IO) {
+                                com.example.utils.CrashReporter.flushPendingReports(getApplication())
+                            }
+                            if (cloudSyncStatus.value !is CloudSyncStatus.Syncing) {
+                                authSyncDelegate.syncCloudNow()
+                            }
+                        }
+                    }
+                    wasOnline = nowOnline
+                }
+            }
+
             val startupAuthUid = initialAuthUser?.uid?.takeIf { it.isNotBlank() }
             if (startupAuthUid != null) {
                 if (!prefs.contains(PREF_ACTIVE_DATA_OWNER_UID)) {
@@ -454,6 +606,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         if (previousUid != user.uid || premiumSyncJob == null || premiumSyncJob?.isActive != true) {
                             premiumAdminDelegate.startPremiumRequestSync(user.uid, user.email)
                         }
+                        launch(Dispatchers.IO) {
+                            com.example.utils.CrashReporter.flushPendingReports(getApplication())
+                        }
                         if (driveBackupState.value.autoBackupEnabled && driveBackupState.value.isAuthorized) {
                             GoogleDriveBackupScheduler.schedulePeriodicBackup(getApplication())
                         }
@@ -473,6 +628,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                         adminPremiumRequests.value = emptyList()
                         ownDriveAccessRequest.value = null
                         adminDriveAccessRequests.value = emptyList()
+                        adminCrashReports.value = emptyList()
                         secondaryAdmins.value = emptyList()
                         isPrimaryAdminUser.value = false
                         isAdminUser.value = false
@@ -481,7 +637,9 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
                             prefs,
                             false
                         )
-                        cloudSyncStatus.value = CloudSyncStatus.Disconnected
+                        if (previousUid != null || cloudSyncStatus.value !is CloudSyncStatus.Syncing) {
+                            cloudSyncStatus.value = CloudSyncStatus.Disconnected
+                        }
                     }
                 }
             }
@@ -706,6 +864,12 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addSecondaryAdmin(targetEmail: String) = premiumAdminDelegate.addSecondaryAdmin(targetEmail)
     fun removeSecondaryAdmin(targetEmail: String) = premiumAdminDelegate.removeSecondaryAdmin(targetEmail)
+    fun toggleCrashReportResolved(reportId: String, resolved: Boolean) =
+        premiumAdminDelegate.toggleCrashReportResolved(reportId, resolved)
+
+    fun deleteCrashReport(reportId: String) =
+        premiumAdminDelegate.deleteCrashReport(reportId)
+
     fun consumeAiQuotaIfAllowed(): Boolean = premiumAdminDelegate.consumeAiQuotaIfAllowed()
 
     // --- Notes CRUD, Editor, Trash & Archive ---
@@ -863,6 +1027,31 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sendPasswordResetEmail(email: String) = authSyncDelegate.sendPasswordResetEmail(email)
     fun syncCloudNow() = authSyncDelegate.syncCloudNow()
+
+    fun refreshConnectivity(): Boolean {
+        val online = readSystemOnline()
+        _isOnline.value = online
+        return online
+    }
+
+    fun retrySync() {
+        if (isSyncing.value) return
+        val onlineNow = refreshConnectivity()
+        val uid = currentUser.value?.uid
+        if (!onlineNow) {
+            showSnackbar(
+                if (isArabic.value) "لا يوجد اتصال بالإنترنت — تحقق من الشبكة ثم أعد المحاولة"
+                else "No internet connection — check your network and try again"
+            )
+            return
+        }
+        when {
+            !uid.isNullOrBlank() -> syncCloudNow()
+            driveBackupState.value.isAuthorized -> refreshGoogleDriveBackupStatus()
+            else -> openAuthDialog()
+        }
+    }
+
     internal suspend fun switchAccountDataOwnerIfNeeded(newUid: String) = authSyncDelegate.switchAccountDataOwnerIfNeeded(newUid)
     internal suspend fun performSignOut() = authSyncDelegate.performSignOut()
     fun signOutFirebase() {
@@ -1027,9 +1216,18 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         showUpdateDialog.value = false
     }
 
+    override fun onCleared() {
+        if (networkCallbackRegistered) {
+            runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
+            networkCallbackRegistered = false
+        }
+        super.onCleared()
+    }
+
     companion object {
         const val TRASH_RETENTION_MILLIS = 30L * 24L * 60L * 60L * 1000L
         internal const val PREF_ACTIVE_DATA_OWNER_UID = "active_data_owner_uid"
+        internal const val PREF_HAS_SYNCED_ONCE = "has_synced_once_cache"
         internal const val PBKDF2_V2_PREFIX = "pbkdf2v2:"
         internal const val PBKDF2_ITERATIONS = 65_536
         internal const val PBKDF2_KEY_BITS = 256

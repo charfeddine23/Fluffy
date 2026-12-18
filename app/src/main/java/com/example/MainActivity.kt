@@ -101,6 +101,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.utils.CrashReporter.installGlobalHandler(applicationContext)
         com.example.ai.configureAppCheck(this, intent)
         biometricAuthManager = BiometricAuthManager(this)
         if (savedInstanceState == null) {

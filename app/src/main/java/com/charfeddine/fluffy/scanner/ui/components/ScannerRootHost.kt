@@ -52,6 +52,7 @@ import com.charfeddine.fluffy.scanner.ui.theme.ScannerGlassPalette
 import com.charfeddine.fluffy.scanner.ui.theme.scannerGlassSurface
 import com.charfeddine.fluffy.scanner.utils.MlKitDocumentScannerHelper
 import com.example.data.model.PremiumPolicy
+import com.example.viewmodel.SyncState
 
 @Composable
 fun ScannerRootHost(
@@ -63,7 +64,13 @@ fun ScannerRootHost(
     onTriggerBiometricPrompt: (title: String, subtitle: String, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit,
     onSaveQrAsFluffyNote: (title: String, content: String) -> Unit,
     onExitScanner: () -> Unit,
-    scannerViewModel: ScannerViewModel = viewModel()
+    scannerViewModel: ScannerViewModel = viewModel(),
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    isCloudSignedIn: Boolean = false,
+    onRetrySync: (() -> Unit)? = null
 ) {
     val route by scannerViewModel.currentRoute.collectAsState()
     val statusMsg by scannerViewModel.statusMessage.collectAsState()
@@ -147,7 +154,13 @@ fun ScannerRootHost(
                         onRequestProtectedAccess = { targetId, onUnlocked ->
                             pendingUnlockTarget = targetId to onUnlocked
                         },
-                        onExitEcosystem = onExitScanner
+                        onExitEcosystem = onExitScanner,
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        isCloudSignedIn = isCloudSignedIn,
+                        onRetrySync = onRetrySync
                     )
                 }
 
@@ -213,7 +226,13 @@ fun ScannerRootHost(
                         progressStore = scannerViewModel.pdfProgressStore,
                         isArabic = isArabic,
                         onOpenPdfReader = { entry -> scannerViewModel.openPdfReader(entry) },
-                        onBackToHub = { scannerViewModel.navigateBackToHub() }
+                        onBackToHub = { scannerViewModel.navigateBackToHub() },
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        isCloudSignedIn = isCloudSignedIn,
+                        onRetrySync = onRetrySync
                     )
                 }
 

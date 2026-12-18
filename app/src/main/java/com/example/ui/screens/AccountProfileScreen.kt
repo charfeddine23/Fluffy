@@ -64,6 +64,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,16 +79,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AdminAccountEntry
 import com.example.data.model.AdminAccountPolicy
+import com.example.data.model.CrashReportItem
 import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.GlassTint
 import com.example.data.model.PremiumPlanDuration
@@ -101,10 +105,12 @@ import com.example.ui.components.AccountTierBadge
 import com.example.ui.components.AdminConsoleActionButton
 import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.AvatarPickerSheet
+import com.example.ui.components.CloudSyncStatusShimmerBar
 import com.example.ui.components.GoogleDriveSettingsContent
 import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.components.ManualBackupRestoreCard
 import com.example.ui.components.ProfileAvatar
+import com.example.ui.components.SyncStatusActionStrip
 import com.example.ui.components.formatGoogleDriveSize
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
@@ -113,6 +119,7 @@ import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
+import com.example.viewmodel.SyncState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -174,6 +181,16 @@ fun AccountProfileScreen(
     suggestedManualBackupFileName: () -> String = { "Fluffy_Backup.json" },
     snackbarMessage: String? = null,
     onClearSnackbar: () -> Unit = {},
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    onRetrySync: (() -> Unit)? = null,
+    adminCrashReports: List<CrashReportItem> = emptyList(),
+    updatingCrashReportId: String? = null,
+    onToggleCrashReportResolved: ((reportId: String, resolved: Boolean) -> Unit)? = null,
+    onDeleteCrashReport: ((reportId: String) -> Unit)? = null,
+    onCrashReportCopied: ((String) -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -292,6 +309,7 @@ fun AccountProfileScreen(
     }
 
     FrostedBackdrop(isDark = isDark, modifier = modifier) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Dynamic Luxury Atmospheric Aurora Lighting Layer (Green when Linked, Red Danger when Unlinked)
             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -648,7 +666,7 @@ fun AccountProfileScreen(
                             it.parsedStatus == PremiumRequestStatus.PENDING
                         } + adminDriveRequests.count {
                             it.parsedStatus == PremiumRequestStatus.PENDING
-                        }
+                        } + adminCrashReports.count { !it.isResolved }
 
                         AnimatedVisibility(
                             visible = contentVisible,
@@ -659,7 +677,7 @@ fun AccountProfileScreen(
                         ) {
                             AdminConsoleActionButton(
                                 pendingCount = pendingRequestsCount,
-                                totalCount = adminPremiumRequests.size + adminDriveRequests.size,
+                                totalCount = adminPremiumRequests.size + adminDriveRequests.size + adminCrashReports.size,
                                 isDark = isDark,
                                 isArabic = isArabic,
                                 onClick = { showAdminConsolePage = true },
@@ -682,6 +700,11 @@ fun AccountProfileScreen(
                             reviewingDriveUserId = reviewingDriveRequestUserId,
                             onReviewDriveRequest = onReviewDriveRequest,
                             onDeleteDriveRequest = onDeleteDriveRequest,
+                            crashReports = adminCrashReports,
+                            updatingCrashReportId = updatingCrashReportId,
+                            onToggleCrashReportResolved = onToggleCrashReportResolved,
+                            onDeleteCrashReport = onDeleteCrashReport,
+                            onCrashReportCopied = onCrashReportCopied,
                             isPrimaryAdmin = isPrimaryAdmin,
                             secondaryAdmins = secondaryAdmins,
                             isManagingAdmins = isManagingAdmins,
@@ -804,17 +827,32 @@ fun AccountProfileScreen(
                             if (isArabic) "الحفظ محلي حالياً — اضغط للربط" else "Local storage only — tap to link"
                         }
 
-                        LiquidGlassCard(
-                            isDark = isDark,
-                            tint = if (isLinked || driveBackupState.isAuthorized) GlassTint.EMERALD else GlassTint.FROST,
-                            shape = RoundedCornerShape(26.dp),
-                            borderWidth = 1.4.dp,
-                            customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
-                            testTag = "account_cloud_services_card",
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = 520.dp)
+                                .widthIn(max = 520.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            SyncStatusActionStrip(
+                                isDark = effectiveDark,
+                                isOnline = isOnline,
+                                isSynced = isSynced,
+                                isSyncing = isSyncing,
+                                syncState = syncState,
+                                onRetrySync = onRetrySync,
+                                isCloudSignedIn = isLinked,
+                                badgeTestTag = "account_offline_unsynced_badge",
+                                retryTestTag = "account_sync_retry_button"
+                            )
+                            LiquidGlassCard(
+                                isDark = isDark,
+                                tint = if (isLinked || driveBackupState.isAuthorized) GlassTint.EMERALD else GlassTint.FROST,
+                                shape = RoundedCornerShape(26.dp),
+                                borderWidth = 1.4.dp,
+                                customFill = activePreset.surface.copy(alpha = if (isDark) 0.76f else 0.90f),
+                                testTag = "account_cloud_services_card",
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 // Item 1: Google Drive
                                 Row(
@@ -857,19 +895,27 @@ fun AccountProfileScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(
-                                            text = driveEntrySubtitle,
-                                            fontSize = 11.5.sp,
-                                            color = if (driveNeedsAttention) {
-                                                amberTint
-                                            } else if (driveBackupState.lastBackupAt > 0L || (driveBackupState.isAuthorized && driveBackupState.autoBackupEnabled)) {
-                                                emeraldTint
-                                            } else {
-                                                metaColor
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        if (driveBackupState.isBusy || driveBackupState.isRestoring) {
+                                            CloudSyncStatusShimmerBar(
+                                                isDark = effectiveDark,
+                                                testTag = "account_drive_shimmer_placeholder",
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = driveEntrySubtitle,
+                                                fontSize = 11.5.sp,
+                                                color = if (driveNeedsAttention) {
+                                                    amberTint
+                                                } else if (driveBackupState.lastBackupAt > 0L || (driveBackupState.isAuthorized && driveBackupState.autoBackupEnabled)) {
+                                                    emeraldTint
+                                                } else {
+                                                    metaColor
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
 
                                     Icon(
@@ -997,13 +1043,21 @@ fun AccountProfileScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(
-                                            text = subText,
-                                            fontSize = 11.5.sp,
-                                            color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        if (cloudSyncStatus is CloudSyncStatus.Syncing || isSyncing) {
+                                            CloudSyncStatusShimmerBar(
+                                                isDark = effectiveDark,
+                                                testTag = "cloud_sync_shimmer_placeholder",
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = subText,
+                                                fontSize = 11.5.sp,
+                                                color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
 
                                     Icon(
@@ -1013,6 +1067,7 @@ fun AccountProfileScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
+                            }
                             }
                         }
                     }
@@ -1312,32 +1367,52 @@ fun AccountProfileScreen(
                                             fontWeight = FontWeight.Bold,
                                             color = textColor
                                         )
-                                        Text(
-                                            text = if (isLinked) {
-                                                when (cloudSyncStatus) {
-                                                    CloudSyncStatus.Syncing ->
-                                                        if (isArabic) "جاري المزامنة الفورية..." else "Syncing..."
-                                                    is CloudSyncStatus.Synced -> {
-                                                        val formatted = SimpleDateFormat("HH:mm", Locale.getDefault())
-                                                            .format(Date(cloudSyncStatus.lastSyncAt))
-                                                        if (isArabic)
-                                                            "${cloudSyncStatus.syncedCount} ملاحظة • $formatted"
-                                                        else
-                                                            "${cloudSyncStatus.syncedCount} notes • $formatted"
+                                        if (isSyncBusy || isSyncing) {
+                                            CloudSyncStatusShimmerBar(
+                                                isDark = effectiveDark,
+                                                testTag = "account_cloud_sync_sheet_shimmer_placeholder",
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            )
+                                        } else {
+                                            Text(
+                                                text = if (isLinked) {
+                                                    when (cloudSyncStatus) {
+                                                        CloudSyncStatus.Syncing ->
+                                                            if (isArabic) "جاري المزامنة الفورية..." else "Syncing..."
+                                                        is CloudSyncStatus.Synced -> {
+                                                            val formatted = SimpleDateFormat("HH:mm", Locale.getDefault())
+                                                                .format(Date(cloudSyncStatus.lastSyncAt))
+                                                            if (isArabic)
+                                                                "${cloudSyncStatus.syncedCount} ملاحظة • $formatted"
+                                                            else
+                                                                "${cloudSyncStatus.syncedCount} notes • $formatted"
+                                                        }
+                                                        is CloudSyncStatus.Error ->
+                                                            if (isArabic) cloudSyncStatus.messageAr else cloudSyncStatus.messageEn
+                                                        CloudSyncStatus.Disconnected ->
+                                                            if (isArabic) "متصل" else "Connected"
                                                     }
-                                                    is CloudSyncStatus.Error ->
-                                                        if (isArabic) cloudSyncStatus.messageAr else cloudSyncStatus.messageEn
-                                                    CloudSyncStatus.Disconnected ->
-                                                        if (isArabic) "متصل" else "Connected"
-                                                }
-                                            } else {
-                                                if (isArabic) "الحفظ محلي حالياً" else "Local storage only"
-                                            },
-                                            fontSize = 11.5.sp,
-                                            color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor
-                                        )
+                                                } else {
+                                                    if (isArabic) "الحفظ محلي حالياً" else "Local storage only"
+                                                },
+                                                fontSize = 11.5.sp,
+                                                color = if (cloudSyncStatus is CloudSyncStatus.Error) roseTint else metaColor
+                                            )
+                                        }
                                     }
                                 }
+
+                                SyncStatusActionStrip(
+                                    isDark = effectiveDark,
+                                    isOnline = isOnline,
+                                    isSynced = isSynced,
+                                    isSyncing = isSyncing || isSyncBusy,
+                                    syncState = syncState,
+                                    onRetrySync = onRetrySync,
+                                    isCloudSignedIn = isLinked,
+                                    badgeTestTag = "account_sheet_offline_unsynced_badge",
+                                    retryTestTag = "account_sheet_sync_retry_button"
+                                )
 
                                 HorizontalDivider(color = metaColor.copy(alpha = 0.16f))
 
@@ -1488,5 +1563,6 @@ fun AccountProfileScreen(
             onUseGooglePhoto = onUseGooglePhoto,
             onUseInitials = onUseInitialsAvatar
         )
+        }
     }
 }

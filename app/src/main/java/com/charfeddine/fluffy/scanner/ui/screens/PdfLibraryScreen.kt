@@ -113,7 +113,15 @@ import com.charfeddine.fluffy.scanner.ui.theme.formatScannerBytes
 import com.charfeddine.fluffy.scanner.ui.theme.iosLiquidGlass
 import com.charfeddine.fluffy.scanner.ui.theme.scannerGlassSurface
 import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
+import com.example.ui.components.PdfLibraryLoadingSkeleton
+import com.example.ui.components.ShimmerPillBar
+import com.example.ui.components.SyncStatusActionStrip
+import com.example.ui.components.rememberLiquidGlassShimmerBrush
 import com.example.ui.theme.LocalAppearanceConfig
+import com.example.viewmodel.SyncState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,7 +133,13 @@ fun PdfLibraryScreen(
     progressStore: PdfReadingProgressStore,
     isArabic: Boolean,
     onOpenPdfReader: (DevicePdfEntry) -> Unit,
-    onBackToHub: () -> Unit
+    onBackToHub: () -> Unit,
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    isCloudSignedIn: Boolean = false,
+    onRetrySync: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -351,7 +365,12 @@ fun PdfLibraryScreen(
         }.getOrDefault(false)
     }
 
+    val showPdfSkeleton = (isScanning && pdfEntries.isEmpty()) ||
+        ((isSyncing || syncState == SyncState.NO_SYNC_OFFLINE || (!isOnline && !isSynced)) && pdfEntries.isEmpty())
+    val headerShimmerBrush = rememberLiquidGlassShimmerBrush(isDark = true, forceDark = true)
+
     ScannerDarkLiquidBackdrop {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -414,18 +433,27 @@ fun PdfLibraryScreen(
                                 fontSize = 20.sp,
                                 maxLines = 1
                             )
-                            Text(
-                                text = if (isArabic) {
-                                    "${pdfEntries.size} ملف • اضغط مطولاً للتحديد والحذف"
-                                } else {
-                                    "${pdfEntries.size} PDFs • Long-press to select"
-                                },
-                                color = ScannerGlassPalette.TextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (showPdfSkeleton) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                ShimmerPillBar(
+                                    width = 132.dp,
+                                    height = 11.dp,
+                                    brush = headerShimmerBrush
+                                )
+                            } else {
+                                Text(
+                                    text = if (isArabic) {
+                                        "${pdfEntries.size} ملف • اضغط مطولاً للتحديد والحذف"
+                                    } else {
+                                        "${pdfEntries.size} PDFs • Long-press to select"
+                                    },
+                                    color = ScannerGlassPalette.TextSecondary,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         IconButton(
@@ -580,7 +608,11 @@ fun PdfLibraryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LibraryFilterChip(
-                    label = if (isArabic) "الكل (${pdfEntries.size})" else "All (${pdfEntries.size})",
+                    label = if (showPdfSkeleton) {
+                        if (isArabic) "الكل" else "All"
+                    } else {
+                        if (isArabic) "الكل (${pdfEntries.size})" else "All (${pdfEntries.size})"
+                    },
                     selected = filterTab == 0,
                     accent = ScannerGlassPalette.CyanGlow,
                     tag = "pdf_filter_all",
@@ -632,23 +664,34 @@ fun PdfLibraryScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             // 4. Main Library List
-            if (isScanning && pdfEntries.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator(color = ScannerGlassPalette.VioletGlow)
-                        Text(
-                            text = if (isArabic) "جاري البحث عن جميع ملفات PDF..." else "Scanning device for PDF files...",
-                            color = ScannerGlassPalette.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
+            if (showPdfSkeleton) {
+                PdfLibraryLoadingSkeleton(
+                    isOnline = isOnline,
+                    isSynced = isSynced,
+                    isSyncing = isSyncing,
+                    syncState = syncState,
+                    onRetrySync = onRetrySync,
+                    isCloudSignedIn = isCloudSignedIn,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
             } else {
+                SyncStatusActionStrip(
+                    isDark = true,
+                    forceDark = true,
+                    isOnline = isOnline,
+                    isSynced = isSynced,
+                    isSyncing = isSyncing,
+                    syncState = syncState,
+                    onRetrySync = onRetrySync,
+                    isCloudSignedIn = isCloudSignedIn,
+                    badgeTestTag = "pdf_library_offline_unsynced_badge",
+                    retryTestTag = "pdf_library_sync_retry_button",
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -911,6 +954,7 @@ fun PdfLibraryScreen(
                     }
                 }
             )
+        }
         }
     }
 }

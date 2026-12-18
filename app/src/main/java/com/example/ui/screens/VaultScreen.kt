@@ -87,12 +87,14 @@ import com.example.ui.components.CategoryChips
 import com.example.ui.components.NoteReminderDialog
 import com.example.ui.components.SpotlightCommandSheet
 import com.example.ui.components.StatsBottomSheet
+import com.example.ui.components.SyncStatusActionStrip
 import com.example.ui.components.TimelineSectionHeader
 import com.example.ui.components.VaultCalendarAgendaView
 import com.example.ui.components.VaultCompactCard
 import com.example.ui.components.VaultFocusDeckView
 import com.example.ui.components.VaultGalleryCard
 import com.example.ui.components.VaultKanbanBoardView
+import com.example.ui.components.VaultLoadingSkeleton
 import com.example.ui.components.VaultMagazineCard
 import com.example.ui.components.VaultNoteStyleCard
 import com.example.ui.components.VaultSmartStacksView
@@ -105,6 +107,10 @@ import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.rememberTwoMillimetersDp
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
+import com.example.viewmodel.SyncState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
 
 private data class VaultEditorTarget(
@@ -214,6 +220,13 @@ fun VaultScreen(
     onEditorFontSizeChanged: (Float) -> Unit = {},
     onEditorTextAlignChanged: (TextAlign) -> Unit = {},
     onOpenScanner: () -> Unit = {},
+    isOnline: Boolean = true,
+    isSynced: Boolean = true,
+    isSyncing: Boolean = false,
+    syncState: SyncState = SyncState.IDLE,
+    isCloudSignedIn: Boolean = false,
+    isInitialLoading: Boolean = false,
+    onRetrySync: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val playbackController = rememberAudioPlaybackController()
@@ -807,6 +820,19 @@ fun VaultScreen(
                                 isArabic = isArabic,
                                 selectedCategory = selectedCategory,
                                 onSelectCategory = { selectedCategory = it }
+                            )
+
+                            SyncStatusActionStrip(
+                                isDark = effectiveDark,
+                                isOnline = isOnline,
+                                isSynced = isSynced,
+                                isSyncing = isSyncing,
+                                syncState = syncState,
+                                onRetrySync = onRetrySync,
+                                isCloudSignedIn = isCloudSignedIn,
+                                badgeTestTag = "vault_offline_unsynced_badge",
+                                retryTestTag = "vault_sync_retry_button",
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -1658,20 +1684,40 @@ fun VaultScreen(
                         }
                     }
 
-                    Column(
-                        modifier = modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.statusBars)
-                            .windowInsetsPadding(WindowInsets.navigationBars)
-                            .testTag("vault_screen"),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        vaultHeaderContent(Modifier.fillMaxWidth())
-                        vaultFeedContent(
-                            Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        )
+                    val showVaultSkeleton = isInitialLoading ||
+                        isSyncing ||
+                        syncState == SyncState.NO_SYNC_OFFLINE ||
+                        (!isOnline && !isSynced)
+
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Column(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .windowInsetsPadding(WindowInsets.statusBars)
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                                .testTag("vault_screen"),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            if (showVaultSkeleton) {
+                                VaultLoadingSkeleton(
+                                    isDark = effectiveDark,
+                                    isOnline = isOnline,
+                                    isSynced = isSynced,
+                                    isSyncing = isSyncing,
+                                    syncState = syncState,
+                                    onRetrySync = onRetrySync,
+                                    isCloudSignedIn = isCloudSignedIn,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                vaultHeaderContent(Modifier.fillMaxWidth())
+                                vaultFeedContent(
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
+                            }
+                        }
                     }
 
                     // Custom Frosted Glass Snackbar Host
