@@ -413,8 +413,10 @@ class AppWideLoadingSkeletonAndSyncStateTest {
         }
 
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_drive_shimmer_placeholder").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("cloud_sync_shimmer_placeholder").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_drive_backup_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_drive_shimmer_placeholder", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_cloud_sync_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("cloud_sync_shimmer_placeholder", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("settings_offline_unsynced_badge").performScrollTo().assertIsDisplayed()
         // Actively syncing hides Retry until idle/offline
         composeRule.onNodeWithTag("settings_sync_retry_button").assertDoesNotExist()

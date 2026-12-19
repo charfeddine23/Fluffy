@@ -433,7 +433,6 @@ class NewFeaturesIntegrationTest {
 
     @Test
     fun `luxury premium profile card button opens Fluffy Crown VIP screen and transitions to pending then vip`() {
-        composeRule.mainClock.autoAdvance = false
         var premiumState by mutableStateOf(false)
         var linkedState by mutableStateOf(false)
         var ownRequestState by mutableStateOf<PremiumRequestItem?>(null)
@@ -480,41 +479,41 @@ class NewFeaturesIntegrationTest {
             }
         }
 
-        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("luxury_premium_profile_card").assertIsDisplayed()
         composeRule.onNodeWithText("Fluffy Crown VIP").assertIsDisplayed()
 
         // Pressing Fluffy Crown VIP button opens full Fluffy Crown VIP screen
         composeRule.onNodeWithTag("luxury_premium_profile_card").performClick()
-        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("fluffy_crown_vip_screen").assertIsDisplayed()
 
         // Unlinked account prompts Google Sign-In
         composeRule.onNodeWithTag("premium_dialog_link_google_btn").performScrollTo().performClick()
-        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.waitForIdle()
         assertTrue(authTriggered)
 
         // Re-open Fluffy Crown VIP screen now linked and submit activation request
         composeRule.onNodeWithTag("luxury_premium_profile_card").performClick()
-        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("premium_request_note_input").performScrollTo().performTextInput("Please activate my account")
-        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("premium_request_submit_button").performScrollTo().performClick()
-        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.waitForIdle()
 
         assertEquals(PremiumRequestStatus.PENDING, ownRequestState?.parsedStatus)
         composeRule.onNodeWithTag("premium_dialog_pending_badge").performScrollTo().assertIsDisplayed()
 
         // Dismiss screen and simulate admin approval arriving from Firestore
         composeRule.onNodeWithTag("premium_dialog_close").performClick()
-        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.waitForIdle()
         ownRequestState = ownRequestState?.copy(status = PremiumRequestStatus.APPROVED.id)
         premiumState = true
-        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.waitForIdle()
 
         composeRule.onNodeWithText("VIP ✓").assertIsDisplayed()
         composeRule.onNodeWithTag("luxury_premium_profile_card").performClick()
-        repeat(4) { composeRule.mainClock.advanceTimeBy(120) }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Premium Mode Active").performScrollTo().assertIsDisplayed()
     }
 
