@@ -40,8 +40,12 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.NotesViewMode
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
@@ -537,27 +542,131 @@ fun HomeLoadingSkeleton(
             }
 
             // 2. 2-Column Note / Checklist Card Shimmer Grid
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+            HomeCardsSkeletonGrid(
+                isDark = effectiveDark,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+            )
+        }
+    }
+}
+
+/**
+ * Delays showing a shimmer skeleton briefly (default 150ms) so fast local Room reads
+ * reveal content immediately with zero flicker or skeleton/content mixing.
+ */
+@Composable
+fun rememberDebouncedLoading(
+    isLoading: Boolean,
+    delayMs: Long = 150L
+): Boolean {
+    var showSkeleton by remember { mutableStateOf(false) }
+    LaunchedEffect(isLoading, delayMs) {
+        if (!isLoading) {
+            showSkeleton = false
+        } else {
+            delay(delayMs)
+            showSkeleton = true
+        }
+    }
+    return isLoading && showSkeleton
+}
+
+/**
+ * Feed-only 2-column fixed-LTR shimmer grid used beneath the persistent real top bar.
+ */
+@Composable
+fun HomeCardsSkeletonGrid(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    viewMode: NotesViewMode = NotesViewMode.GRID,
+    itemCount: Int = HomeSkeletonBlueprints.size,
+    topPadding: Dp = 8.dp,
+    bottomPadding: Dp = 100.dp
+) {
+    if (itemCount <= 0) {
+        return
+    }
+    val activePreset = LocalAppThemePreset.current
+    val appearance = LocalAppearanceConfig.current
+    val effectiveDark = activePreset.isDark || isDark
+    val shimmerBrush = rememberLiquidGlassShimmerBrush(effectiveDark)
+    val cardShape = RoundedCornerShape(appearance.cardCornerStyle.cardRadius)
+
+    val containerBg = if (effectiveDark) {
+        Color(0xFF181A1F).copy(alpha = 0.78f)
+    } else {
+        activePreset.surface.copy(alpha = 0.86f)
+    }
+    val rimBrush = if (effectiveDark) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.24f),
+                Color(0xFF38BDF8).copy(alpha = 0.16f),
+                Color(0xFF94A3B8).copy(alpha = 0.12f),
+                Color.White.copy(alpha = 0.10f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                activePreset.primary.copy(alpha = 0.26f),
+                activePreset.secondary.copy(alpha = 0.20f)
+            )
+        )
+    }
+    val mutedIconTint = if (effectiveDark) {
+        Color(0xFF94A3B8).copy(alpha = 0.44f)
+    } else {
+        Color(0xFF64748B).copy(alpha = 0.36f)
+    }
+
+    if (viewMode != NotesViewMode.GRID) {
+        NotesViewModeSkeletonBody(
+            viewMode = viewMode,
+            itemCount = itemCount,
+            shimmerBrush = shimmerBrush,
+            containerBg = containerBg,
+            rimBrush = rimBrush,
+            cardShape = cardShape,
+            mutedIconTint = mutedIconTint,
+            screenPrefix = "home",
+            cardPrefix = "home_skeleton_card_",
+            topPadding = topPadding,
+            bottomPadding = bottomPadding,
+            modifier = modifier
+        )
+        return
+    }
+
+    val safeCount = itemCount.coerceIn(1, 8)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag("home_skeleton_mode_${viewMode.id}")
+        ) {
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Fixed(2),
+                modifier = Modifier
+                    .fillMaxSize()
                     .testTag("home_skeleton_grid"),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 8.dp,
-                    bottom = 100.dp
+                    top = topPadding,
+                    bottom = bottomPadding
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalItemSpacing = 12.dp,
                 userScrollEnabled = false
             ) {
                 items(
-                    count = HomeSkeletonBlueprints.size,
+                    count = safeCount,
                     key = { idx -> "home_skeleton_card_$idx" }
                 ) { idx ->
-                    val blueprint = HomeSkeletonBlueprints[idx]
+                    val blueprint = HomeSkeletonBlueprints[idx % HomeSkeletonBlueprints.size].copy(index = idx)
                     SkeletonNoteCardFrame(
                         blueprint = blueprint,
                         shimmerBrush = shimmerBrush,

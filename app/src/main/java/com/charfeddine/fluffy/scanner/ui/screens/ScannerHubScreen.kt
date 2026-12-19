@@ -191,12 +191,10 @@ fun ScannerHubScreen(
     val hasAnyScannerData = visibleDocs.isNotEmpty() || allFolders.isNotEmpty() || trashedDocs.isNotEmpty()
     val hasActiveScannerFilter = searchQuery.isNotBlank() || selectedTag != null || onlyStarred || currentFolderId != null
     val isInitialLoading = !hasLoadedInitialScannerData && !hasAnyScannerData
-    val showScannerSkeleton = isInitialLoading ||
-        (!hasAnyScannerData && !hasActiveScannerFilter && (
-            isSyncing ||
-                syncState == SyncState.NO_SYNC_OFFLINE ||
-                (!isOnline && !isSynced)
-            ))
+    val showScannerSkeleton = com.example.ui.components.rememberDebouncedLoading(
+        isLoading = isInitialLoading,
+        delayMs = 150L
+    )
 
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
@@ -485,6 +483,12 @@ fun ScannerHubScreen(
                         syncState = syncState,
                         onRetrySync = onRetrySync,
                         isCloudSignedIn = isCloudSignedIn,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    )
+                } else if (isInitialLoading) {
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()

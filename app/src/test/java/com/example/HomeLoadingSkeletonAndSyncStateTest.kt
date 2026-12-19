@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.FluffyDatabase
 import com.example.data.model.NoteEntity
+import com.example.data.model.NotesViewMode
 import com.example.data.repository.CloudSyncStatus
 import com.example.ui.screens.FluffyHomeScreen
 import com.example.ui.theme.AppLanguage
@@ -56,10 +57,12 @@ class HomeLoadingSkeletonAndSyncStateTest {
     }
 
     @Test
-    fun homeScreen_showsShimmerSkeletonAndHidesRetryWhileActivelySyncing() {
+    fun homeScreen_showsFeedOnlySkeletonAndHidesEmptyCardDuringInitialDbLoad() {
         val vm = FluffyViewModel(app)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         vm.enterGuestMode()
+        vm.lastKnownHomeNotesCount.value = 4
+        vm.hasLoadedInitialNotes.value = false
         vm.cloudSyncStatus.value = CloudSyncStatus.Syncing
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
 
@@ -68,6 +71,7 @@ class HomeLoadingSkeletonAndSyncStateTest {
         assertTrue(vm.shouldShowHomeLoadingSkeleton.value)
 
         val carbonPreset = AppThemeRegistry.findById("carbon_blur_glass") ?: AppThemeRegistry.defaultDark
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
                 FluffyTheme(darkTheme = carbonPreset.isDark, themePreset = carbonPreset) {
@@ -79,13 +83,17 @@ class HomeLoadingSkeletonAndSyncStateTest {
             }
         }
 
-        composeRule.mainClock.advanceTimeBy(150)
+        // Before 150ms debounce elapses: calm empty slot (never flashes skeleton or empty card)
+        composeRule.mainClock.advanceTimeBy(50)
+        composeRule.onNodeWithTag("home_loading_skeleton").assertDoesNotExist()
+        composeRule.onNodeWithTag("home_empty_state_card").assertDoesNotExist()
+
+        // After 150ms debounce + crossfade: feed-only 2-column LTR skeleton appears under real top bar
+        composeRule.mainClock.advanceTimeBy(450)
+        composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("home_loading_skeleton").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_skeleton_top_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_skeleton_search_pill").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_skeleton_cloud_sync_indicator").assertIsDisplayed()
         composeRule.onNodeWithTag("home_skeleton_grid").assertIsDisplayed()
         composeRule.onNodeWithTag("home_skeleton_card_0").assertIsDisplayed()
         composeRule.onNodeWithTag("home_skeleton_card_1").assertIsDisplayed()
@@ -95,6 +103,9 @@ class HomeLoadingSkeletonAndSyncStateTest {
         composeRule.onNodeWithTag("skeleton_card_preview_0").assertIsDisplayed()
         composeRule.onNodeWithTag("skeleton_card_date_0").assertIsDisplayed()
         composeRule.onNodeWithTag("skeleton_card_heart_0").assertIsDisplayed()
+
+        // No fake duplicate skeleton top bar overlapping real chrome
+        composeRule.onNodeWithTag("home_skeleton_top_bar").assertDoesNotExist()
 
         // 2-column verification: card 0 and card 1 sit side by side horizontally
         val card0Bounds = composeRule.onNodeWithTag("home_skeleton_card_0").getBoundsInRoot()
@@ -110,7 +121,7 @@ class HomeLoadingSkeletonAndSyncStateTest {
     }
 
     @Test
-    fun homeScreen_offlineWithoutSync_showsSkeletonBadgeAndRetryAndEnforcesFixedLtr() {
+    fun homeScreen_offlineWithoutSyncAfterDbLoad_showsEmptyStateWithBadgeRetryAndEnforcesFixedLtr() {
         val vm = FluffyViewModel(app)
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         vm.setAppLanguage(AppLanguage.ARABIC)
@@ -123,7 +134,7 @@ class HomeLoadingSkeletonAndSyncStateTest {
         assertFalse(vm.isSyncing.value)
         assertFalse(vm.isSynced.value)
         assertEquals(SyncState.NO_SYNC_OFFLINE, vm.syncState.value)
-        assertTrue(vm.shouldShowHomeLoadingSkeleton.value)
+        assertFalse(vm.shouldShowHomeLoadingSkeleton.value)
 
         val carbonPreset = AppThemeRegistry.findById("carbon_blur_glass") ?: AppThemeRegistry.defaultDark
         composeRule.setContent {
@@ -141,22 +152,14 @@ class HomeLoadingSkeletonAndSyncStateTest {
             }
         }
 
-        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.mainClock.advanceTimeBy(450)
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("home_loading_skeleton").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_skeleton_grid").assertIsDisplayed()
+        // Local DB already emitted empty -> no perpetual skeleton blocking the UI
+        composeRule.onNodeWithTag("home_loading_skeleton").assertDoesNotExist()
+        composeRule.onNodeWithTag("home_empty_state_card").assertIsDisplayed()
         composeRule.onNodeWithTag("home_offline_unsynced_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("home_sync_retry_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_empty_state_card").assertDoesNotExist()
-
-        // Verify fixed LTR layout: in LTR, card_0 (index 0) is strictly on the LEFT of card_1 (index 1)
-        val card0Bounds = composeRule.onNodeWithTag("home_skeleton_card_0").getBoundsInRoot()
-        val card1Bounds = composeRule.onNodeWithTag("home_skeleton_card_1").getBoundsInRoot()
-        assertTrue(
-            "Expected fixed LTR layout even under Arabic RTL parent (card0.left=${card0Bounds.left}, card1.left=${card1Bounds.left})",
-            card0Bounds.left < card1Bounds.left
-        )
 
         // Tapping Retry triggers clean offline feedback when still offline
         composeRule.onNodeWithTag("home_sync_retry_button").performClick()
@@ -271,6 +274,72 @@ class HomeLoadingSkeletonAndSyncStateTest {
         composeRule.onNodeWithText("Offline Local Note").assertIsDisplayed()
         composeRule.onNodeWithTag("home_offline_unsynced_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("home_sync_retry_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeScreen_skeletonMatchesSelectedViewModeAndUpdatesLive() {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        vm.enterGuestMode()
+        vm.lastKnownHomeNotesCount.value = 3
+        vm.hasLoadedInitialNotes.value = false
+        vm.setViewMode(NotesViewMode.LIST)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val carbonPreset = AppThemeRegistry.findById("carbon_blur_glass") ?: AppThemeRegistry.defaultDark
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = carbonPreset.isDark, themePreset = carbonPreset) {
+                    FluffyHomeScreen(
+                        viewModel = vm,
+                        onToggleBiometricAuth = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(450)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_loading_skeleton").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_skeleton_mode_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_skeleton_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_skeleton_grid").assertDoesNotExist()
+
+        // Switching view mode while skeleton is active updates skeleton layout immediately
+        vm.setViewMode(NotesViewMode.COMPACT)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_skeleton_mode_compact").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_skeleton_compact").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_skeleton_list").assertDoesNotExist()
+    }
+
+    @Test
+    fun homeScreen_suppressesSkeletonWhenLastKnownCountIsZero() {
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        vm.enterGuestMode()
+        vm.lastKnownHomeNotesCount.value = 0
+        vm.hasLoadedInitialNotes.value = false
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        val carbonPreset = AppThemeRegistry.findById("carbon_blur_glass") ?: AppThemeRegistry.defaultDark
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = carbonPreset.isDark, themePreset = carbonPreset) {
+                    FluffyHomeScreen(
+                        viewModel = vm,
+                        onToggleBiometricAuth = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(450)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_loading_skeleton").assertDoesNotExist()
+        composeRule.onNodeWithTag("home_empty_state_card").assertDoesNotExist()
     }
 }
 

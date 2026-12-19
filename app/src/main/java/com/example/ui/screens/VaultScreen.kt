@@ -5,7 +5,9 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -101,10 +103,11 @@ import com.example.ui.components.VaultSmartStacksView
 import com.example.ui.components.VaultTimelineRow
 import com.example.ui.components.VaultTopBar
 import com.example.ui.components.groupChronologically
-import com.example.ui.glass.BlurryScreenEdges
+import com.example.ui.components.rememberDebouncedLoading
+import com.example.ui.components.resolveSkeletonItemCount
+import com.example.viewmodel.FeedRenderPhase
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.rememberTwoMillimetersDp
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.viewmodel.SyncState
@@ -226,6 +229,7 @@ fun VaultScreen(
     syncState: SyncState = SyncState.IDLE,
     isCloudSignedIn: Boolean = false,
     isInitialLoading: Boolean = false,
+    lastKnownItemCount: Int = -1,
     onRetrySync: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -246,7 +250,6 @@ fun VaultScreen(
     val galleryState = rememberLazyGridState()
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val twoMmEdgeDp = rememberTwoMillimetersDp()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("ALL") }
@@ -712,7 +715,7 @@ fun VaultScreen(
                 )
             }
         } else {
-            FrostedBackdrop(isDark = effectiveDark, showBlurryEdges = false) {
+            FrostedBackdrop(isDark = effectiveDark) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     val listTopPadding = 8.dp
                     val listBottomPadding = 28.dp
@@ -1684,12 +1687,18 @@ fun VaultScreen(
                         }
                     }
 
-                    val showVaultSkeleton = vaultItems.isEmpty() && (
-                        isInitialLoading ||
-                            isSyncing ||
-                            syncState == SyncState.NO_SYNC_OFFLINE ||
-                            (!isOnline && !isSynced)
-                        )
+                    val vaultSkeletonItemCount = resolveSkeletonItemCount(lastKnownItemCount, defaultCount = 6)
+                    val isVaultInitialLoading = vaultItems.isEmpty() && isInitialLoading
+                    val showDebouncedVaultSkeleton = rememberDebouncedLoading(
+                        isLoading = isVaultInitialLoading && vaultSkeletonItemCount > 0,
+                        delayMs = 150L
+                    )
+                    val vaultRenderPhase = when {
+                        isVaultInitialLoading && vaultSkeletonItemCount > 0 && showDebouncedVaultSkeleton -> FeedRenderPhase.LOADING
+                        isVaultInitialLoading -> FeedRenderPhase.WAITING
+                        displayedItems.isNotEmpty() -> FeedRenderPhase.CONTENT
+                        else -> FeedRenderPhase.EMPTY
+                    }
 
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Column(
@@ -1700,24 +1709,33 @@ fun VaultScreen(
                                 .testTag("vault_screen"),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            if (showVaultSkeleton) {
-                                VaultLoadingSkeleton(
-                                    isDark = effectiveDark,
-                                    isOnline = isOnline,
-                                    isSynced = isSynced,
-                                    isSyncing = isSyncing,
-                                    syncState = syncState,
-                                    onRetrySync = onRetrySync,
-                                    isCloudSignedIn = isCloudSignedIn,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                vaultHeaderContent(Modifier.fillMaxWidth())
-                                vaultFeedContent(
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                )
+                            vaultHeaderContent(Modifier.fillMaxWidth())
+                            Crossfade(
+                                targetState = vaultRenderPhase,
+                                animationSpec = tween(durationMillis = 220),
+                                label = "vault_feed_crossfade",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) { phase ->
+                                when (phase) {
+                                    FeedRenderPhase.WAITING -> Box(modifier = Modifier.fillMaxSize())
+                                    FeedRenderPhase.LOADING -> VaultLoadingSkeleton(
+                                        isDark = effectiveDark,
+                                        isOnline = isOnline,
+                                        isSynced = isSynced,
+                                        isSyncing = isSyncing,
+                                        syncState = syncState,
+                                        onRetrySync = onRetrySync,
+                                        isCloudSignedIn = isCloudSignedIn,
+                                        showTopBar = false,
+                                        viewMode = viewMode,
+                                        itemCount = vaultSkeletonItemCount,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    FeedRenderPhase.CONTENT,
+                                    FeedRenderPhase.EMPTY -> vaultFeedContent(Modifier.fillMaxSize())
+                                }
                             }
                         }
                     }
@@ -1747,12 +1765,6 @@ fun VaultScreen(
                             )
                         }
                     }
-
-                    // Symmetric 2mm blurry frosted edges matching Home screen
-                    BlurryScreenEdges(
-                        isDark = effectiveDark,
-                        edgeWidthDp = twoMmEdgeDp
-                    )
                 }
             }
         }

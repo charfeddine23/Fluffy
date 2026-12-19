@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -92,6 +96,8 @@ import com.example.ui.components.SyncStatusActionStrip
 import com.example.ui.components.TimelineNoteRow
 import com.example.ui.components.TimelineSectionHeader
 import com.example.ui.components.groupChronologically
+import com.example.ui.components.rememberDebouncedLoading
+import com.example.ui.components.resolveSkeletonItemCount
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
 import com.example.ui.glass.adaptiveGlassButtonSurface
@@ -99,6 +105,7 @@ import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
+import com.example.viewmodel.FeedRenderPhase
 import com.example.viewmodel.FluffyViewModel
 import com.example.viewmodel.SyncState
 import kotlin.math.ceil
@@ -121,6 +128,7 @@ fun TrashScreen(
     syncState: SyncState = SyncState.IDLE,
     isCloudSignedIn: Boolean = false,
     isInitialLoading: Boolean = false,
+    lastKnownItemCount: Int = -1,
     onRetrySync: (() -> Unit)? = null,
     embeddedInDrawer: Boolean = false,
     modifier: Modifier = Modifier
@@ -129,11 +137,20 @@ fun TrashScreen(
     val textColor = activePreset.onBackground
     val metaColor = activePreset.onSurfaceVariant
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE) }
 
     var showEmptyConfirm by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var sortOrder by remember { mutableStateOf(NotesSortOrder.UPDATED_DESC) }
-    var trashViewMode by remember { mutableStateOf(NotesViewMode.LIST) }
+    var trashViewMode by remember {
+        mutableStateOf(
+            NotesViewMode.fromId(
+                id = prefs.getString("trash_view_mode", NotesViewMode.LIST.id),
+                fallbackGrid = false
+            )
+        )
+    }
     var showSortMenu by remember { mutableStateOf(false) }
     var showViewMenu by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -171,12 +188,18 @@ fun TrashScreen(
         selectedIds = if (note.id in selectedIds) selectedIds - note.id else selectedIds + note.id
     }
 
-    val showTrashSkeleton = trashedNotes.isEmpty() && (
-        isInitialLoading ||
-            isSyncing ||
-            syncState == SyncState.NO_SYNC_OFFLINE ||
-            (!isOnline && !isSynced)
-        )
+    val trashSkeletonItemCount = resolveSkeletonItemCount(lastKnownItemCount, defaultCount = 5)
+    val isTrashInitialLoading = trashedNotes.isEmpty() && isInitialLoading
+    val showDebouncedTrashSkeleton = rememberDebouncedLoading(
+        isLoading = isTrashInitialLoading && trashSkeletonItemCount > 0,
+        delayMs = 150L
+    )
+    val trashRenderPhase = when {
+        isTrashInitialLoading && trashSkeletonItemCount > 0 && showDebouncedTrashSkeleton -> FeedRenderPhase.LOADING
+        isTrashInitialLoading -> FeedRenderPhase.WAITING
+        displayedNotes.isNotEmpty() -> FeedRenderPhase.CONTENT
+        else -> FeedRenderPhase.EMPTY
+    }
 
     val containerWrapper: @Composable (@Composable () -> Unit) -> Unit = { content ->
         if (embeddedInDrawer) {
@@ -198,20 +221,6 @@ fun TrashScreen(
                         .windowInsetsPadding(WindowInsets.navigationBars)
                 }
             ) {
-                if (showTrashSkeleton) {
-                    CollectionNotesLoadingSkeleton(
-                        isDark = isDark,
-                        isTrashMode = true,
-                        isOnline = isOnline,
-                        isSynced = isSynced,
-                        isSyncing = isSyncing,
-                        syncState = syncState,
-                        onRetrySync = onRetrySync,
-                        isCloudSignedIn = isCloudSignedIn,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    return@Column
-                }
             if (selectedIds.isNotEmpty()) {
                 BatchSelectionTopBar(
                     selectedCount = selectedIds.size,
@@ -350,6 +359,7 @@ fun TrashScreen(
                                     onClick = {
                                         showViewMenu = false
                                         trashViewMode = mode
+                                        prefs.edit().putString("trash_view_mode", mode.id).apply()
                                     }
                                 )
                             }
@@ -553,6 +563,32 @@ fun TrashScreen(
 
             Spacer(modifier = Modifier.height(6.dp))
 
+            Crossfade(
+                targetState = trashRenderPhase,
+                animationSpec = tween(durationMillis = 220),
+                label = "trash_feed_crossfade",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) { phase ->
+                when (phase) {
+                    FeedRenderPhase.WAITING -> Box(modifier = Modifier.fillMaxSize())
+                    FeedRenderPhase.LOADING -> CollectionNotesLoadingSkeleton(
+                        isDark = isDark,
+                        isTrashMode = true,
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        onRetrySync = onRetrySync,
+                        isCloudSignedIn = isCloudSignedIn,
+                        showTopBar = false,
+                        viewMode = trashViewMode,
+                        itemCount = trashSkeletonItemCount,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    FeedRenderPhase.CONTENT,
+                    FeedRenderPhase.EMPTY -> Column(modifier = Modifier.fillMaxSize()) {
             if (displayedNotes.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -742,6 +778,9 @@ fun TrashScreen(
                         }
                     }
                 }
+                    }
+                }
+            }
             }
         }
         }

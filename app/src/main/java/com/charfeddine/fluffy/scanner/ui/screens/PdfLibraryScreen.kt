@@ -365,8 +365,11 @@ fun PdfLibraryScreen(
         }.getOrDefault(false)
     }
 
-    val showPdfSkeleton = (isScanning && pdfEntries.isEmpty()) ||
-        ((isSyncing || syncState == SyncState.NO_SYNC_OFFLINE || (!isOnline && !isSynced)) && pdfEntries.isEmpty())
+    val isPdfInitialLoading = isScanning && pdfEntries.isEmpty()
+    val showPdfSkeleton = com.example.ui.components.rememberDebouncedLoading(
+        isLoading = isPdfInitialLoading,
+        delayMs = 150L
+    )
     val headerShimmerBrush = rememberLiquidGlassShimmerBrush(isDark = true, forceDark = true)
 
     ScannerDarkLiquidBackdrop {
@@ -672,6 +675,12 @@ fun PdfLibraryScreen(
                     syncState = syncState,
                     onRetrySync = onRetrySync,
                     isCloudSignedIn = isCloudSignedIn,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            } else if (isPdfInitialLoading) {
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()

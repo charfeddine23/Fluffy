@@ -108,13 +108,14 @@ class AppWideLoadingSkeletonAndSyncStateTest {
                         isSyncing = false,
                         syncState = SyncState.NO_SYNC_OFFLINE,
                         isCloudSignedIn = true,
+                        isInitialLoading = true,
                         onRetrySync = {}
                     )
                 }
             }
         }
 
-        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.mainClock.advanceTimeBy(450)
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("vault_loading_skeleton").assertIsDisplayed()
@@ -221,13 +222,14 @@ class AppWideLoadingSkeletonAndSyncStateTest {
                         isSyncing = false,
                         syncState = SyncState.NO_SYNC_OFFLINE,
                         isCloudSignedIn = true,
+                        isInitialLoading = true,
                         onRetrySync = { retryArchive++ }
                     )
                 }
             }
         }
 
-        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.mainClock.advanceTimeBy(450)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("archive_loading_skeleton").assertIsDisplayed()
         composeRule.onNodeWithTag("archive_skeleton_list").assertIsDisplayed()
@@ -259,13 +261,14 @@ class AppWideLoadingSkeletonAndSyncStateTest {
                         isSyncing = false,
                         syncState = SyncState.NO_SYNC_OFFLINE,
                         isCloudSignedIn = true,
+                        isInitialLoading = true,
                         onRetrySync = { retried++ }
                     )
                 }
             }
         }
 
-        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.mainClock.advanceTimeBy(450)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("trash_loading_skeleton").assertIsDisplayed()
         composeRule.onNodeWithTag("trash_offline_unsynced_badge").assertIsDisplayed()
@@ -300,9 +303,9 @@ class AppWideLoadingSkeletonAndSyncStateTest {
             }
         }
 
-        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.mainClock.advanceTimeBy(450)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("scanner_loading_skeleton").assertIsDisplayed()
+        composeRule.onNodeWithTag("scanner_loading_skeleton").assertDoesNotExist()
         composeRule.onNodeWithTag("scanner_offline_unsynced_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("scanner_sync_retry_button").performClick()
         assertEquals(1, retryScanner)
@@ -341,9 +344,9 @@ class AppWideLoadingSkeletonAndSyncStateTest {
             }
         }
 
-        composeRule.mainClock.advanceTimeBy(150)
+        composeRule.mainClock.advanceTimeBy(450)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("pdf_library_loading_skeleton").assertIsDisplayed()
+        composeRule.onNodeWithTag("pdf_library_loading_skeleton").assertDoesNotExist()
         composeRule.onNodeWithTag("pdf_library_offline_unsynced_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("pdf_library_sync_retry_button").performClick()
         assertEquals(1, retried)

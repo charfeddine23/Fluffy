@@ -92,6 +92,9 @@ internal fun MainAppScreenHost(
     val hasLoadedInitialVault by viewModel.hasLoadedInitialVault.collectAsState()
     val hasLoadedInitialArchive by viewModel.hasLoadedInitialArchive.collectAsState()
     val hasLoadedInitialTrash by viewModel.hasLoadedInitialTrash.collectAsState()
+    val lastKnownVaultItemsCount by viewModel.lastKnownVaultItemsCount.collectAsState()
+    val lastKnownArchiveNotesCount by viewModel.lastKnownArchiveNotesCount.collectAsState()
+    val lastKnownTrashNotesCount by viewModel.lastKnownTrashNotesCount.collectAsState()
 
     AnimatedContent(
         targetState = activeScreen,
@@ -185,6 +188,7 @@ internal fun MainAppScreenHost(
                     syncState = syncState,
                     isCloudSignedIn = currentUser != null,
                     isInitialLoading = !hasLoadedInitialTrash,
+                    lastKnownItemCount = lastKnownTrashNotesCount,
                     onRetrySync = { viewModel.retrySync() },
                     onBack = { viewModel.closeTrashScreen() }
                 )
@@ -207,6 +211,7 @@ internal fun MainAppScreenHost(
                     syncState = syncState,
                     isCloudSignedIn = currentUser != null,
                     isInitialLoading = !hasLoadedInitialArchive,
+                    lastKnownItemCount = lastKnownArchiveNotesCount,
                     onRetrySync = { viewModel.retrySync() },
                     onBack = { viewModel.closeArchiveScreen() }
                 )
@@ -405,6 +410,7 @@ internal fun MainAppScreenHost(
                     syncState = syncState,
                     isCloudSignedIn = currentUser != null,
                     isInitialLoading = !hasLoadedInitialVault,
+                    lastKnownItemCount = lastKnownVaultItemsCount,
                     onRetrySync = { viewModel.retrySync() }
                 )
             }

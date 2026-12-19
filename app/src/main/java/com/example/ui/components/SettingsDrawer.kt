@@ -221,6 +221,8 @@ fun SettingsDrawer(
     vaultItemCount: Int = 0,
     hasLoadedInitialTrash: Boolean = true,
     hasLoadedInitialArchive: Boolean = true,
+    lastKnownTrashCount: Int = -1,
+    lastKnownArchiveCount: Int = -1,
     onOpenNote: (NoteEntity) -> Unit = {},
     onRestoreNote: (NoteEntity) -> Unit = {},
     onDeletePermanently: (NoteEntity) -> Unit = {},
@@ -978,6 +980,7 @@ fun SettingsDrawer(
                                         syncState = syncState,
                                         isCloudSignedIn = isCloudSignedIn,
                                         isInitialLoading = !hasLoadedInitialTrash,
+                                        lastKnownItemCount = lastKnownTrashCount,
                                         onRetrySync = onRetrySync,
                                         embeddedInDrawer = true
                                     )
@@ -1005,6 +1008,7 @@ fun SettingsDrawer(
                                         syncState = syncState,
                                         isCloudSignedIn = isCloudSignedIn,
                                         isInitialLoading = !hasLoadedInitialArchive,
+                                        lastKnownItemCount = lastKnownArchiveCount,
                                         onRetrySync = onRetrySync,
                                         embeddedInDrawer = true
                                     )

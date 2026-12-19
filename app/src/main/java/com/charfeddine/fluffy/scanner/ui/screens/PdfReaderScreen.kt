@@ -186,7 +186,6 @@ import com.charfeddine.fluffy.scanner.utils.DevicePdfDiscovery
 import com.charfeddine.fluffy.scanner.utils.OfflineOcrAndBarcodeEngine
 import com.example.data.model.PremiumPolicy
 import com.example.ui.components.PomodoroFocusBar
-import com.example.ui.glass.BlurryScreenEdges
 import com.example.ui.glass.LocalColoredContainerBorders
 import com.example.ui.theme.LocalAppThemePreset
 import kotlinx.coroutines.Dispatchers
@@ -846,19 +845,15 @@ fun PdfReaderScreen(
             )
         }
 
-        // Fluffy's signature frosted edge accents + subtle iOS 27 Liquid Glass optical edge fade
+        // Optional focus-mode toolbar backdrop fade (controlled by user switch)
         AnimatedVisibility(
-            visible = !isFocusMode || fadeToLiquidGlass,
+            visible = isFocusMode && fadeToLiquidGlass,
             enter = fadeIn(tween(260)),
             exit = fadeOut(tween(220)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (!isFocusMode) {
-                    BlurryScreenEdges(
-                        isDark = systemDark || themeMode == PdfReaderThemeMode.DARK_SLATE || themeMode == PdfReaderThemeMode.AMOLED_BLACK
-                    )
-                } else if (fadeToLiquidGlass) {
+                if (fadeToLiquidGlass) {
                     FrostedNavigationBackdropScrim(
                         isTop = true,
                         pageAmbientColor = currentPageSampledColor,

@@ -1,7 +1,6 @@
 package com.example.ui.glass
 
 import android.os.Build
-import android.util.TypedValue
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -40,7 +39,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -70,120 +68,6 @@ fun liquidGlassOverlayContainerColor(
 }
 
 /**
- * Resolves the exact 2mm physical screen dimension into Dp using DisplayMetrics,
- * with a canonical 160dpi-density fallback (~12.6.dp) if xdpi is irregular.
- */
-@Composable
-fun rememberTwoMillimetersDp(): Dp {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    return remember(context, density) {
-        val metrics = context.resources.displayMetrics
-        val mmPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_MM, 2f, metrics)
-        val xdpiValid = metrics.xdpi in (metrics.densityDpi * 0.5f)..(metrics.densityDpi * 2.0f)
-        val resolvedPx = if (xdpiValid && mmPx.isFinite() && mmPx > 0f) {
-            mmPx
-        } else {
-            2f * metrics.densityDpi / 25.4f
-        }
-        with(density) { resolvedPx.coerceAtLeast(1f).toDp() }
-    }
-}
-
-/**
- * Symmetric 2mm optical mist frosted edges anchored on both physical Left and Right sides.
- * Uses [drawWithCache] so zero Brush objects are reallocated during scroll or animation frames.
- */
-@Composable
-fun BlurryScreenEdges(
-    isDark: Boolean,
-    modifier: Modifier = Modifier,
-    edgeWidthDp: Dp = rememberTwoMillimetersDp(),
-    edgeColorOverride: Color? = null
-) {
-    val activePreset = LocalAppThemePreset.current
-    val coloredBorders = LocalColoredContainerBorders.current
-    val effectiveDark = if (edgeColorOverride != null) isDark else (activePreset.isDark || isDark)
-    val edgeBase = edgeColorOverride ?: activePreset.background
-    val edgeSurface = edgeColorOverride ?: activePreset.surface
-    val blurGlow = if (effectiveDark) activePreset.orb1.copy(alpha = 0.22f) else activePreset.orb1.copy(alpha = 0.16f)
-    val hairlineColor = when {
-        !coloredBorders && effectiveDark -> Color.White.copy(alpha = 0.12f)
-        !coloredBorders -> Color(0xFF0F172A).copy(alpha = 0.10f)
-        effectiveDark -> activePreset.primary.copy(alpha = 0.16f)
-        else -> Color.White.copy(alpha = 0.42f)
-    }
-
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val edgePx = edgeWidthDp.toPx().coerceAtLeast(1f)
-                    val w = size.width
-                    val h = size.height
-                    val coreAlpha = if (effectiveDark) 0.78f else 0.80f
-                    val midAlpha = if (effectiveDark) 0.44f else 0.46f
-                    val tailAlpha = if (effectiveDark) 0.14f else 0.16f
-                    val rimStroke = 1.dp.toPx()
-
-                    val leftGlowBrush = Brush.horizontalGradient(
-                        colors = listOf(blurGlow, Color.Transparent),
-                        startX = 0f,
-                        endX = (edgePx * 1.15f).coerceAtLeast(1f)
-                    )
-                    val rightGlowBrush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, blurGlow),
-                        startX = (w - edgePx * 1.15f).coerceAtLeast(0f),
-                        endX = w.coerceAtLeast(1f)
-                    )
-                    val leftEdgeBrush = Brush.horizontalGradient(
-                        colorStops = arrayOf(
-                            0.00f to edgeBase.copy(alpha = coreAlpha),
-                            0.32f to edgeSurface.copy(alpha = midAlpha),
-                            0.68f to edgeBase.copy(alpha = tailAlpha),
-                            1.00f to Color.Transparent
-                        ),
-                        startX = 0f,
-                        endX = edgePx
-                    )
-                    val rightEdgeBrush = Brush.horizontalGradient(
-                        colorStops = arrayOf(
-                            0.00f to Color.Transparent,
-                            0.32f to edgeBase.copy(alpha = tailAlpha),
-                            0.68f to edgeSurface.copy(alpha = midAlpha),
-                            1.00f to edgeBase.copy(alpha = coreAlpha)
-                        ),
-                        startX = (w - edgePx).coerceAtLeast(0f),
-                        endX = w.coerceAtLeast(1f)
-                    )
-
-                    onDrawBehind {
-                        if (w <= edgePx * 2f || h <= 0f) return@onDrawBehind
-                        drawRect(brush = leftGlowBrush, topLeft = Offset.Zero, size = Size(edgePx * 1.15f, h))
-                        drawRect(brush = rightGlowBrush, topLeft = Offset(w - edgePx * 1.15f, 0f), size = Size(edgePx * 1.15f, h))
-                        drawRect(brush = leftEdgeBrush, topLeft = Offset.Zero, size = Size(edgePx, h))
-                        drawRect(brush = rightEdgeBrush, topLeft = Offset(w - edgePx, 0f), size = Size(edgePx, h))
-
-                        drawLine(
-                            color = hairlineColor,
-                            start = Offset(rimStroke * 0.5f, 0f),
-                            end = Offset(rimStroke * 0.5f, h),
-                            strokeWidth = rimStroke
-                        )
-                        drawLine(
-                            color = hairlineColor,
-                            start = Offset(w - rimStroke * 0.5f, 0f),
-                            end = Offset(w - rimStroke * 0.5f, h),
-                            strokeWidth = rimStroke
-                        )
-                    }
-                }
-        )
-    }
-}
-
-/**
  * Rich multi-orb frosted ambient backdrop.
  * Uses cached GPU gradients ([drawWithCache]) instead of continuous 60-120fps per-frame redraws
  * so the UI & RenderThread stay completely responsive and idle cleanly between user interactions.
@@ -192,7 +76,6 @@ fun BlurryScreenEdges(
 fun FrostedBackdrop(
     isDark: Boolean,
     modifier: Modifier = Modifier,
-    showBlurryEdges: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val activePreset = LocalAppThemePreset.current
@@ -386,10 +269,6 @@ fun FrostedBackdrop(
         }
 
         content()
-
-        if (showBlurryEdges) {
-            BlurryScreenEdges(isDark = effectiveDark)
-        }
     }
 }
 

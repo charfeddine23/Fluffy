@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.data.model.NotesViewMode
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.viewmodel.SyncState
@@ -109,17 +110,12 @@ fun VaultLoadingSkeleton(
     syncState: SyncState,
     onRetrySync: (() -> Unit)?,
     isCloudSignedIn: Boolean = false,
+    showTopBar: Boolean = true,
+    viewMode: NotesViewMode = NotesViewMode.GRID,
+    itemCount: Int = 6,
     modifier: Modifier = Modifier
 ) {
     val palette = rememberLiquidGlassSkeletonPalette(isDark = isDark)
-    val lineFractions = listOf(
-        listOf(0.92f, 0.78f, 0.56f),
-        listOf(0.86f, 0.64f),
-        listOf(0.94f, 0.82f, 0.60f),
-        listOf(0.80f, 0.66f),
-        listOf(0.90f, 0.70f),
-        listOf(0.84f, 0.58f, 0.46f)
-    )
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
@@ -127,6 +123,7 @@ fun VaultLoadingSkeleton(
                 .fillMaxSize()
                 .testTag("vault_loading_skeleton")
         ) {
+            if (showTopBar) {
             // Top bar frame (Back + Shield Title + Spotlight / View / Stats)
             Column(
                 modifier = Modifier
@@ -244,67 +241,25 @@ fun VaultLoadingSkeleton(
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
+            }
 
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+            NotesViewModeSkeletonBody(
+                viewMode = viewMode,
+                itemCount = itemCount,
+                shimmerBrush = palette.shimmerBrush,
+                containerBg = palette.containerBg,
+                rimBrush = palette.rimBrush,
+                cardShape = palette.cardShape,
+                mutedIconTint = palette.mutedIconTint,
+                screenPrefix = "vault",
+                cardPrefix = "vault_skeleton_card_",
+                showLockIcon = true,
+                topPadding = 8.dp,
+                bottomPadding = 28.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .testTag("vault_skeleton_grid"),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalItemSpacing = 12.dp,
-                userScrollEnabled = false
-            ) {
-                items(count = lineFractions.size, key = { idx -> "vault_skeleton_card_$idx" }) { idx ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(palette.cardShape)
-                            .background(palette.containerBg)
-                            .border(1.3.dp, palette.rimBrush, palette.cardShape)
-                            .padding(16.dp)
-                            .testTag("vault_skeleton_card_$idx")
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ShimmerPillBar(width = 62.dp, height = 22.dp, brush = palette.shimmerBrush)
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.shimmerBrush),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = null,
-                                        tint = palette.mutedIconTint,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                            }
-                            ShimmerPillBar(fraction = 0.84f, height = 16.dp, brush = palette.shimmerBrush)
-                            lineFractions[idx].forEach { frac ->
-                                ShimmerPillBar(fraction = frac, height = 11.dp, brush = palette.shimmerBrush)
-                            }
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ShimmerPillBar(width = 58.dp, height = 10.dp, brush = palette.shimmerBrush)
-                                ShimmerPillBar(width = 24.dp, height = 24.dp, brush = palette.shimmerBrush, shape = CircleShape)
-                            }
-                        }
-                    }
-                }
-            }
+            )
         }
     }
 }
@@ -319,11 +274,14 @@ fun CollectionNotesLoadingSkeleton(
     syncState: SyncState,
     onRetrySync: (() -> Unit)?,
     isCloudSignedIn: Boolean = false,
+    showTopBar: Boolean = true,
+    viewMode: NotesViewMode = NotesViewMode.LIST,
+    itemCount: Int = 5,
     modifier: Modifier = Modifier
 ) {
     val palette = rememberLiquidGlassSkeletonPalette(isDark = isDark)
     val rootTag = if (isTrashMode) "trash_loading_skeleton" else "archive_loading_skeleton"
-    val listTag = if (isTrashMode) "trash_skeleton_list" else "archive_skeleton_list"
+    val screenPrefix = if (isTrashMode) "trash" else "archive"
     val cardPrefix = if (isTrashMode) "trash_skeleton_card_" else "archive_skeleton_card_"
     val badgeTag = if (isTrashMode) "trash_offline_unsynced_badge" else "archive_offline_unsynced_badge"
     val retryTag = if (isTrashMode) "trash_sync_retry_button" else "archive_sync_retry_button"
@@ -334,6 +292,7 @@ fun CollectionNotesLoadingSkeleton(
                 .fillMaxSize()
                 .testTag(rootTag)
         ) {
+            if (showTopBar) {
             // Top bar frame (Back + Title + Subtitle shimmer replacing "0 items" / "0 archived notes" + View & Sort circles)
             Row(
                 modifier = Modifier
@@ -426,50 +385,25 @@ fun CollectionNotesLoadingSkeleton(
                 retryTestTag = retryTag,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
+            }
 
-            LazyColumn(
+            NotesViewModeSkeletonBody(
+                viewMode = viewMode,
+                itemCount = itemCount,
+                shimmerBrush = palette.shimmerBrush,
+                containerBg = palette.containerBg,
+                rimBrush = palette.rimBrush,
+                cardShape = palette.cardShape,
+                mutedIconTint = palette.mutedIconTint,
+                screenPrefix = screenPrefix,
+                cardPrefix = cardPrefix,
+                isTrashMode = isTrashMode,
+                topPadding = 6.dp,
+                bottomPadding = 28.dp,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .testTag(listTag),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                userScrollEnabled = false
-            ) {
-                items(count = 5, key = { idx -> "$cardPrefix$idx" }) { idx ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(palette.cardShape)
-                            .background(palette.containerBg)
-                            .border(1.2.dp, palette.rimBrush, palette.cardShape)
-                            .padding(16.dp)
-                            .testTag("$cardPrefix$idx")
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                ShimmerPillBar(width = 66.dp, height = 20.dp, brush = palette.shimmerBrush)
-                                if (isTrashMode) {
-                                    ShimmerPillBar(width = 68.dp, height = 20.dp, brush = palette.shimmerBrush)
-                                } else {
-                                    ShimmerPillBar(width = 48.dp, height = 14.dp, brush = palette.shimmerBrush)
-                                }
-                            }
-                            ShimmerPillBar(
-                                fraction = if (idx % 2 == 0) 0.72f else 0.58f,
-                                height = 16.dp,
-                                brush = palette.shimmerBrush
-                            )
-                            ShimmerPillBar(fraction = 0.90f, height = 11.dp, brush = palette.shimmerBrush)
-                            ShimmerPillBar(fraction = 0.62f, height = 11.dp, brush = palette.shimmerBrush)
-                        }
-                    }
-                }
-            }
+            )
         }
     }
 }

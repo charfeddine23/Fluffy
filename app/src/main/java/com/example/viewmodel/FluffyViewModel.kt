@@ -294,9 +294,20 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     internal val hasLoadedInitialVault = MutableStateFlow(false)
     internal val hasLoadedInitialArchive = MutableStateFlow(false)
     internal val hasLoadedInitialTrash = MutableStateFlow(false)
+    val lastKnownHomeNotesCount = MutableStateFlow(prefs.getInt("last_known_home_notes_count", -1))
+    val lastKnownVaultItemsCount = MutableStateFlow(prefs.getInt("last_known_vault_items_count", -1))
+    val lastKnownArchiveNotesCount = MutableStateFlow(prefs.getInt("last_known_archive_notes_count", -1))
+    val lastKnownTrashNotesCount = MutableStateFlow(prefs.getInt("last_known_trash_notes_count", -1))
     internal val hasSyncedCache = MutableStateFlow(
         prefs.getBoolean(PREF_HAS_SYNCED_ONCE, false) || driveBackupState.value.lastBackupAt > 0L
     )
+
+    private fun updateLastKnownCount(flow: MutableStateFlow<Int>, key: String, count: Int) {
+        if (flow.value != count) {
+            flow.value = count
+            applyPrefs { putInt(key, count) }
+        }
+    }
 
     val isSyncing: StateFlow<Boolean> = combine(
         cloudSyncStatus,
@@ -408,34 +419,30 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         hasLoadedInitialVault.value = true
+        updateLastKnownCount(lastKnownVaultItemsCount, "last_known_vault_items_count", sortedItems.size)
         sortedItems
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val archivedNotes: StateFlow<List<NoteEntity>> = repository.archivedNotes
-        .onEach { hasLoadedInitialArchive.value = true }
+        .onEach { list ->
+            hasLoadedInitialArchive.value = true
+            updateLastKnownCount(lastKnownArchiveNotesCount, "last_known_archive_notes_count", list.size)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val trashedNotes: StateFlow<List<NoteEntity>> = repository.trashedNotes
-        .onEach { hasLoadedInitialTrash.value = true }
+        .onEach { list ->
+            hasLoadedInitialTrash.value = true
+            updateLastKnownCount(lastKnownTrashNotesCount, "last_known_trash_notes_count", list.size)
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val allActiveNotes: StateFlow<List<NoteEntity>> = repository.allNotes
-        .onEach { hasLoadedInitialNotes.value = true }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val shouldShowHomeLoadingSkeleton: StateFlow<Boolean> = combine(
-        hasLoadedInitialNotes,
-        allActiveNotes,
-        isSyncing,
-        syncState,
-        combine(isOnline, isSynced) { online, synced -> online to synced }
-    ) { loaded, activeNotes, syncing, state, (online, synced) ->
-        when {
-            !loaded -> true
-            activeNotes.isNotEmpty() -> false
-            else -> syncing || state == SyncState.NO_SYNC_OFFLINE || (!online && !synced)
+        .onEach { list ->
+            hasLoadedInitialNotes.value = true
+            updateLastKnownCount(lastKnownHomeNotesCount, "last_known_home_notes_count", list.size)
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val allDiscoveredTags: StateFlow<List<Pair<String, Int>>> = repository.allNotes
         .map { notes -> NoteTagExtractor.collectAllTags(notes) }
@@ -494,7 +501,28 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             sortNotesList(categoryFiltered, sortMode, respectPinnedFirst = true)
         }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val homeFeedUiState: StateFlow<FeedUiState<NoteEntity>> = combine(
+        hasLoadedInitialNotes,
+        allActiveNotes,
+        filteredNotes,
+        combine(searchQuery, selectedCategory, selectedFolderId) { q, cat, fid -> Triple(q, cat, fid) }
+    ) { loaded, active, filtered, (query, category, folderId) ->
+        val hasFilter = query.isNotBlank() ||
+            !category.equals("ALL", ignoreCase = true) ||
+            folderId != null
+        when {
+            !loaded -> FeedUiState.Loading
+            active.isNotEmpty() && filtered.isEmpty() && !hasFilter -> FeedUiState.Loading
+            filtered.isNotEmpty() -> FeedUiState.Content(filtered)
+            else -> FeedUiState.Empty(isFiltered = hasFilter)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, FeedUiState.Loading)
+
+    val shouldShowHomeLoadingSkeleton: StateFlow<Boolean> = homeFeedUiState
+        .map { it is FeedUiState.Loading }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     val allNotesCount: StateFlow<Int> = repository.allNotes.combine(searchQuery) { notes, _ ->
         notes.size
@@ -513,18 +541,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             launch(Dispatchers.IO) {
                 com.example.utils.CrashReporter.flushPendingReports(application)
-            }
-            launch {
-                repository.allNotes.first()
-                hasLoadedInitialNotes.value = true
-            }
-            launch {
-                repository.archivedNotes.first()
-                hasLoadedInitialArchive.value = true
-            }
-            launch {
-                repository.trashedNotes.first()
-                hasLoadedInitialTrash.value = true
             }
 
             launch {

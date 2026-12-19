@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,13 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,92 +86,26 @@ fun CategoryChips(
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
-    // Very small, completely static fog zone at both left and right edges (never moves or resizes)
-    val edgeFogDp = 18.dp
 
     Box(
         modifier = modifier.fillMaxWidth()
     ) {
-        // Static micro edge fade mask so scrolling items vanish gently at the 18.dp left & right edges
-        Box(
+        CategoryChipsRow(
+            isDark = isDark,
+            isArabic = isArabic,
+            selectedCategory = selectedCategory,
+            onSelectCategory = onSelectCategory,
+            discoveredTags = discoveredTags,
+            folders = folders,
+            folderNotes = folderNotes,
+            selectedFolderId = selectedFolderId,
+            onSelectFolder = onSelectFolder,
+            onOpenFolderManager = onOpenFolderManager,
+            includeTestTags = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    val width = size.width
-                    if (width > 0f && size.height > 0f) {
-                        val edgeFrac = (edgeFogDp.toPx() / width).coerceIn(0.01f, 0.15f)
-                        val rightStart = 1f - edgeFrac
-
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.Transparent,
-                                    (edgeFrac * 0.35f) to Color.Black.copy(alpha = 0.25f),
-                                    (edgeFrac * 0.72f) to Color.Black.copy(alpha = 0.72f),
-                                    edgeFrac to Color.Black,
-                                    rightStart to Color.Black,
-                                    (rightStart + edgeFrac * 0.28f) to Color.Black.copy(alpha = 0.72f),
-                                    (rightStart + edgeFrac * 0.65f) to Color.Black.copy(alpha = 0.25f),
-                                    1.0f to Color.Transparent
-                                )
-                            ),
-                            blendMode = BlendMode.DstIn
-                        )
-                    }
-                }
-        ) {
-            CategoryChipsRow(
-                isDark = isDark,
-                isArabic = isArabic,
-                selectedCategory = selectedCategory,
-                onSelectCategory = onSelectCategory,
-                discoveredTags = discoveredTags,
-                folders = folders,
-                folderNotes = folderNotes,
-                selectedFolderId = selectedFolderId,
-                onSelectFolder = onSelectFolder,
-                onOpenFolderManager = onOpenFolderManager,
-                includeTestTags = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(scrollState)
-            )
-        }
-
-        // Tiny, static frosted edge mist anchored at the far left and right edges
-        Canvas(
-            modifier = Modifier.matchParentSize()
-        ) {
-            val radius = edgeFogDp.toPx()
-            val mistCoreColor = if (isDark) Color(0x1E94A3B8) else Color(0x2EFFFFFF)
-            val mistMidColor = if (isDark) Color(0x0E38BDF8) else Color(0x18E0F2FE)
-
-            if (radius > 1f) {
-                // Static left edge mist
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(mistCoreColor, mistMidColor, Color.Transparent),
-                        center = Offset(0f, size.height / 2f),
-                        radius = radius
-                    ),
-                    radius = radius,
-                    center = Offset(0f, size.height / 2f)
-                )
-
-                // Static right edge mist
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(mistCoreColor, mistMidColor, Color.Transparent),
-                        center = Offset(size.width, size.height / 2f),
-                        radius = radius
-                    ),
-                    radius = radius,
-                    center = Offset(size.width, size.height / 2f)
-                )
-            }
-        }
+                .horizontalScroll(scrollState)
+        )
     }
 }
 

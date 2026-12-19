@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -62,6 +64,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -93,7 +97,10 @@ import com.example.ui.glass.liquidGlass
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.LocalAppearanceConfig
 import com.example.ui.theme.tr
+import com.example.viewmodel.FeedRenderPhase
 import com.example.viewmodel.SyncState
+import com.example.ui.components.rememberDebouncedLoading
+import com.example.ui.components.resolveSkeletonItemCount
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -115,6 +122,7 @@ fun ArchiveScreen(
     syncState: SyncState = SyncState.IDLE,
     isCloudSignedIn: Boolean = false,
     isInitialLoading: Boolean = false,
+    lastKnownItemCount: Int = -1,
     onRetrySync: (() -> Unit)? = null,
     embeddedInDrawer: Boolean = false,
     modifier: Modifier = Modifier
@@ -123,10 +131,19 @@ fun ArchiveScreen(
     val textColor = activePreset.onBackground
     val metaColor = activePreset.onSurfaceVariant
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("fluffy_prefs", Context.MODE_PRIVATE) }
 
     var searchQuery by remember { mutableStateOf("") }
     var sortOrder by remember { mutableStateOf(NotesSortOrder.UPDATED_DESC) }
-    var archiveViewMode by remember { mutableStateOf(NotesViewMode.LIST) }
+    var archiveViewMode by remember {
+        mutableStateOf(
+            NotesViewMode.fromId(
+                id = prefs.getString("archive_view_mode", NotesViewMode.LIST.id),
+                fallbackGrid = false
+            )
+        )
+    }
     var showSortMenu by remember { mutableStateOf(false) }
     var showViewMenu by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
@@ -164,12 +181,18 @@ fun ArchiveScreen(
         selectedIds = if (note.id in selectedIds) selectedIds - note.id else selectedIds + note.id
     }
 
-    val showArchiveSkeleton = archivedNotes.isEmpty() && (
-        isInitialLoading ||
-            isSyncing ||
-            syncState == SyncState.NO_SYNC_OFFLINE ||
-            (!isOnline && !isSynced)
-        )
+    val archiveSkeletonItemCount = resolveSkeletonItemCount(lastKnownItemCount, defaultCount = 5)
+    val isArchiveInitialLoading = archivedNotes.isEmpty() && isInitialLoading
+    val showDebouncedArchiveSkeleton = rememberDebouncedLoading(
+        isLoading = isArchiveInitialLoading && archiveSkeletonItemCount > 0,
+        delayMs = 150L
+    )
+    val archiveRenderPhase = when {
+        isArchiveInitialLoading && archiveSkeletonItemCount > 0 && showDebouncedArchiveSkeleton -> FeedRenderPhase.LOADING
+        isArchiveInitialLoading -> FeedRenderPhase.WAITING
+        displayedNotes.isNotEmpty() -> FeedRenderPhase.CONTENT
+        else -> FeedRenderPhase.EMPTY
+    }
 
     val containerWrapper: @Composable (@Composable () -> Unit) -> Unit = { content ->
         if (embeddedInDrawer) {
@@ -191,20 +214,6 @@ fun ArchiveScreen(
                         .windowInsetsPadding(WindowInsets.navigationBars)
                 }
             ) {
-                if (showArchiveSkeleton) {
-                    CollectionNotesLoadingSkeleton(
-                        isDark = isDark,
-                        isTrashMode = false,
-                        isOnline = isOnline,
-                        isSynced = isSynced,
-                        isSyncing = isSyncing,
-                        syncState = syncState,
-                        onRetrySync = onRetrySync,
-                        isCloudSignedIn = isCloudSignedIn,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    return@Column
-                }
             if (selectedIds.isNotEmpty()) {
                 BatchSelectionTopBar(
                     selectedCount = selectedIds.size,
@@ -341,6 +350,7 @@ fun ArchiveScreen(
                                     onClick = {
                                         showViewMenu = false
                                         archiveViewMode = mode
+                                        prefs.edit().putString("archive_view_mode", mode.id).apply()
                                     }
                                 )
                             }
@@ -471,6 +481,32 @@ fun ArchiveScreen(
                 }
             }
 
+            Crossfade(
+                targetState = archiveRenderPhase,
+                animationSpec = tween(durationMillis = 220),
+                label = "archive_feed_crossfade",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) { phase ->
+                when (phase) {
+                    FeedRenderPhase.WAITING -> Box(modifier = Modifier.fillMaxSize())
+                    FeedRenderPhase.LOADING -> CollectionNotesLoadingSkeleton(
+                        isDark = isDark,
+                        isTrashMode = false,
+                        isOnline = isOnline,
+                        isSynced = isSynced,
+                        isSyncing = isSyncing,
+                        syncState = syncState,
+                        onRetrySync = onRetrySync,
+                        isCloudSignedIn = isCloudSignedIn,
+                        showTopBar = false,
+                        viewMode = archiveViewMode,
+                        itemCount = archiveSkeletonItemCount,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    FeedRenderPhase.CONTENT,
+                    FeedRenderPhase.EMPTY -> Column(modifier = Modifier.fillMaxSize()) {
             if (displayedNotes.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -678,6 +714,9 @@ fun ArchiveScreen(
                         }
                     }
                 }
+                    }
+                }
+            }
             }
         }
         }

@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -114,7 +116,7 @@ import com.example.ui.components.CompactNoteCard
 import com.example.ui.components.FluffyTopBar
 import com.example.ui.components.FolderManagerAndPickerDialog
 import com.example.ui.components.GalleryNoteCard
-import com.example.ui.components.HomeLoadingSkeleton
+import com.example.ui.components.HomeCardsSkeletonGrid
 import com.example.ui.components.KanbanBoardView
 import com.example.ui.components.MagazineNoteCard
 import com.example.ui.components.NoteCard
@@ -128,13 +130,15 @@ import com.example.ui.components.TimelineNoteRow
 import com.example.ui.components.TimelineSectionHeader
 import com.example.ui.components.VoiceRecorderDialog
 import com.example.ui.components.groupChronologically
-import com.example.ui.glass.BlurryScreenEdges
+import com.example.ui.components.rememberDebouncedLoading
+import com.example.ui.components.resolveSkeletonItemCount
 import com.example.ui.glass.FrostedBackdrop
 import com.example.ui.glass.LiquidGlassCard
-import com.example.ui.glass.rememberTwoMillimetersDp
 import com.example.ui.theme.LocalAppThemePreset
 import com.example.ui.theme.tr
 import com.example.update.UpdateUiState
+import com.example.viewmodel.FeedRenderPhase
+import com.example.viewmodel.FeedUiState
 import com.example.viewmodel.FluffyViewModel
 import com.example.viewmodel.SyncState
 import kotlinx.coroutines.delay
@@ -204,18 +208,22 @@ fun FluffyHomeScreen(
     val hasLoadedInitialNotes by viewModel.hasLoadedInitialNotes.collectAsState()
     val hasLoadedInitialArchive by viewModel.hasLoadedInitialArchive.collectAsState()
     val hasLoadedInitialTrash by viewModel.hasLoadedInitialTrash.collectAsState()
-    val isFilteringInitialNotes = allActiveNotes.isNotEmpty() &&
-        notes.isEmpty() &&
-        searchQuery.isBlank() &&
-        selectedCategory.equals("ALL", ignoreCase = true) &&
-        selectedFolderId == null
-    val showSyncLoadingSkeleton = !hasLoadedInitialNotes ||
-        isFilteringInitialNotes ||
-        (allActiveNotes.isEmpty() && (
-            isSyncing ||
-                syncState == SyncState.NO_SYNC_OFFLINE ||
-                (!isOnline && !isSynced)
-            ))
+    val lastKnownHomeNotesCount by viewModel.lastKnownHomeNotesCount.collectAsState()
+    val lastKnownArchiveNotesCount by viewModel.lastKnownArchiveNotesCount.collectAsState()
+    val lastKnownTrashNotesCount by viewModel.lastKnownTrashNotesCount.collectAsState()
+    val homeSkeletonItemCount = resolveSkeletonItemCount(lastKnownHomeNotesCount, defaultCount = 6)
+    val homeFeedUiState by viewModel.homeFeedUiState.collectAsState()
+    val isHomeInitialLoading = homeFeedUiState is FeedUiState.Loading
+    val showDebouncedHomeSkeleton = rememberDebouncedLoading(
+        isLoading = isHomeInitialLoading && homeSkeletonItemCount > 0,
+        delayMs = 150L
+    )
+    val homeRenderPhase = when {
+        isHomeInitialLoading && homeSkeletonItemCount > 0 && showDebouncedHomeSkeleton -> FeedRenderPhase.LOADING
+        isHomeInitialLoading -> FeedRenderPhase.WAITING
+        homeFeedUiState is FeedUiState.Content -> FeedRenderPhase.CONTENT
+        else -> FeedRenderPhase.EMPTY
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
@@ -401,10 +409,8 @@ fun FluffyHomeScreen(
         }
     }
 
-    val twoMmEdgeDp = rememberTwoMillimetersDp()
-
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        FrostedBackdrop(isDark = isDark, showBlurryEdges = false) {
+        FrostedBackdrop(isDark = isDark) {
             var dragStartX by remember { mutableFloatStateOf(0f) }
             var totalDragX by remember { mutableFloatStateOf(0f) }
             var drawerTriggered by remember { mutableStateOf(false) }
@@ -1669,32 +1675,37 @@ fun FluffyHomeScreen(
                     .windowInsetsPadding(WindowInsets.statusBars),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (showSyncLoadingSkeleton) {
-                    HomeLoadingSkeleton(
-                        isDark = isDark,
-                        isOnline = isOnline,
-                        isSynced = isSynced,
-                        isSyncing = isSyncing,
-                        syncState = syncState,
-                        onRetrySync = { viewModel.retrySync() },
-                        isCloudSignedIn = currentUser != null,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .widthIn(max = 920.dp)
-                    )
-                } else {
-                    topHeaderContent(
-                        Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 920.dp)
-                    )
-                    notesFeedContent(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .widthIn(max = 920.dp)
-                    )
+                topHeaderContent(
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 920.dp)
+                )
+                Crossfade(
+                    targetState = homeRenderPhase,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "home_feed_crossfade",
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .widthIn(max = 920.dp)
+                ) { phase ->
+                    when (phase) {
+                        FeedRenderPhase.WAITING -> Box(modifier = Modifier.fillMaxSize())
+                        FeedRenderPhase.LOADING -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("home_loading_skeleton")
+                        ) {
+                            HomeCardsSkeletonGrid(
+                                isDark = isDark,
+                                viewMode = viewMode,
+                                itemCount = homeSkeletonItemCount,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        FeedRenderPhase.CONTENT,
+                        FeedRenderPhase.EMPTY -> notesFeedContent(Modifier.fillMaxSize())
+                    }
                 }
             }
 
@@ -1751,12 +1762,6 @@ fun FluffyHomeScreen(
                     )
                 }
             }
-
-            // Symmetric 2mm blurry frosted edges on both sides (beneath the flush SettingsDrawer)
-            BlurryScreenEdges(
-                isDark = isDark,
-                edgeWidthDp = twoMmEdgeDp
-            )
 
             val ownPremiumRequest by viewModel.ownPremiumRequest.collectAsState()
             val isSubmittingPremiumRequest by viewModel.isSubmittingPremiumRequest.collectAsState()
@@ -1919,6 +1924,8 @@ fun FluffyHomeScreen(
                 vaultItemCount = vaultItems.size,
                 hasLoadedInitialTrash = hasLoadedInitialTrash,
                 hasLoadedInitialArchive = hasLoadedInitialArchive,
+                lastKnownTrashCount = lastKnownTrashNotesCount,
+                lastKnownArchiveCount = lastKnownArchiveNotesCount,
                 onOpenNote = { note -> viewModel.requestOpenNote(note) },
                 onRestoreNote = { note -> viewModel.restoreFromTrash(note) },
                 onDeletePermanently = { note -> viewModel.deletePermanentlyFromTrash(note) },
