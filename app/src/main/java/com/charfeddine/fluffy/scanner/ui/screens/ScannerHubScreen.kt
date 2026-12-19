@@ -188,11 +188,15 @@ fun ScannerHubScreen(
     val isGridView by scannerViewModel.isGridView.collectAsState()
     val unlockedIds by scannerViewModel.unlockedProtectedIds.collectAsState()
     val hasLoadedInitialScannerData by scannerViewModel.hasLoadedInitialScannerData.collectAsState()
-    val isInitialLoading = !hasLoadedInitialScannerData && visibleDocs.isEmpty() && allFolders.isEmpty() && trashedDocs.isEmpty()
+    val hasAnyScannerData = visibleDocs.isNotEmpty() || allFolders.isNotEmpty() || trashedDocs.isNotEmpty()
+    val hasActiveScannerFilter = searchQuery.isNotBlank() || selectedTag != null || onlyStarred || currentFolderId != null
+    val isInitialLoading = !hasLoadedInitialScannerData && !hasAnyScannerData
     val showScannerSkeleton = isInitialLoading ||
-        isSyncing ||
-        syncState == SyncState.NO_SYNC_OFFLINE ||
-        (!isOnline && !isSynced)
+        (!hasAnyScannerData && !hasActiveScannerFilter && (
+            isSyncing ||
+                syncState == SyncState.NO_SYNC_OFFLINE ||
+                (!isOnline && !isSynced)
+            ))
 
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }

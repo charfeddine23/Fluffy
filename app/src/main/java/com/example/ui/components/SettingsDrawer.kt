@@ -77,6 +77,7 @@ import com.example.data.model.CrashReportItem
 import com.example.data.model.DriveAccessRequestItem
 import com.example.data.model.FabMenuStyle
 import com.example.data.model.GlassTint
+import com.example.data.model.NoteEntity
 import com.example.data.model.NotesViewMode
 import com.example.data.model.PremiumPlanDuration
 import com.example.data.model.PremiumRequestItem
@@ -85,9 +86,13 @@ import com.example.data.repository.GoogleDriveBackupUiState
 import com.example.data.repository.LocalFileBackupUiState
 import com.example.ui.glass.adaptiveGlassButtonSurface
 import com.example.ui.glass.liquidGlass
+import com.example.ui.screens.ArchiveScreen
+import com.example.ui.screens.ThemesContent
+import com.example.ui.screens.TrashScreen
 import com.example.ui.theme.AppFontCatalog
 import com.example.ui.theme.AppFontOption
 import com.example.ui.theme.AppLanguage
+import com.example.ui.theme.AppThemePreset
 import com.example.ui.theme.AppThemeRegistry
 import com.example.ui.theme.AppearanceConfig
 import com.example.ui.theme.LocalAppLanguage
@@ -210,23 +215,50 @@ fun SettingsDrawer(
     onToggleCrashReportResolved: ((reportId: String, resolved: Boolean) -> Unit)? = null,
     onDeleteCrashReport: ((reportId: String) -> Unit)? = null,
     onCrashReportCopied: ((String) -> Unit)? = null,
+    notes: List<NoteEntity> = emptyList(),
+    archivedNotes: List<NoteEntity> = emptyList(),
+    trashedNotes: List<NoteEntity> = emptyList(),
+    vaultItemCount: Int = 0,
+    hasLoadedInitialTrash: Boolean = true,
+    hasLoadedInitialArchive: Boolean = true,
+    onOpenNote: (NoteEntity) -> Unit = {},
+    onRestoreNote: (NoteEntity) -> Unit = {},
+    onDeletePermanently: (NoteEntity) -> Unit = {},
+    onRestoreTrashBatch: ((List<NoteEntity>) -> Unit)? = null,
+    onDeleteForeverTrashBatch: ((List<NoteEntity>) -> Unit)? = null,
+    onEmptyTrash: () -> Unit = {},
+    onUnarchiveNote: (NoteEntity) -> Unit = {},
+    onMoveArchiveToVault: (NoteEntity) -> Unit = {},
+    onMoveArchiveToTrash: (NoteEntity) -> Unit = {},
+    onUnarchiveBatch: ((List<NoteEntity>) -> Unit)? = null,
+    onMoveArchiveToVaultBatch: ((List<NoteEntity>) -> Unit)? = null,
+    onMoveArchiveToTrashBatch: ((List<NoteEntity>) -> Unit)? = null,
+    onSelectTheme: (AppThemePreset) -> Unit = {},
+    onSelectStatsCategoryFilter: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    fun resolveSettingsPage(key: String?): SettingsPage = when (key) {
+        "APPEARANCE" -> SettingsPage.APPEARANCE
+        "THEMES" -> SettingsPage.THEMES
+        "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
+        "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
+        "SECURITY" -> SettingsPage.SECURITY
+        "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
+        "GOOGLE_DRIVE" -> SettingsPage.GOOGLE_DRIVE
+        "BACKUP_RESTORE" -> SettingsPage.BACKUP_RESTORE
+        "CLOUD_SYNC" -> SettingsPage.CLOUD_SYNC
+        "ADMIN_CONSOLE" -> SettingsPage.ADMIN_CONSOLE
+        "PREMIUM_VIP" -> SettingsPage.PREMIUM_VIP
+        "PROFILE" -> SettingsPage.PROFILE
+        "TRASH" -> SettingsPage.TRASH
+        "ARCHIVE" -> SettingsPage.ARCHIVE
+        "INSIGHTS" -> SettingsPage.INSIGHTS
+        "LANGUAGE" -> SettingsPage.LANGUAGE
+        else -> SettingsPage.ROOT
+    }
+
     var currentPage by remember {
-        mutableStateOf(
-            when (initialSubPage) {
-                "APPEARANCE" -> SettingsPage.APPEARANCE
-                "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
-                "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
-                "SECURITY" -> SettingsPage.SECURITY
-                "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
-                "GOOGLE_DRIVE" -> SettingsPage.GOOGLE_DRIVE
-                "BACKUP_RESTORE" -> SettingsPage.BACKUP_RESTORE
-                "CLOUD_SYNC" -> SettingsPage.CLOUD_SYNC
-                "LANGUAGE" -> SettingsPage.LANGUAGE
-                else -> SettingsPage.ROOT
-            }
-        )
+        mutableStateOf(resolveSettingsPage(initialSubPage))
     }
     var selectedAppearanceTab by remember { mutableStateOf(AppearanceTab.COLORS) }
     var isAppearancePreviewExpanded by remember { mutableStateOf(true) }
@@ -236,18 +268,7 @@ fun SettingsDrawer(
 
     LaunchedEffect(isOpen, initialSubPage) {
         if (isOpen && initialSubPage != null) {
-            currentPage = when (initialSubPage) {
-                "APPEARANCE" -> SettingsPage.APPEARANCE
-                "FAB_MENU_DESIGN" -> SettingsPage.FAB_MENU_DESIGN
-                "FONT_SELECTION" -> SettingsPage.FONT_SELECTION
-                "SECURITY" -> SettingsPage.SECURITY
-                "ACCOUNT_CLOUD" -> SettingsPage.ACCOUNT_CLOUD
-                "GOOGLE_DRIVE" -> SettingsPage.GOOGLE_DRIVE
-                "BACKUP_RESTORE" -> SettingsPage.BACKUP_RESTORE
-                "CLOUD_SYNC" -> SettingsPage.CLOUD_SYNC
-                "LANGUAGE" -> SettingsPage.LANGUAGE
-                else -> SettingsPage.ROOT
-            }
+            currentPage = resolveSettingsPage(initialSubPage)
             onConsumeInitialSubPage()
         } else if (!isOpen) {
             currentPage = SettingsPage.ROOT
@@ -262,10 +283,14 @@ fun SettingsDrawer(
         BackHandler {
             when (currentPage) {
                 SettingsPage.FAB_MENU_DESIGN,
-                SettingsPage.FONT_SELECTION -> currentPage = SettingsPage.APPEARANCE
+                SettingsPage.FONT_SELECTION,
+                SettingsPage.THEMES -> currentPage = SettingsPage.APPEARANCE
                 SettingsPage.GOOGLE_DRIVE,
                 SettingsPage.BACKUP_RESTORE,
-                SettingsPage.CLOUD_SYNC -> currentPage = SettingsPage.ACCOUNT_CLOUD
+                SettingsPage.CLOUD_SYNC,
+                SettingsPage.ADMIN_CONSOLE,
+                SettingsPage.PREMIUM_VIP,
+                SettingsPage.PROFILE -> currentPage = SettingsPage.ACCOUNT_CLOUD
                 SettingsPage.ROOT -> onClose()
                 else -> currentPage = SettingsPage.ROOT
             }
@@ -503,10 +528,14 @@ fun SettingsDrawer(
                                         ) {
                                             currentPage = when (currentPage) {
                                                 SettingsPage.FAB_MENU_DESIGN,
-                                                SettingsPage.FONT_SELECTION -> SettingsPage.APPEARANCE
+                                                SettingsPage.FONT_SELECTION,
+                                                SettingsPage.THEMES -> SettingsPage.APPEARANCE
                                                 SettingsPage.GOOGLE_DRIVE,
                                                 SettingsPage.BACKUP_RESTORE,
-                                                SettingsPage.CLOUD_SYNC -> SettingsPage.ACCOUNT_CLOUD
+                                                SettingsPage.CLOUD_SYNC,
+                                                SettingsPage.ADMIN_CONSOLE,
+                                                SettingsPage.PREMIUM_VIP,
+                                                SettingsPage.PROFILE -> SettingsPage.ACCOUNT_CLOUD
                                                 else -> SettingsPage.ROOT
                                             }
                                         },
@@ -540,7 +569,14 @@ fun SettingsDrawer(
                                             "Cloud Sync",
                                             "Amtawi n usigna"
                                         )
+                                        SettingsPage.ADMIN_CONSOLE -> tr("لوحة المشرف", "Console Admin", "Admin Console", "Tanaka n unebdal")
+                                        SettingsPage.PREMIUM_VIP -> "Fluffy Crown VIP"
+                                        SettingsPage.PROFILE -> tr("الملف الشخصي", "Profil complet", "Full Profile", "Amaɣnu ummid")
+                                        SettingsPage.TRASH -> tr("سلة المهملات", "Corbeille", "Trash", "Taqecwalt")
+                                        SettingsPage.ARCHIVE -> tr("الأرشيف", "Archives", "Archives", "Aɣbar")
+                                        SettingsPage.INSIGHTS -> "Insights"
                                         SettingsPage.APPEARANCE -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
+                                        SettingsPage.THEMES -> tr("السمات", "Thèmes", "Themes", "Isental")
                                         SettingsPage.FAB_MENU_DESIGN -> tr(
                                             "تصميم قائمة زر (+)",
                                             "Menu du bouton (+)",
@@ -568,10 +604,14 @@ fun SettingsDrawer(
                                     Text(
                                         text = when (currentPage) {
                                             SettingsPage.FAB_MENU_DESIGN,
-                                            SettingsPage.FONT_SELECTION -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
+                                            SettingsPage.FONT_SELECTION,
+                                            SettingsPage.THEMES -> tr("المظهر", "Apparence", "Appearance", "Timeẓri")
                                             SettingsPage.GOOGLE_DRIVE,
                                             SettingsPage.BACKUP_RESTORE,
-                                            SettingsPage.CLOUD_SYNC -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
+                                            SettingsPage.CLOUD_SYNC,
+                                            SettingsPage.ADMIN_CONSOLE,
+                                            SettingsPage.PREMIUM_VIP,
+                                            SettingsPage.PROFILE -> tr("الحساب والسحابة", "Compte & Cloud", "Account & Cloud", "Amiḍan & Usigna")
                                             else -> tr("الإعدادات", "Paramètres", "Settings", "Iɣewwaṛen")
                                         },
                                         fontSize = 12.sp,
@@ -616,9 +656,13 @@ fun SettingsDrawer(
                         transitionSpec = {
                             val forward = targetState == SettingsPage.FAB_MENU_DESIGN ||
                                 targetState == SettingsPage.FONT_SELECTION ||
+                                targetState == SettingsPage.THEMES ||
                                 targetState == SettingsPage.GOOGLE_DRIVE ||
                                 targetState == SettingsPage.BACKUP_RESTORE ||
                                 targetState == SettingsPage.CLOUD_SYNC ||
+                                targetState == SettingsPage.ADMIN_CONSOLE ||
+                                targetState == SettingsPage.PREMIUM_VIP ||
+                                targetState == SettingsPage.PROFILE ||
                                 (initialState == SettingsPage.ROOT && targetState != SettingsPage.ROOT)
                             val dir = if (forward) 1 else -1
                             (slideInHorizontally(tween(240, easing = SmoothEaseOut)) { it * dir / 3 } +
@@ -629,7 +673,12 @@ fun SettingsDrawer(
                         label = "settings_page_transition",
                         modifier = Modifier.weight(1f)
                     ) { page ->
-                        val pageContainerModifier = if (page == SettingsPage.APPEARANCE) {
+                        val managesOwnScroll = page == SettingsPage.APPEARANCE ||
+                            page == SettingsPage.TRASH ||
+                            page == SettingsPage.ARCHIVE ||
+                            page == SettingsPage.THEMES ||
+                            page == SettingsPage.ADMIN_CONSOLE
+                        val pageContainerModifier = if (managesOwnScroll) {
                             Modifier.fillMaxSize()
                         } else {
                             Modifier
@@ -707,7 +756,7 @@ fun SettingsDrawer(
                                         textColor = textColor,
                                         subTextColor = subTextColor,
                                         onShowAvatarPicker = { showAvatarPicker = true },
-                                        onOpenPremiumUpgrade = onOpenPremiumUpgrade,
+                                        onOpenPremiumUpgrade = { currentPage = SettingsPage.PREMIUM_VIP },
                                         onSubmitPremiumRequest = onSubmitPremiumRequest,
                                         onSubmitPremiumRequestWithPlan = onSubmitPremiumRequestWithPlan,
                                         onReviewPremiumRequest = onReviewPremiumRequest,
@@ -719,10 +768,7 @@ fun SettingsDrawer(
                                         onOpenBackupRestore = { currentPage = SettingsPage.BACKUP_RESTORE },
                                         onOpenCloudSync = { currentPage = SettingsPage.CLOUD_SYNC },
                                         onOpenCloudAuth = onOpenCloudAuth,
-                                        onOpenProfile = {
-                                            onClose()
-                                            onOpenProfile()
-                                        },
+                                        onOpenProfile = { currentPage = SettingsPage.PROFILE },
                                         onClose = onClose,
                                         adminDriveRequests = adminDriveRequests,
                                         reviewingDriveRequestUserId = reviewingDriveRequestUserId,
@@ -737,7 +783,8 @@ fun SettingsDrawer(
                                         updatingCrashReportId = updatingCrashReportId,
                                         onToggleCrashReportResolved = onToggleCrashReportResolved,
                                         onDeleteCrashReport = onDeleteCrashReport,
-                                        onCrashReportCopied = onCrashReportCopied
+                                        onCrashReportCopied = onCrashReportCopied,
+                                        onOpenAdminConsole = { currentPage = SettingsPage.ADMIN_CONSOLE }
                                     )
                                 }
 
@@ -822,8 +869,7 @@ fun SettingsDrawer(
                                             isAppearancePreviewExpanded = !isAppearancePreviewExpanded
                                         },
                                         onOpenThemes = {
-                                            onClose()
-                                            onOpenThemes()
+                                            currentPage = SettingsPage.THEMES
                                         },
                                         onSelectViewMode = onSelectViewMode,
                                         onToggleColoredBorders = onToggleColoredBorders,
@@ -834,6 +880,161 @@ fun SettingsDrawer(
                                         onOpenFontSelection = {
                                             currentPage = SettingsPage.FONT_SELECTION
                                         }
+                                    )
+                                }
+
+                                SettingsPage.ADMIN_CONSOLE -> {
+                                    AdminConsoleContent(
+                                        requests = adminPremiumRequests,
+                                        reviewingUserId = reviewingRequestUserId,
+                                        isDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        onReviewRequest = onReviewPremiumRequest,
+                                        onReviewRequestDetailed = onReviewPremiumRequestDetailed,
+                                        onDeleteRequest = onDeletePremiumRequest,
+                                        driveRequests = adminDriveRequests,
+                                        reviewingDriveUserId = reviewingDriveRequestUserId,
+                                        onReviewDriveRequest = onReviewDriveRequest,
+                                        onDeleteDriveRequest = onDeleteDriveRequest,
+                                        crashReports = adminCrashReports,
+                                        updatingCrashReportId = updatingCrashReportId,
+                                        onToggleCrashReportResolved = onToggleCrashReportResolved,
+                                        onDeleteCrashReport = onDeleteCrashReport,
+                                        onCrashReportCopied = onCrashReportCopied,
+                                        isPrimaryAdmin = isPrimaryAdmin,
+                                        secondaryAdmins = secondaryAdmins,
+                                        isManagingAdmins = isManagingAdmins,
+                                        onAddSecondaryAdmin = onAddSecondaryAdmin,
+                                        onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                                        onDismiss = { currentPage = SettingsPage.ACCOUNT_CLOUD },
+                                        showTopBar = false
+                                    )
+                                }
+
+                                SettingsPage.PREMIUM_VIP -> {
+                                    PremiumUpgradeContent(
+                                        isPremium = isPremium,
+                                        isDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        isCloudLinked = isCloudSignedIn,
+                                        ownRequest = ownPremiumRequest,
+                                        isSubmittingRequest = isSubmittingPremiumRequest,
+                                        onRequestAuth = {
+                                            onClose()
+                                            onOpenCloudAuth()
+                                        },
+                                        onSubmitActivationRequest = onSubmitPremiumRequest,
+                                        onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
+                                        onDismiss = { currentPage = SettingsPage.ACCOUNT_CLOUD },
+                                        showTopBar = false
+                                    )
+                                }
+
+                                SettingsPage.PROFILE -> {
+                                    SettingsProfileSubPage(
+                                        effectiveDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        isCloudSignedIn = isCloudSignedIn,
+                                        isGuestMode = isGuestMode,
+                                        isPremium = isPremium,
+                                        profileDisplayName = profileDisplayName,
+                                        profileEmail = profileEmail,
+                                        profilePhotoUrl = profilePhotoUrl,
+                                        profileAvatarChoice = profileAvatarChoice,
+                                        profileFirstName = profileFirstName,
+                                        profileLastName = profileLastName,
+                                        useGoogleAccountName = useGoogleAccountName,
+                                        activePreset = activePreset,
+                                        cardTileColor = cardTileColor,
+                                        dividerColor = dividerColor,
+                                        primaryAccent = primaryAccent,
+                                        textColor = textColor,
+                                        subTextColor = subTextColor,
+                                        onShowAvatarPicker = { showAvatarPicker = true },
+                                        onUpdateProfileName = onUpdateProfileName,
+                                        onToggleUseGoogleAccountName = onToggleUseGoogleAccountName,
+                                        onOpenPremiumVip = { currentPage = SettingsPage.PREMIUM_VIP },
+                                        onOpenCloudSync = { currentPage = SettingsPage.CLOUD_SYNC },
+                                        onOpenCloudAuth = onOpenCloudAuth,
+                                        onSignOutFirebase = onSignOutFirebase,
+                                        onCloseDrawer = onClose
+                                    )
+                                }
+
+                                SettingsPage.TRASH -> {
+                                    TrashScreen(
+                                        trashedNotes = trashedNotes,
+                                        isDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        onRestoreNote = onRestoreNote,
+                                        onDeletePermanently = onDeletePermanently,
+                                        onRestoreBatch = onRestoreTrashBatch,
+                                        onDeleteForeverBatch = onDeleteForeverTrashBatch,
+                                        onEmptyTrash = onEmptyTrash,
+                                        onBack = { currentPage = SettingsPage.ROOT },
+                                        isOnline = isOnline,
+                                        isSynced = isSynced,
+                                        isSyncing = isSyncing,
+                                        syncState = syncState,
+                                        isCloudSignedIn = isCloudSignedIn,
+                                        isInitialLoading = !hasLoadedInitialTrash,
+                                        onRetrySync = onRetrySync,
+                                        embeddedInDrawer = true
+                                    )
+                                }
+
+                                SettingsPage.ARCHIVE -> {
+                                    ArchiveScreen(
+                                        archivedNotes = archivedNotes,
+                                        isDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        onOpenNote = { note ->
+                                            onClose()
+                                            onOpenNote(note)
+                                        },
+                                        onUnarchiveNote = onUnarchiveNote,
+                                        onMoveToVault = onMoveArchiveToVault,
+                                        onMoveToTrash = onMoveArchiveToTrash,
+                                        onUnarchiveBatch = onUnarchiveBatch,
+                                        onMoveToVaultBatch = onMoveArchiveToVaultBatch,
+                                        onMoveToTrashBatch = onMoveArchiveToTrashBatch,
+                                        onBack = { currentPage = SettingsPage.ROOT },
+                                        isOnline = isOnline,
+                                        isSynced = isSynced,
+                                        isSyncing = isSyncing,
+                                        syncState = syncState,
+                                        isCloudSignedIn = isCloudSignedIn,
+                                        isInitialLoading = !hasLoadedInitialArchive,
+                                        onRetrySync = onRetrySync,
+                                        embeddedInDrawer = true
+                                    )
+                                }
+
+                                SettingsPage.INSIGHTS -> {
+                                    StatsInsightsContent(
+                                        notes = notes,
+                                        isDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        vaultItemCount = vaultItemCount,
+                                        onSelectCategoryFilter = { category ->
+                                            onSelectStatsCategoryFilter?.invoke(category)
+                                            onClose()
+                                        },
+                                        onDismiss = { currentPage = SettingsPage.ROOT },
+                                        showHeader = false
+                                    )
+                                }
+
+                                SettingsPage.THEMES -> {
+                                    ThemesContent(
+                                        selectedThemeId = selectedThemeId,
+                                        isDark = effectiveDark,
+                                        isArabic = isArabic,
+                                        isPremium = isPremium,
+                                        onRequestPremiumUpgrade = { currentPage = SettingsPage.PREMIUM_VIP },
+                                        onSelectTheme = onSelectTheme,
+                                        onBack = { currentPage = SettingsPage.APPEARANCE },
+                                        showTopBar = false
                                     )
                                 }
 

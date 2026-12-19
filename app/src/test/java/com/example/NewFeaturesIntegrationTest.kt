@@ -843,7 +843,7 @@ class NewFeaturesIntegrationTest {
     }
 
     @Test
-    fun `settings drawer exposes Insights button and opens stats sheet`() {
+    fun `settings drawer exposes Insights button and opens inline inside drawer`() {
         var statsOpened = false
         var drawerClosed = false
 
@@ -872,8 +872,14 @@ class NewFeaturesIntegrationTest {
         composeRule.onNodeWithTag("settings_insights_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Insights").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_insights_button").performClick()
-        assertTrue(drawerClosed)
-        assertTrue(statsOpened)
+        composeRule.waitForIdle()
+        assertFalse(drawerClosed)
+        assertFalse(statsOpened)
+        composeRule.onNodeWithTag("settings_drawer_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("stats_insights_content").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_insights_button").performScrollTo().assertIsDisplayed()
     }
 
     @Test

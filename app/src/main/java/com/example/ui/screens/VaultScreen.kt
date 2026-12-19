@@ -1684,10 +1684,12 @@ fun VaultScreen(
                         }
                     }
 
-                    val showVaultSkeleton = isInitialLoading ||
-                        isSyncing ||
-                        syncState == SyncState.NO_SYNC_OFFLINE ||
-                        (!isOnline && !isSynced)
+                    val showVaultSkeleton = vaultItems.isEmpty() && (
+                        isInitialLoading ||
+                            isSyncing ||
+                            syncState == SyncState.NO_SYNC_OFFLINE ||
+                            (!isOnline && !isSynced)
+                        )
 
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Column(

@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -331,15 +332,6 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SyncState.SYNCING)
 
-    val shouldShowHomeLoadingSkeleton: StateFlow<Boolean> = combine(
-        isSyncing,
-        syncState,
-        isOnline,
-        isSynced
-    ) { syncing, state, online, synced ->
-        syncing || state == SyncState.NO_SYNC_OFFLINE || (!online && !synced)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-
     private var networkCallbackRegistered = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -420,13 +412,30 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val archivedNotes: StateFlow<List<NoteEntity>> = repository.archivedNotes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .onEach { hasLoadedInitialArchive.value = true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val trashedNotes: StateFlow<List<NoteEntity>> = repository.trashedNotes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .onEach { hasLoadedInitialTrash.value = true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val allActiveNotes: StateFlow<List<NoteEntity>> = repository.allNotes
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .onEach { hasLoadedInitialNotes.value = true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val shouldShowHomeLoadingSkeleton: StateFlow<Boolean> = combine(
+        hasLoadedInitialNotes,
+        allActiveNotes,
+        isSyncing,
+        syncState,
+        combine(isOnline, isSynced) { online, synced -> online to synced }
+    ) { loaded, activeNotes, syncing, state, (online, synced) ->
+        when {
+            !loaded -> true
+            activeNotes.isNotEmpty() -> false
+            else -> syncing || state == SyncState.NO_SYNC_OFFLINE || (!online && !synced)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     val allDiscoveredTags: StateFlow<List<Pair<String, Int>>> = repository.allNotes
         .map { notes -> NoteTagExtractor.collectAllTags(notes) }

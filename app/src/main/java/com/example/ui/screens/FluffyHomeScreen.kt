@@ -201,9 +201,21 @@ fun FluffyHomeScreen(
     val isSyncing by viewModel.isSyncing.collectAsState()
     val isSynced by viewModel.isSynced.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
-    val showSyncLoadingSkeleton = isSyncing ||
-        syncState == SyncState.NO_SYNC_OFFLINE ||
-        (!isOnline && !isSynced)
+    val hasLoadedInitialNotes by viewModel.hasLoadedInitialNotes.collectAsState()
+    val hasLoadedInitialArchive by viewModel.hasLoadedInitialArchive.collectAsState()
+    val hasLoadedInitialTrash by viewModel.hasLoadedInitialTrash.collectAsState()
+    val isFilteringInitialNotes = allActiveNotes.isNotEmpty() &&
+        notes.isEmpty() &&
+        searchQuery.isBlank() &&
+        selectedCategory.equals("ALL", ignoreCase = true) &&
+        selectedFolderId == null
+    val showSyncLoadingSkeleton = !hasLoadedInitialNotes ||
+        isFilteringInitialNotes ||
+        (allActiveNotes.isEmpty() && (
+            isSyncing ||
+                syncState == SyncState.NO_SYNC_OFFLINE ||
+                (!isOnline && !isSynced)
+            ))
 
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
@@ -257,6 +269,8 @@ fun FluffyHomeScreen(
     BackHandler(enabled = selectedNoteIds.isNotEmpty()) {
         selectedNoteIds = emptySet()
     }
+
+    val effectiveDisplayedNotes = if (draggedNoteId == null && pendingCommitOrderIds == null) notes else displayedNotes
 
     LaunchedEffect(notes, draggedNoteId, pendingCommitOrderIds) {
         if (draggedNoteId == null) {
@@ -535,7 +549,7 @@ fun FluffyHomeScreen(
                         onOpenCloudAuth = { viewModel.openAccountScreen() },
                         selectedNote = selectedActionNote,
                         selectedCount = selectedNoteIds.size,
-                        totalNotesCount = displayedNotes.size,
+                        totalNotesCount = effectiveDisplayedNotes.size,
                         sortOrder = notesSortOrder,
                         onSelectSortOrder = { viewModel.setNotesSortOrder(it) },
                         selectedCategory = selectedCategory,
@@ -554,10 +568,10 @@ fun FluffyHomeScreen(
                         onOpenKnowledgeGraph = onOpenKnowledgeGraph,
                         onClearSelection = { selectedNoteIds = emptySet() },
                         onSelectAll = {
-                            selectedNoteIds = if (selectedNoteIds.size >= displayedNotes.size) {
+                            selectedNoteIds = if (selectedNoteIds.size >= effectiveDisplayedNotes.size) {
                                 emptySet()
                             } else {
-                                displayedNotes.map { it.id }.toSet()
+                                effectiveDisplayedNotes.map { it.id }.toSet()
                             }
                         },
                         onToggleSelectedPin = { target ->
@@ -635,7 +649,7 @@ fun FluffyHomeScreen(
                 val hasActiveFilters = searchQuery.isNotBlank() ||
                     !selectedCategory.equals("ALL", ignoreCase = true) ||
                     selectedFolderId != null
-                if (displayedNotes.isEmpty()) {
+                if (effectiveDisplayedNotes.isEmpty()) {
                     Box(
                         modifier = feedModifier
                             .fillMaxSize()
@@ -1003,7 +1017,7 @@ fun FluffyHomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalItemSpacing = 12.dp
                             ) {
-                                items(displayedNotes, key = { it.id }) { note ->
+                                items(effectiveDisplayedNotes, key = { it.id }) { note ->
                                     val isDragging = draggedNoteId == note.id
                                     val dragScale by animateFloatAsState(
                                         targetValue = if (isDragging) 1.04f else 1f,
@@ -1104,7 +1118,7 @@ fun FluffyHomeScreen(
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(displayedNotes, key = { it.id }) { note ->
+                                    items(effectiveDisplayedNotes, key = { it.id }) { note ->
                                         val isDragging = draggedNoteId == note.id
                                         val dragScale by animateFloatAsState(
                                             targetValue = if (isDragging) 1.03f else 1f,
@@ -1208,7 +1222,7 @@ fun FluffyHomeScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    gridItems(displayedNotes, key = { it.id }) { note ->
+                                    gridItems(effectiveDisplayedNotes, key = { it.id }) { note ->
                                         val isDragging = draggedNoteId == note.id
                                         val dragScale by animateFloatAsState(
                                             targetValue = if (isDragging) 1.04f else 1f,
@@ -1307,7 +1321,7 @@ fun FluffyHomeScreen(
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    itemsIndexed(displayedNotes, key = { _, n -> n.id }) { index, note ->
+                                    itemsIndexed(effectiveDisplayedNotes, key = { _, n -> n.id }) { index, note ->
                                         val isDragging = draggedNoteId == note.id
                                         val dragScale by animateFloatAsState(
                                             targetValue = if (isDragging) 1.03f else 1f,
@@ -1408,7 +1422,7 @@ fun FluffyHomeScreen(
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    items(displayedNotes, key = { it.id }) { note ->
+                                    items(effectiveDisplayedNotes, key = { it.id }) { note ->
                                         val isDragging = draggedNoteId == note.id
                                         val dragScale by animateFloatAsState(
                                             targetValue = if (isDragging) 1.02f else 1f,
@@ -1493,9 +1507,9 @@ fun FluffyHomeScreen(
                                 val todayLabel = tr("اليوم", "Aujourd'hui", "Today", "Ass-a")
                                 val yesterdayLabel = tr("أمس", "Hier", "Yesterday", "Iḍelli")
                                 val thisWeekLabel = tr("هذا الأسبوع", "Cette semaine", "This Week", "Imalas-a")
-                                val timelineBuckets = remember(displayedNotes, isArabic, todayLabel, yesterdayLabel, thisWeekLabel) {
+                                val timelineBuckets = remember(effectiveDisplayedNotes, isArabic, todayLabel, yesterdayLabel, thisWeekLabel) {
                                     groupChronologically(
-                                        items = displayedNotes,
+                                        items = effectiveDisplayedNotes,
                                         isArabic = isArabic,
                                         todayLabel = todayLabel,
                                         yesterdayLabel = yesterdayLabel,
@@ -1569,7 +1583,7 @@ fun FluffyHomeScreen(
 
                             NotesViewMode.KANBAN -> {
                                 KanbanBoardView(
-                                    notes = displayedNotes,
+                                    notes = effectiveDisplayedNotes,
                                     selectedNoteIds = selectedNoteIds,
                                     isDark = isDark,
                                     isArabic = isArabic,
@@ -1590,7 +1604,7 @@ fun FluffyHomeScreen(
 
                             NotesViewMode.CALENDAR -> {
                                 CalendarAgendaView(
-                                    notes = displayedNotes,
+                                    notes = effectiveDisplayedNotes,
                                     selectedNoteIds = selectedNoteIds,
                                     isDark = isDark,
                                     isArabic = isArabic,
@@ -1611,7 +1625,7 @@ fun FluffyHomeScreen(
 
                             NotesViewMode.FOCUS_DECK -> {
                                 FocusDeckView(
-                                    notes = displayedNotes,
+                                    notes = effectiveDisplayedNotes,
                                     selectedNoteIds = selectedNoteIds,
                                     isDark = isDark,
                                     isArabic = isArabic,
@@ -1629,7 +1643,7 @@ fun FluffyHomeScreen(
 
                             NotesViewMode.STACKS -> {
                                 SmartStacksView(
-                                    notes = displayedNotes,
+                                    notes = effectiveDisplayedNotes,
                                     selectedNoteIds = selectedNoteIds,
                                     isDark = isDark,
                                     isArabic = isArabic,
@@ -1898,7 +1912,27 @@ fun FluffyHomeScreen(
                 },
                 onCrashReportCopied = { msg ->
                     viewModel.showSnackbar(msg)
-                }
+                },
+                notes = notes,
+                archivedNotes = archivedNotes,
+                trashedNotes = trashedNotes,
+                vaultItemCount = vaultItems.size,
+                hasLoadedInitialTrash = hasLoadedInitialTrash,
+                hasLoadedInitialArchive = hasLoadedInitialArchive,
+                onOpenNote = { note -> viewModel.requestOpenNote(note) },
+                onRestoreNote = { note -> viewModel.restoreFromTrash(note) },
+                onDeletePermanently = { note -> viewModel.deletePermanentlyFromTrash(note) },
+                onRestoreTrashBatch = { batch -> viewModel.restoreNotesBatch(batch) },
+                onDeleteForeverTrashBatch = { batch -> viewModel.deleteNotesForeverBatch(batch) },
+                onEmptyTrash = { viewModel.emptyTrash() },
+                onUnarchiveNote = { note -> viewModel.toggleArchive(note) },
+                onMoveArchiveToVault = { note -> viewModel.moveNoteToVault(note) },
+                onMoveArchiveToTrash = { note -> viewModel.deleteNoteDirectly(note) },
+                onUnarchiveBatch = { batch -> viewModel.archiveNotesBatch(batch, archived = false) },
+                onMoveArchiveToVaultBatch = { batch -> viewModel.moveNotesToVaultBatch(batch) },
+                onMoveArchiveToTrashBatch = { batch -> viewModel.deleteNotesBatch(batch) },
+                onSelectTheme = { preset -> viewModel.selectTheme(preset) },
+                onSelectStatsCategoryFilter = { category -> viewModel.selectCategory(category) }
             )
         }
 

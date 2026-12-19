@@ -34,6 +34,7 @@ import com.example.data.repository.LocalFileBackupUiState
 import com.example.ui.components.AdminConsoleDialog
 import com.example.ui.components.LuxuryPremiumProfileCard
 import com.example.ui.components.SettingsAccountCloudPage
+import com.example.ui.components.SettingsDrawer
 import com.example.ui.screens.ArchiveScreen
 import com.example.ui.screens.TrashScreen
 import com.example.ui.screens.VaultScreen
@@ -577,4 +578,178 @@ class AppWideLoadingSkeletonAndSyncStateTest {
         composeRule.onNodeWithTag("luxury_premium_profile_card").performClick()
         assertEquals(1, opened)
     }
+
+    @Test
+    fun offlineWithExistingItems_archiveTrashVaultNeverShowSkeleton() {
+        val archivedNote = NoteEntity(id = 1L, syncId = "arch-1", title = "Archived Offline", content = "Saved", isArchived = true)
+        val trashedNote = NoteEntity(id = 2L, syncId = "trash-2", title = "Trashed Offline", content = "Kept", isDeleted = true)
+        val vaultItem = VaultItemEntity(
+            id = "vault-offline-3",
+            title = "Secret Offline",
+            literalContent = "Hidden",
+            mimeType = "text/plain",
+            createdAt = 1_700_000_000_000L
+        )
+        val activeScreen = androidx.compose.runtime.mutableStateOf(0)
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    when (activeScreen.value) {
+                        0 -> ArchiveScreen(
+                            archivedNotes = listOf(archivedNote),
+                            isDark = true,
+                            isArabic = false,
+                            onOpenNote = {},
+                            onUnarchiveNote = {},
+                            onMoveToTrash = {},
+                            onBack = {},
+                            isOnline = false,
+                            isSynced = false,
+                            isSyncing = false,
+                            syncState = SyncState.NO_SYNC_OFFLINE,
+                            embeddedInDrawer = true
+                        )
+                        1 -> TrashScreen(
+                            trashedNotes = listOf(trashedNote),
+                            isDark = true,
+                            isArabic = false,
+                            onRestoreNote = {},
+                            onDeletePermanently = {},
+                            onEmptyTrash = {},
+                            onBack = {},
+                            isOnline = false,
+                            isSynced = false,
+                            isSyncing = false,
+                            syncState = SyncState.NO_SYNC_OFFLINE,
+                            embeddedInDrawer = true
+                        )
+                        else -> VaultScreen(
+                            vaultItems = listOf(vaultItem),
+                            isDark = true,
+                            isArabic = false,
+                            onExportItemToUri = { _, _ -> },
+                            onBack = {},
+                            isVaultLockEnabled = false,
+                            isVaultUnlocked = true,
+                            isOnline = false,
+                            isSynced = false,
+                            isSyncing = false,
+                            syncState = SyncState.NO_SYNC_OFFLINE
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("archive_loading_skeleton").assertDoesNotExist()
+        composeRule.onNodeWithText("Archived Offline").assertIsDisplayed()
+
+        composeRule.runOnIdle { activeScreen.value = 1 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("trash_loading_skeleton").assertDoesNotExist()
+        composeRule.onNodeWithText("Trashed Offline").assertIsDisplayed()
+
+        composeRule.runOnIdle { activeScreen.value = 2 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vault_loading_skeleton").assertDoesNotExist()
+        composeRule.onNodeWithText("Secret Offline").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsDrawer_opensAllSidebarButtonsInlineWithoutClosingDrawer() {
+        var drawerClosed = false
+        var externalTrash = false
+        var externalArchive = false
+        var externalThemes = false
+        var externalVip = false
+        var externalProfile = false
+
+        composeRule.setContent {
+            val preset = AppThemeRegistry.defaultDark
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = preset.isDark, themePreset = preset) {
+                    SettingsDrawer(
+                        isOpen = true,
+                        onClose = { drawerClosed = true },
+                        isDark = true,
+                        isArabic = false,
+                        isGridView = true,
+                        isBiometricEnabled = false,
+                        onToggleBiometric = {},
+                        onLockAppNow = {},
+                        onToggleTheme = {},
+                        onToggleViewMode = {},
+                        isAdminUser = true,
+                        isPrimaryAdmin = true,
+                        isCloudSignedIn = true,
+                        profileEmail = "charfeddine23aa@gmail.com",
+                        onOpenTrash = { externalTrash = true },
+                        onOpenArchive = { externalArchive = true },
+                        onOpenThemes = { externalThemes = true },
+                        onOpenPremiumUpgrade = { externalVip = true },
+                        onOpenProfile = { externalProfile = true }
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // 1. Trash inline
+        composeRule.onNodeWithTag("settings_trash_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_drawer_panel").assertIsDisplayed()
+        assertFalse(externalTrash)
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+
+        // 2. Archive inline
+        composeRule.onNodeWithTag("settings_archive_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_drawer_panel").assertIsDisplayed()
+        assertFalse(externalArchive)
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+
+        // 3. Appearance -> Themes inline
+        composeRule.onNodeWithTag("settings_appearance_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_themes_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("themes_grid").assertIsDisplayed()
+        assertFalse(externalThemes)
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+
+        // 4. Account & Cloud -> Profile inline
+        composeRule.onNodeWithTag("settings_account_cloud_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_open_full_profile_btn").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_profile_subpage").assertIsDisplayed()
+        assertFalse(externalProfile)
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+
+        // 5. Account & Cloud -> Fluffy Crown VIP inline
+        composeRule.onNodeWithTag("luxury_premium_profile_card").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("fluffy_crown_vip_screen").assertIsDisplayed()
+        assertFalse(externalVip)
+        composeRule.onNodeWithTag("settings_subpage_back").performClick()
+        composeRule.waitForIdle()
+
+        // 6. Account & Cloud -> Admin Console inline
+        composeRule.onNodeWithTag("admin_console_open_btn").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("admin_console_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_drawer_panel").assertIsDisplayed()
+        assertFalse(drawerClosed)
+    }
 }
+

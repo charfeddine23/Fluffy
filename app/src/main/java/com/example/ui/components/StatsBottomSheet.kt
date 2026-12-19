@@ -146,12 +146,94 @@ fun StatsBottomSheet(
         dragHandle = null
     ) {
         CompositionLocalProvider(LocalAppLanguage provides resolvedLang) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp)
-        ) {
+            StatsInsightsContent(
+                notes = notes,
+                isDark = isDark,
+                isArabic = isArabic,
+                vaultItemCount = vaultItemCount,
+                onSelectCategoryFilter = onSelectCategoryFilter,
+                onDismiss = onDismiss,
+                showHeader = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun StatsInsightsContent(
+    notes: List<NoteEntity>,
+    isDark: Boolean,
+    isArabic: Boolean,
+    vaultItemCount: Int = 0,
+    onSelectCategoryFilter: ((String) -> Unit)? = null,
+    onDismiss: () -> Unit = {},
+    showHeader: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val preset = LocalAppThemePreset.current
+
+    val totalNotes = notes.size
+    val pinnedCount = notes.count { it.isPinned }
+    val favCount = notes.count { it.isFavorite }
+    val voiceCount = notes.count { it.audioDurationSec > 0 }
+
+    var totalTasks = 0
+    var doneTasks = 0
+    var totalWords = 0
+    var totalPages = 0
+    notes.forEach { note ->
+        val items = ChecklistItem.jsonToList(note.checklistJson)
+        totalTasks += items.size
+        doneTasks += items.count { it.isDone }
+        val plain = NotePagesCodec.plainTextSnippet(note)
+        if (plain.isNotBlank()) {
+            totalWords += plain.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+        }
+        totalPages += NotePagesCodec.pageCount(note).coerceAtLeast(1)
+    }
+
+    val completionRatio = if (totalTasks > 0) doneTasks.toFloat() / totalTasks.toFloat() else 0f
+
+    // 7-day weekly activity counts
+    val weeklyData = remember(notes, isArabic) {
+        val dayLabelFmt = SimpleDateFormat("EEE", if (isArabic) Locale("ar") else Locale.ENGLISH)
+        val dayKeyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val countsByDay = notes.groupBy { note ->
+            dayKeyFmt.format(java.util.Date(maxOf(note.updatedAt, note.createdAt)))
+        }.mapValues { it.value.size }
+
+        (6 downTo 0).map { daysAgo ->
+            val cal = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, -daysAgo)
+            }
+            val key = dayKeyFmt.format(cal.time)
+            val label = dayLabelFmt.format(cal.time).take(3)
+            label to (countsByDay[key] ?: 0)
+        }
+    }
+    val maxWeeklyCount = (weeklyData.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
+
+    // Category distribution sorted descending
+    val categoryBreakdown = remember(notes) {
+        notes.groupBy { it.category.trim().ifBlank { "General" } }
+            .map { (cat, list) -> cat to list.size }
+            .sortedByDescending { it.second }
+            .take(6)
+    }
+
+    val textColor = preset.onSurface
+    val metaColor = preset.onSurfaceVariant
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("stats_insights_content")
+    ) {
+        if (showHeader) {
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -203,6 +285,7 @@ fun StatsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(18.dp))
+        }
 
             // 2x2 Stats Grid
             Row(
@@ -634,8 +717,6 @@ fun StatsBottomSheet(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-        }
-        }
     }
 }
 

@@ -122,6 +122,7 @@ fun TrashScreen(
     isCloudSignedIn: Boolean = false,
     isInitialLoading: Boolean = false,
     onRetrySync: (() -> Unit)? = null,
+    embeddedInDrawer: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val activePreset = LocalAppThemePreset.current
@@ -156,11 +157,13 @@ fun TrashScreen(
         displayedNotes.filter { it.id in selectedIds }
     }
 
-    BackHandler {
-        if (selectedIds.isNotEmpty()) {
-            selectedIds = emptySet()
-        } else {
-            onBack()
+    if (!embeddedInDrawer) {
+        BackHandler {
+            if (selectedIds.isNotEmpty()) {
+                selectedIds = emptySet()
+            } else {
+                onBack()
+            }
         }
     }
 
@@ -168,18 +171,32 @@ fun TrashScreen(
         selectedIds = if (note.id in selectedIds) selectedIds - note.id else selectedIds + note.id
     }
 
-    val showTrashSkeleton = isInitialLoading ||
-        isSyncing ||
-        syncState == SyncState.NO_SYNC_OFFLINE ||
-        (!isOnline && !isSynced)
+    val showTrashSkeleton = trashedNotes.isEmpty() && (
+        isInitialLoading ||
+            isSyncing ||
+            syncState == SyncState.NO_SYNC_OFFLINE ||
+            (!isOnline && !isSynced)
+        )
 
-    FrostedBackdrop(isDark = isDark, modifier = modifier) {
+    val containerWrapper: @Composable (@Composable () -> Unit) -> Unit = { content ->
+        if (embeddedInDrawer) {
+            content()
+        } else {
+            FrostedBackdrop(isDark = isDark, modifier = modifier) { content() }
+        }
+    }
+
+    containerWrapper {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                modifier = if (embeddedInDrawer) {
+                    modifier.fillMaxSize()
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                }
             ) {
                 if (showTrashSkeleton) {
                     CollectionNotesLoadingSkeleton(
@@ -235,30 +252,32 @@ fun TrashScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(44.dp)
-                                .testTag("trash_back_button")
-                                .liquidGlass(
-                                    isDark = isDark,
-                                    tint = GlassTint.FROST,
-                                    shape = CircleShape,
-                                    borderWidth = 1.2.dp
+                        if (!embeddedInDrawer) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(44.dp)
+                                    .testTag("trash_back_button")
+                                    .liquidGlass(
+                                        isDark = isDark,
+                                        tint = GlassTint.FROST,
+                                        shape = CircleShape,
+                                        borderWidth = 1.2.dp
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(bounded = true),
+                                        onClick = onBack
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = tr("رجوع", "Retour", "Back", "Uɣal"),
+                                    tint = textColor,
+                                    modifier = Modifier.size(21.dp)
                                 )
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = true),
-                                    onClick = onBack
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = tr("رجوع", "Retour", "Back", "Uɣal"),
-                                tint = textColor,
-                                modifier = Modifier.size(21.dp)
-                            )
+                            }
                         }
 
                         Column {

@@ -224,4 +224,53 @@ class HomeLoadingSkeletonAndSyncStateTest {
         composeRule.onNodeWithTag("home_offline_unsynced_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("home_sync_retry_button").assertIsDisplayed()
     }
+
+    @Test
+    fun homeScreen_offlineColdLaunchWithExistingLocalNotes_showsNotesAndNoSkeleton() {
+        runBlocking {
+            FluffyDatabase.getDatabase(app).noteDao().insertNote(
+                NoteEntity(
+                    id = 202L,
+                    syncId = "local-offline-202",
+                    title = "Offline Local Note",
+                    content = "Must never mix with shimmer skeleton",
+                    category = "Personal"
+                )
+            )
+        }
+
+        val vm = FluffyViewModel(app)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        vm.enterGuestMode()
+        vm._isOnline.value = false
+        vm.hasSyncedCache.value = false
+        vm.cloudSyncStatus.value = CloudSyncStatus.Disconnected
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertFalse(vm.isSynced.value)
+        assertEquals(SyncState.NO_SYNC_OFFLINE, vm.syncState.value)
+        assertFalse(vm.shouldShowHomeLoadingSkeleton.value)
+
+        val carbonPreset = AppThemeRegistry.findById("carbon_blur_glass") ?: AppThemeRegistry.defaultDark
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.ENGLISH) {
+                FluffyTheme(darkTheme = carbonPreset.isDark, themePreset = carbonPreset) {
+                    FluffyHomeScreen(
+                        viewModel = vm,
+                        onToggleBiometricAuth = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_loading_skeleton").assertDoesNotExist()
+        composeRule.onNodeWithTag("home_empty_state_card").assertDoesNotExist()
+        composeRule.onNodeWithText("Offline Local Note").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_offline_unsynced_badge").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_sync_retry_button").assertIsDisplayed()
+    }
 }
+

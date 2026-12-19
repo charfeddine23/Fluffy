@@ -620,15 +620,86 @@ fun AdminConsoleDialog(
 
         FrostedBackdrop(
             isDark = effectiveDark,
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("admin_console_dialog")
+            modifier = Modifier.fillMaxSize()
         ) {
-            Column(
+            AdminConsoleContent(
+                requests = requests,
+                reviewingUserId = reviewingUserId,
+                isDark = effectiveDark,
+                isArabic = isArabic,
+                onReviewRequest = onReviewRequest,
+                onReviewRequestDetailed = onReviewRequestDetailed,
+                onDeleteRequest = onDeleteRequest,
+                driveRequests = driveRequests,
+                reviewingDriveUserId = reviewingDriveUserId,
+                onReviewDriveRequest = onReviewDriveRequest,
+                onDeleteDriveRequest = onDeleteDriveRequest,
+                crashReports = crashReports,
+                updatingCrashReportId = updatingCrashReportId,
+                onToggleCrashReportResolved = onToggleCrashReportResolved,
+                onDeleteCrashReport = onDeleteCrashReport,
+                onCrashReportCopied = onCrashReportCopied,
+                isPrimaryAdmin = isPrimaryAdmin,
+                secondaryAdmins = secondaryAdmins,
+                isManagingAdmins = isManagingAdmins,
+                onAddSecondaryAdmin = onAddSecondaryAdmin,
+                onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                onDismiss = onDismiss,
+                showTopBar = true,
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
-            ) {
+            )
+        }
+    }
+}
+
+@Composable
+fun AdminConsoleContent(
+    requests: List<PremiumRequestItem>,
+    reviewingUserId: String?,
+    isDark: Boolean,
+    isArabic: Boolean,
+    onReviewRequest: (targetUserId: String, approve: Boolean) -> Unit = { _, _ -> },
+    onReviewRequestDetailed: ((targetUserId: String, approve: Boolean, rejectionReason: String, planDuration: PremiumPlanDuration) -> Unit)? = null,
+    onDeleteRequest: ((targetUserId: String) -> Unit)? = null,
+    driveRequests: List<DriveAccessRequestItem> = emptyList(),
+    reviewingDriveUserId: String? = null,
+    onReviewDriveRequest: ((targetUserId: String, approve: Boolean, rejectionReason: String) -> Unit)? = null,
+    onDeleteDriveRequest: ((targetUserId: String) -> Unit)? = null,
+    crashReports: List<com.example.data.model.CrashReportItem> = emptyList(),
+    updatingCrashReportId: String? = null,
+    onToggleCrashReportResolved: ((reportId: String, resolved: Boolean) -> Unit)? = null,
+    onDeleteCrashReport: ((reportId: String) -> Unit)? = null,
+    onCrashReportCopied: ((String) -> Unit)? = null,
+    isPrimaryAdmin: Boolean = false,
+    secondaryAdmins: List<AdminAccountEntry> = emptyList(),
+    isManagingAdmins: Boolean = false,
+    onAddSecondaryAdmin: (String) -> Unit = {},
+    onRemoveSecondaryAdmin: (String) -> Unit = {},
+    onDismiss: () -> Unit = {},
+    showTopBar: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val activePreset = LocalAppThemePreset.current
+    val effectiveDark = activePreset.isDark || isDark
+    val textColor = activePreset.onBackground
+    val metaColor = activePreset.onSurfaceVariant
+    val emerald = if (effectiveDark) Color(0xFF34D399) else Color(0xFF047857)
+    val amber = if (effectiveDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val crimson = if (effectiveDark) Color(0xFFFB7185) else Color(0xFFBE123C)
+    var selectedSection by remember { mutableStateOf(0) } // 0 = Premium, 1 = Access Notice, 2 = Crashlytics
+    val pendingPremiumCount = requests.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+    val pendingDriveCount = driveRequests.count { it.parsedStatus == PremiumRequestStatus.PENDING }
+    val openCrashCount = crashReports.count { !it.isResolved }
+    val horizontalPad = if (showTopBar) 16.dp else 0.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("admin_console_dialog")
+    ) {
+        if (showTopBar) {
                 // Top Bar
                 Row(
                     modifier = Modifier
@@ -687,13 +758,14 @@ fun AdminConsoleDialog(
                         )
                     }
                 }
+        }
 
                 // Section Switcher: Premium | Access Notice | Crashlytics / Crash Reporting
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = horizontalPad, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val sections = listOf(
@@ -764,7 +836,7 @@ fun AdminConsoleDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = horizontalPad, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     when (selectedSection) {
@@ -820,8 +892,6 @@ fun AdminConsoleDialog(
                     Spacer(modifier = Modifier.height(24.dp))
                 }
             }
-        }
-    }
 }
 
 /**

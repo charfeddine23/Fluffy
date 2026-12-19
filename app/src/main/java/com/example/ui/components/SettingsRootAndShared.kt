@@ -57,7 +57,14 @@ internal enum class SettingsPage {
     GOOGLE_DRIVE,
     BACKUP_RESTORE,
     CLOUD_SYNC,
+    ADMIN_CONSOLE,
+    PREMIUM_VIP,
+    PROFILE,
+    TRASH,
+    ARCHIVE,
+    INSIGHTS,
     APPEARANCE,
+    THEMES,
     FAB_MENU_DESIGN,
     FONT_SELECTION,
     SECURITY,
@@ -241,8 +248,7 @@ internal fun SettingsRootPage(
                 subTextColor = subTextColor,
                 testTag = "settings_trash_button",
                 onClick = {
-                    onClose()
-                    onOpenTrash()
+                    onNavigateToPage(SettingsPage.TRASH)
                 }
             )
 
@@ -266,8 +272,7 @@ internal fun SettingsRootPage(
                 subTextColor = subTextColor,
                 testTag = "settings_archive_button",
                 onClick = {
-                    onClose()
-                    onOpenArchive()
+                    onNavigateToPage(SettingsPage.ARCHIVE)
                 }
             )
 
@@ -343,8 +348,7 @@ internal fun SettingsRootPage(
                 subTextColor = subTextColor,
                 testTag = "settings_insights_button",
                 onClick = {
-                    onClose()
-                    onOpenStats()
+                    onNavigateToPage(SettingsPage.INSIGHTS)
                 }
             )
 

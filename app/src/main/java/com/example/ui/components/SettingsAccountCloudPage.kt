@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddToDrive
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.GppBad
@@ -35,9 +36,16 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -139,7 +147,8 @@ internal fun SettingsAccountCloudPage(
     updatingCrashReportId: String? = null,
     onToggleCrashReportResolved: ((reportId: String, resolved: Boolean) -> Unit)? = null,
     onDeleteCrashReport: ((reportId: String) -> Unit)? = null,
-    onCrashReportCopied: ((String) -> Unit)? = null
+    onCrashReportCopied: ((String) -> Unit)? = null,
+    onOpenAdminConsole: (() -> Unit)? = null
 ) {
     val isLinked = isCloudSignedIn
     val lightPrimary by animateColorAsState(
@@ -425,34 +434,42 @@ internal fun SettingsAccountCloudPage(
             totalCount = adminPremiumRequests.size + adminDriveRequests.size + adminCrashReports.size,
             isDark = effectiveDark,
             isArabic = isArabic,
-            onClick = { showAdminConsolePage = true }
+            onClick = {
+                if (onOpenAdminConsole != null) {
+                    onOpenAdminConsole()
+                } else {
+                    showAdminConsolePage = true
+                }
+            }
         )
 
-        AdminConsoleDialog(
-            visible = showAdminConsolePage,
-            requests = adminPremiumRequests,
-            reviewingUserId = reviewingRequestUserId,
-            isDark = effectiveDark,
-            isArabic = isArabic,
-            onReviewRequest = onReviewPremiumRequest,
-            onReviewRequestDetailed = onReviewPremiumRequestDetailed,
-            onDeleteRequest = onDeletePremiumRequest,
-            driveRequests = adminDriveRequests,
-            reviewingDriveUserId = reviewingDriveRequestUserId,
-            onReviewDriveRequest = onReviewDriveRequest,
-            onDeleteDriveRequest = onDeleteDriveRequest,
-            crashReports = adminCrashReports,
-            updatingCrashReportId = updatingCrashReportId,
-            onToggleCrashReportResolved = onToggleCrashReportResolved,
-            onDeleteCrashReport = onDeleteCrashReport,
-            onCrashReportCopied = onCrashReportCopied,
-            isPrimaryAdmin = isPrimaryAdmin || AdminAccountPolicy.isPrimaryAdminEmail(profileEmail),
-            secondaryAdmins = secondaryAdmins,
-            isManagingAdmins = isManagingAdmins,
-            onAddSecondaryAdmin = onAddSecondaryAdmin,
-            onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
-            onDismiss = { showAdminConsolePage = false }
-        )
+        if (onOpenAdminConsole == null) {
+            AdminConsoleDialog(
+                visible = showAdminConsolePage,
+                requests = adminPremiumRequests,
+                reviewingUserId = reviewingRequestUserId,
+                isDark = effectiveDark,
+                isArabic = isArabic,
+                onReviewRequest = onReviewPremiumRequest,
+                onReviewRequestDetailed = onReviewPremiumRequestDetailed,
+                onDeleteRequest = onDeletePremiumRequest,
+                driveRequests = adminDriveRequests,
+                reviewingDriveUserId = reviewingDriveRequestUserId,
+                onReviewDriveRequest = onReviewDriveRequest,
+                onDeleteDriveRequest = onDeleteDriveRequest,
+                crashReports = adminCrashReports,
+                updatingCrashReportId = updatingCrashReportId,
+                onToggleCrashReportResolved = onToggleCrashReportResolved,
+                onDeleteCrashReport = onDeleteCrashReport,
+                onCrashReportCopied = onCrashReportCopied,
+                isPrimaryAdmin = isPrimaryAdmin || AdminAccountPolicy.isPrimaryAdminEmail(profileEmail),
+                secondaryAdmins = secondaryAdmins,
+                isManagingAdmins = isManagingAdmins,
+                onAddSecondaryAdmin = onAddSecondaryAdmin,
+                onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
+                onDismiss = { showAdminConsolePage = false }
+            )
+        }
     }
 
     Spacer(modifier = Modifier.height(14.dp))
@@ -1344,3 +1361,373 @@ private fun rememberCloudSyncSubtitle(
         )
     }
 }
+
+@Composable
+internal fun SettingsProfileSubPage(
+    effectiveDark: Boolean,
+    isArabic: Boolean,
+    isCloudSignedIn: Boolean,
+    isGuestMode: Boolean,
+    isPremium: Boolean,
+    profileDisplayName: String?,
+    profileEmail: String?,
+    profilePhotoUrl: String?,
+    profileAvatarChoice: String,
+    profileFirstName: String,
+    profileLastName: String,
+    useGoogleAccountName: Boolean,
+    activePreset: AppThemePreset,
+    cardTileColor: Color,
+    dividerColor: Color,
+    primaryAccent: Color,
+    textColor: Color,
+    subTextColor: Color,
+    onShowAvatarPicker: () -> Unit,
+    onUpdateProfileName: (firstName: String, lastName: String) -> Unit,
+    onToggleUseGoogleAccountName: (Boolean) -> Unit,
+    onOpenPremiumVip: () -> Unit,
+    onOpenCloudSync: () -> Unit,
+    onOpenCloudAuth: () -> Unit,
+    onSignOutFirebase: () -> Unit,
+    onCloseDrawer: () -> Unit
+) {
+    var firstNameInput by remember(profileFirstName) { mutableStateOf(profileFirstName) }
+    var lastNameInput by remember(profileLastName) { mutableStateOf(profileLastName) }
+    var savedNotice by remember { mutableStateOf(false) }
+
+    val statusColor = if (isCloudSignedIn) Color(0xFF10B981) else Color(0xFFEF4444)
+    val effectiveName = remember(
+        profileFirstName,
+        profileLastName,
+        useGoogleAccountName,
+        profileDisplayName,
+        isCloudSignedIn,
+        isArabic
+    ) {
+        val googleName = profileDisplayName?.trim().orEmpty()
+        val customName = listOf(profileFirstName.trim(), profileLastName.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+        when {
+            useGoogleAccountName && googleName.isNotBlank() -> googleName
+            customName.isNotBlank() -> customName
+            googleName.isNotBlank() -> googleName
+            isCloudSignedIn -> if (isArabic) "مستخدم Fluffy" else "Fluffy User"
+            else -> if (isArabic) "مستخدم ضيف" else "Guest User"
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_profile_subpage"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = if (isCloudSignedIn) GlassTint.EMERALD else GlassTint.FROST,
+            shape = RoundedCornerShape(22.dp),
+            borderWidth = 1.dp,
+            customFill = cardTileColor,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .testTag("drawer_profile_avatar_edit")
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onShowAvatarPicker() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    ProfileAvatar(
+                        photoUrl = profilePhotoUrl,
+                        firstName = profileFirstName,
+                        lastName = profileLastName,
+                        displayName = profileDisplayName,
+                        email = profileEmail,
+                        isDark = effectiveDark,
+                        avatarChoice = profileAvatarChoice,
+                        size = 80.dp,
+                        borderWidth = 2.5.dp,
+                        fontSize = 24.sp,
+                        customRingBrush = Brush.linearGradient(listOf(statusColor, primaryAccent))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(statusColor, primaryAccent)))
+                            .border(2.dp, activePreset.surface, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CameraAlt,
+                            contentDescription = tr("تغيير الصورة", "Changer la photo", "Change Photo", "Beddel tugna"),
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = effectiveName,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    AccountTierBadge(
+                        isPremium = isPremium,
+                        isDark = effectiveDark,
+                        isArabic = isArabic,
+                        onClick = onOpenPremiumVip
+                    )
+                }
+
+                Text(
+                    text = when {
+                        !profileEmail.isNullOrBlank() -> profileEmail
+                        isGuestMode -> tr("وضع الضيف (محلي فقط)", "Mode invité (local)", "Guest Mode (Local only)", "Askar n inebgi")
+                        else -> tr("غير مرتبط بحساب Google", "Compte Google non lié", "Not linked to Google", "Ur yeqqin ara")
+                    },
+                    fontSize = 12.sp,
+                    color = subTextColor,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = GlassTint.FROST,
+            shape = RoundedCornerShape(20.dp),
+            borderWidth = 1.dp,
+            customFill = cardTileColor,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = tr("الاسم الشخصي", "Nom personnel", "Personal Name", "Isem"),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = textColor
+                )
+
+                if (isCloudSignedIn && !profileDisplayName.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tr("استخدام اسم Google", "Utiliser le nom Google", "Use Google name", "Seqdec isem Google"),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textColor
+                            )
+                            Text(
+                                text = profileDisplayName,
+                                fontSize = 11.sp,
+                                color = subTextColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Switch(
+                            checked = useGoogleAccountName,
+                            onCheckedChange = onToggleUseGoogleAccountName,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = primaryAccent
+                            )
+                        )
+                    }
+                    HorizontalDivider(color = dividerColor)
+                }
+
+                val fieldColors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = primaryAccent,
+                    unfocusedBorderColor = dividerColor,
+                    focusedTextColor = textColor,
+                    unfocusedTextColor = textColor,
+                    focusedLabelColor = primaryAccent,
+                    unfocusedLabelColor = subTextColor
+                )
+
+                OutlinedTextField(
+                    value = firstNameInput,
+                    onValueChange = {
+                        firstNameInput = it
+                        savedNotice = false
+                    },
+                    label = { Text(tr("الاسم الأول", "Prénom", "First Name", "Isem amenzu")) },
+                    singleLine = true,
+                    enabled = !useGoogleAccountName || !isCloudSignedIn,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_profile_first_name_input")
+                )
+
+                OutlinedTextField(
+                    value = lastNameInput,
+                    onValueChange = {
+                        lastNameInput = it
+                        savedNotice = false
+                    },
+                    label = { Text(tr("اللقب", "Nom", "Last Name", "Aɣar")) },
+                    singleLine = true,
+                    enabled = !useGoogleAccountName || !isCloudSignedIn,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_profile_last_name_input")
+                )
+
+                Button(
+                    onClick = {
+                        onUpdateProfileName(firstNameInput.trim(), lastNameInput.trim())
+                        savedNotice = true
+                    },
+                    enabled = !useGoogleAccountName || !isCloudSignedIn,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryAccent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("drawer_profile_save_name_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (savedNotice) {
+                            tr("تم الحفظ", "Enregistré", "Saved", "Yettwasekles")
+                        } else {
+                            tr("حفظ الاسم", "Enregistrer", "Save Name", "Sekles isem")
+                        },
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        LiquidGlassCard(
+            isDark = effectiveDark,
+            tint = GlassTint.FROST,
+            shape = RoundedCornerShape(20.dp),
+            borderWidth = 1.dp,
+            customFill = cardTileColor,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                CalmNavigationRow(
+                    icon = Icons.Rounded.WorkspacePremium,
+                    iconTint = Color(0xFFF59E0B),
+                    title = "Fluffy Crown VIP",
+                    subtitle = if (isPremium) {
+                        tr("العضوية مفعّلة", "Membre actif", "VIP Membership Active", "Yermed")
+                    } else {
+                        tr("ترقية إلى الباقة الملكية", "Passer à VIP", "Upgrade to VIP", "Ali ɣer VIP")
+                    },
+                    badgeCount = 0,
+                    textColor = textColor,
+                    subTextColor = subTextColor,
+                    testTag = "drawer_profile_open_vip_btn",
+                    onClick = onOpenPremiumVip
+                )
+                HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+                CalmNavigationRow(
+                    icon = Icons.Rounded.Sync,
+                    iconTint = statusColor,
+                    title = tr("المزامنة السحابية", "Synchronisation Cloud", "Cloud Sync", "Amtawi n usigna"),
+                    subtitle = if (isCloudSignedIn) {
+                        tr("مرتبط بالسحابة", "Lié au cloud", "Connected to Cloud", "Yeqqen")
+                    } else {
+                        tr("ربط حساب Google", "Lier un compte Google", "Link Google Account", "Qqen Google")
+                    },
+                    badgeCount = 0,
+                    textColor = textColor,
+                    subTextColor = subTextColor,
+                    testTag = "drawer_profile_open_sync_btn",
+                    onClick = onOpenCloudSync
+                )
+            }
+        }
+
+        if (!isCloudSignedIn) {
+            Button(
+                onClick = {
+                    onCloseDrawer()
+                    onOpenCloudAuth()
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("drawer_profile_link_google_btn")
+            ) {
+                Icon(imageVector = Icons.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = tr("ربط حساب Google", "Lier Google", "Link Google Account", "Qqen Google"),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            Button(
+                onClick = {
+                    onCloseDrawer()
+                    onSignOutFirebase()
+                },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFF43F5E).copy(alpha = 0.16f),
+                    contentColor = Color(0xFFF43F5E)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("drawer_profile_sign_out_btn")
+            ) {
+                Icon(imageVector = Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = tr("تسجيل الخروج", "Déconnexion", "Sign Out", "Ffeɣ"),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+

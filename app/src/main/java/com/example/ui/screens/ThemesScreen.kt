@@ -103,12 +103,55 @@ fun ThemesScreen(
     }
 
     FrostedBackdrop(isDark = isDark, modifier = modifier) {
-        Column(
+        ThemesContent(
+            selectedThemeId = selectedThemeId,
+            isDark = isDark,
+            isArabic = isArabic,
+            isPremium = isPremium,
+            onRequestPremiumUpgrade = onRequestPremiumUpgrade,
+            onSelectTheme = onSelectTheme,
+            onBack = onBack,
+            showTopBar = true,
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
-        ) {
+        )
+    }
+}
+
+@Composable
+fun ThemesContent(
+    selectedThemeId: String,
+    isDark: Boolean,
+    isArabic: Boolean,
+    isPremium: Boolean = false,
+    onRequestPremiumUpgrade: () -> Unit = {},
+    onSelectTheme: (AppThemePreset) -> Unit,
+    onBack: () -> Unit = {},
+    showTopBar: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val activePreset = LocalAppThemePreset.current
+    val textColor = activePreset.onBackground
+    val metaColor = activePreset.onSurfaceVariant
+
+    var searchQuery by remember { mutableStateOf("") }
+    var filterTab by remember { mutableStateOf(ThemeFilterTab.ALL) }
+
+    val filteredThemes = remember(searchQuery, filterTab) {
+        val base = when (filterTab) {
+            ThemeFilterTab.ALL -> AppThemeRegistry.allThemes
+            ThemeFilterTab.LIQUID_GLASS -> AppThemeRegistry.allThemes.filter { it.group == AppThemeGroup.LIQUID_GLASS }
+            ThemeFilterTab.CLASSIC -> AppThemeRegistry.allThemes.filter { it.group == AppThemeGroup.CLASSIC }
+        }
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) base else base.filter { it.name.lowercase().contains(q) }
+    }
+    val horizontalPad = if (showTopBar) 16.dp else 0.dp
+
+    Column(modifier = modifier.fillMaxSize()) {
+        if (showTopBar) {
             // Top Bar
             Row(
                 modifier = Modifier
@@ -183,12 +226,13 @@ fun ThemesScreen(
                     )
                 }
             }
+        }
 
             // Search Box
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = horizontalPad)
                     .liquidGlass(
                         isDark = isDark,
                         tint = GlassTint.FROST,
@@ -251,7 +295,7 @@ fun ThemesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = horizontalPad),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ThemeTabPill(
@@ -287,8 +331,8 @@ fun ThemesScreen(
                     .fillMaxWidth()
                     .testTag("themes_grid"),
                 contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
+                    start = horizontalPad,
+                    end = horizontalPad,
                     top = 4.dp,
                     bottom = 28.dp
                 ),
@@ -314,7 +358,6 @@ fun ThemesScreen(
                     )
                 }
             }
-        }
     }
 }
 

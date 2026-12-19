@@ -218,15 +218,72 @@ fun PremiumUpgradeDialog(
 
         FrostedBackdrop(
             isDark = effectiveDark,
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("fluffy_crown_vip_screen")
+            modifier = Modifier.fillMaxSize()
         ) {
-            Column(
+            PremiumUpgradeContent(
+                isPremium = isPremium,
+                isDark = effectiveDark,
+                isArabic = isArabic,
+                isCloudLinked = isCloudLinked,
+                ownRequest = ownRequest,
+                isSubmittingRequest = isSubmittingRequest,
+                onRequestAuth = onRequestAuth,
+                onSubmitActivationRequest = onSubmitActivationRequest,
+                onSubmitActivationRequestWithPlan = onSubmitActivationRequestWithPlan,
+                onDismiss = onDismiss,
+                showTopBar = true,
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime))
-            ) {
+            )
+        }
+    }
+}
+
+@Composable
+fun PremiumUpgradeContent(
+    isPremium: Boolean,
+    isDark: Boolean,
+    isArabic: Boolean,
+    isCloudLinked: Boolean = true,
+    ownRequest: PremiumRequestItem? = null,
+    isSubmittingRequest: Boolean = false,
+    onRequestAuth: () -> Unit = {},
+    onSubmitActivationRequest: (String) -> Unit = {},
+    onSubmitActivationRequestWithPlan: ((note: String, plan: com.example.data.model.PremiumPlanDuration) -> Unit)? = null,
+    onDismiss: () -> Unit = {},
+    showTopBar: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val activePreset = LocalAppThemePreset.current
+    val effectiveDark = activePreset.isDark || isDark
+    val titleColor = if (effectiveDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val bodyColor = if (effectiveDark) Color(0xFFCBD5E1) else Color(0xFF475569)
+
+    var noteInput by remember(ownRequest?.note) { mutableStateOf(ownRequest?.note.orEmpty()) }
+    var selectedPlan by remember(ownRequest?.planDuration) {
+        mutableStateOf(ownRequest?.parsedPlanDuration ?: com.example.data.model.PremiumPlanDuration.LIFETIME)
+    }
+    val requestStatus = ownRequest?.parsedStatus ?: PremiumRequestStatus.NONE
+
+    val goldAccent = Color(0xFFF59E0B)
+    val goldBright = Color(0xFFFFD54F)
+    val cardBorderBrush = Brush.linearGradient(
+        colors = listOf(
+            goldBright.copy(alpha = 0.85f),
+            goldAccent.copy(alpha = 0.45f),
+            activePreset.primary.copy(alpha = 0.55f),
+            goldBright.copy(alpha = 0.85f)
+        )
+    )
+    val contentHorizontalPad = if (showTopBar) 20.dp else 0.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("fluffy_crown_vip_screen")
+    ) {
+        if (showTopBar) {
                 // Full-screen Top Bar
                 Row(
                     modifier = Modifier
@@ -261,13 +318,18 @@ fun PremiumUpgradeDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
+        }
 
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = (if (showTopBar) {
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    })
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                        .padding(horizontal = contentHorizontalPad, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
@@ -726,10 +788,8 @@ fun PremiumUpgradeDialog(
                     }
                 }
             }
-        }
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
             }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
