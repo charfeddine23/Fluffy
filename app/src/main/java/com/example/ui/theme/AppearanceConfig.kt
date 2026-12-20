@@ -36,7 +36,7 @@ enum class CardCornerStyle(
     val innerMediaRadiusDp: Float
 ) {
     SHARP("sharp", 12f, 10f, 8f),
-    BALANCED("balanced", 22f, 16f, 14f),
+    BALANCED("balanced", 20f, 14f, 12f),
     SOFT("soft", 30f, 22f, 20f);
 
     val cardRadius: Dp get() = cardRadiusDp.dp

@@ -54,7 +54,7 @@ import java.io.File
 import kotlin.math.cos
 import kotlin.math.sin
 
-val LocalColoredContainerBorders = staticCompositionLocalOf { true }
+val LocalColoredContainerBorders = staticCompositionLocalOf { false }
 
 /** 95% opacity (5% transparency) for overlapping menus, dialogs, bottom sheets, drawers, and toolbars. */
 const val LIQUID_GLASS_OVERLAY_ALPHA = 0.95f
@@ -62,7 +62,7 @@ const val LIQUID_GLASS_OVERLAY_ALPHA = 0.95f
 @Composable
 fun liquidGlassOverlayContainerColor(
     baseColor: Color = LocalAppThemePreset.current.surface,
-    fallbackAlpha: Float = 0.98f
+    fallbackAlpha: Float = LIQUID_GLASS_OVERLAY_ALPHA
 ): Color {
     return baseColor.copy(alpha = fallbackAlpha)
 }
@@ -283,8 +283,8 @@ fun FrostedBackdrop(
 fun Modifier.liquidGlass(
     isDark: Boolean,
     tint: GlassTint = GlassTint.FROST,
-    shape: Shape = RoundedCornerShape(24.dp),
-    borderWidth: Dp = 1.5.dp,
+    shape: Shape = RoundedCornerShape(20.dp),
+    borderWidth: Dp = 0.9.dp,
     customFill: Color? = null,
     isOverlaySurface: Boolean = false
 ): Modifier {
@@ -292,14 +292,14 @@ fun Modifier.liquidGlass(
     val coloredBorders = LocalColoredContainerBorders.current
     val effectiveShape = shape
     val effectiveDark = activePreset.isDark
-    val overlayOpacity = 0.98f
+    val overlayOpacity = LIQUID_GLASS_OVERLAY_ALPHA
     val presetFill = when {
         isOverlaySurface && customFill != null -> customFill.copy(alpha = overlayOpacity)
         isOverlaySurface && tint == GlassTint.FROST -> activePreset.surface.copy(alpha = overlayOpacity)
         isOverlaySurface -> (if (effectiveDark) tint.darkFill else tint.lightFill).copy(alpha = overlayOpacity)
         customFill != null -> customFill
         tint == GlassTint.FROST -> activePreset.surface.copy(
-            alpha = if (effectiveDark) 0.88f else 0.94f
+            alpha = if (effectiveDark) 0.86f else 0.92f
         )
         else -> if (effectiveDark) tint.darkFill else tint.lightFill
     }
@@ -308,36 +308,33 @@ fun Modifier.liquidGlass(
         !coloredBorders -> {
             if (effectiveDark) {
                 listOf(
-                    Color.White.copy(alpha = 0.24f),
-                    Color.White.copy(alpha = 0.10f),
-                    Color.White.copy(alpha = 0.18f),
-                    Color.White.copy(alpha = 0.12f)
+                    Color.White.copy(alpha = 0.12f),
+                    Color.White.copy(alpha = 0.06f),
+                    Color.White.copy(alpha = 0.09f),
+                    Color.White.copy(alpha = 0.06f)
                 )
             } else {
                 listOf(
-                    Color(0xFF0F172A).copy(alpha = 0.14f),
-                    Color(0xFF64748B).copy(alpha = 0.08f),
-                    Color(0xFF0F172A).copy(alpha = 0.12f),
-                    Color(0xFF64748B).copy(alpha = 0.09f)
+                    Color(0xFF0F172A).copy(alpha = 0.09f),
+                    Color(0xFF64748B).copy(alpha = 0.05f),
+                    Color(0xFF0F172A).copy(alpha = 0.07f),
+                    Color(0xFF64748B).copy(alpha = 0.05f)
                 )
             }
         }
         tint == GlassTint.FROST -> {
             listOf(
-                activePreset.primary.copy(alpha = if (effectiveDark) 0.82f else 0.70f),
-                activePreset.secondary.copy(alpha = if (effectiveDark) 0.78f else 0.65f),
-                activePreset.tertiary.copy(alpha = if (effectiveDark) 0.75f else 0.62f),
-                activePreset.primary.copy(alpha = if (effectiveDark) 0.72f else 0.60f)
+                activePreset.primary.copy(alpha = if (effectiveDark) 0.46f else 0.38f),
+                activePreset.secondary.copy(alpha = if (effectiveDark) 0.34f else 0.28f),
+                activePreset.tertiary.copy(alpha = if (effectiveDark) 0.30f else 0.24f),
+                activePreset.primary.copy(alpha = if (effectiveDark) 0.38f else 0.30f)
             )
         }
         else -> {
             listOf(
-                tint.chromaticLeading.copy(alpha = if (effectiveDark) 0.85f else 0.75f),
-                Color(0xFF38BDF8).copy(alpha = if (effectiveDark) 0.75f else 0.65f),
-                Color(0xFFC084FC).copy(alpha = if (effectiveDark) 0.85f else 0.75f),
-                Color(0xFFF472B6).copy(alpha = if (effectiveDark) 0.80f else 0.70f),
-                Color(0xFFFDE047).copy(alpha = if (effectiveDark) 0.60f else 0.50f),
-                tint.chromaticTrailing.copy(alpha = if (effectiveDark) 0.75f else 0.65f)
+                tint.chromaticLeading.copy(alpha = if (effectiveDark) 0.48f else 0.42f),
+                tint.accentColor.copy(alpha = if (effectiveDark) 0.36f else 0.30f),
+                tint.chromaticTrailing.copy(alpha = if (effectiveDark) 0.40f else 0.34f)
             )
         }
     }
@@ -383,43 +380,43 @@ fun Modifier.liquidGlass(
             }
             drawRect(brush = specularSheen)
 
-            // 2. Inner Specular Highlight (Top/Left inner rim)
-            val baseHighlightAlpha = if (effectiveDark) 0.34f else 0.60f
+            // 2. Subtle Inner Specular Highlight (Top/Left optical hairline)
+            val baseHighlightAlpha = if (effectiveDark) 0.16f else 0.42f
             val highlightColor = Color.White.copy(alpha = baseHighlightAlpha)
-            val shadowColor = if (effectiveDark) Color(0x40000000) else Color(0x18000000)
+            val shadowColor = if (effectiveDark) Color(0x28000000) else Color(0x10000000)
 
             drawLine(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(highlightColor, highlightColor.copy(alpha = 0.1f))
+                    colors = listOf(highlightColor, highlightColor.copy(alpha = 0.04f))
                 ),
-                start = Offset(12f, 2f),
-                end = Offset(width - 12f, 2f),
-                strokeWidth = 3f
+                start = Offset(12f, 1.5f),
+                end = Offset(width - 12f, 1.5f),
+                strokeWidth = 1.5f
             )
             drawLine(
                 brush = Brush.verticalGradient(
-                    colors = listOf(highlightColor, highlightColor.copy(alpha = 0.1f))
+                    colors = listOf(highlightColor, highlightColor.copy(alpha = 0.04f))
                 ),
-                start = Offset(2f, 12f),
-                end = Offset(2f, height - 12f),
-                strokeWidth = 3f
+                start = Offset(1.5f, 12f),
+                end = Offset(1.5f, height - 12f),
+                strokeWidth = 1.5f
             )
 
             drawLine(
                 brush = Brush.horizontalGradient(
-                    colors = listOf(shadowColor.copy(alpha = 0.05f), shadowColor)
+                    colors = listOf(shadowColor.copy(alpha = 0.02f), shadowColor)
                 ),
-                start = Offset(12f, height - 2f),
-                end = Offset(width - 12f, height - 2f),
-                strokeWidth = 2.5f
+                start = Offset(12f, height - 1.5f),
+                end = Offset(width - 12f, height - 1.5f),
+                strokeWidth = 1.2f
             )
             drawLine(
                 brush = Brush.verticalGradient(
-                    colors = listOf(shadowColor.copy(alpha = 0.05f), shadowColor)
+                    colors = listOf(shadowColor.copy(alpha = 0.02f), shadowColor)
                 ),
-                start = Offset(width - 2f, 12f),
-                end = Offset(width - 2f, height - 12f),
-                strokeWidth = 2.5f
+                start = Offset(width - 1.5f, 12f),
+                end = Offset(width - 1.5f, height - 12f),
+                strokeWidth = 1.2f
             )
         }
         // 3. Chromatic Dispersion Border
@@ -442,8 +439,8 @@ fun LiquidGlassCard(
     isDark: Boolean,
     modifier: Modifier = Modifier,
     tint: GlassTint = GlassTint.FROST,
-    shape: Shape = RoundedCornerShape(24.dp),
-    borderWidth: Dp = 1.5.dp,
+    shape: Shape = RoundedCornerShape(20.dp),
+    borderWidth: Dp = 0.9.dp,
     customFill: Color? = null,
     isOverlaySurface: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -492,7 +489,7 @@ fun LiquidGlassPill(
 ) {
     val activeTint = if (isSelected) tint else GlassTint.FROST
     val shape = CircleShape
-    val activeBorderWidth = if (isSelected) 2.dp else 1.dp
+    val activeBorderWidth = if (isSelected) 1.2.dp else 0.8.dp
     val interactionSource = remember { MutableInteractionSource() }
 
     Box(
@@ -504,7 +501,7 @@ fun LiquidGlassPill(
                 shape = shape,
                 borderWidth = activeBorderWidth,
                 customFill = if (isSelected) {
-                    if (isDark) tint.accentColor.copy(alpha = 0.35f) else tint.accentColor.copy(alpha = 0.22f)
+                    if (isDark) tint.accentColor.copy(alpha = 0.22f) else tint.accentColor.copy(alpha = 0.16f)
                 } else null
             )
             .clickable(

@@ -124,7 +124,7 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
             if (isDarkMode.value) AppThemePreset.DEFAULT_DARK_ID else AppThemePreset.DEFAULT_LIGHT_ID
         ) ?: AppThemePreset.DEFAULT_DARK_ID
     )
-    val isColoredBordersEnabled = MutableStateFlow(prefs.getBoolean("colored_container_borders", true))
+    val isColoredBordersEnabled = MutableStateFlow(prefs.getBoolean("colored_container_borders", false))
     val isFloatingGlassDockEnabled = MutableStateFlow(prefs.getBoolean("floating_glass_dock_enabled", false))
     val notesSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("notes_sort_order", NotesSortOrder.CUSTOM.id)))
     val vaultSortOrder = MutableStateFlow(NotesSortOrder.fromId(prefs.getString("vault_sort_order", NotesSortOrder.CUSTOM.id)))
@@ -140,7 +140,10 @@ class FluffyViewModel(application: Application) : AndroidViewModel(application) 
     }
     val selectedFontId = MutableStateFlow(
         com.example.ui.theme.AppFontCatalog.resolve(
-            prefs.getString("selected_font_id", com.example.ui.theme.AppFontCatalog.DEFAULT_FONT_ID)
+            prefs.getString(
+                "selected_font_id",
+                com.example.ui.theme.AppFontCatalog.defaultFontForLanguage(initialIsArabic).id
+            )
         ).id
     )
     val editorFontSizeSp = MutableStateFlow(

@@ -200,12 +200,15 @@ class GoogleDriveAutoBackupWorker(
             ) ?: AppThemePreset.DEFAULT_DARK_ID,
             appLanguageCode = appLanguage.code,
             nonScreenshotEnabled = prefs.getBoolean("non_screenshot_enabled", false),
-            coloredContainerBorders = prefs.getBoolean("colored_container_borders", true),
+            coloredContainerBorders = prefs.getBoolean("colored_container_borders", false),
             notesViewMode = viewMode.id,
             isPremium = isPremium,
             fabMenuStyle = fabStyle.id,
             selectedFontId = AppFontCatalog.resolve(
-                prefs.getString("selected_font_id", AppFontCatalog.DEFAULT_FONT_ID)
+                prefs.getString(
+                    "selected_font_id",
+                    AppFontCatalog.defaultFontForLanguage(appLanguage == AppLanguage.ARABIC).id
+                )
             ).id,
             vaultViewMode = vaultViewMode.id,
             lastCustomFabMenuStyle = if (lastCustomFab.isCustomEnabled) lastCustomFab.id else FabMenuStyle.VERTICAL_STACK.id,

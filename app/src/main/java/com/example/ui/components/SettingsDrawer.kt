@@ -262,18 +262,50 @@ fun SettingsDrawer(
     var currentPage by remember {
         mutableStateOf(resolveSettingsPage(initialSubPage))
     }
+    var pageBackStack by remember { mutableStateOf<List<SettingsPage>>(emptyList()) }
+    var openedDirectlyToSubPage by remember {
+        mutableStateOf(initialSubPage != null && resolveSettingsPage(initialSubPage) != SettingsPage.ROOT)
+    }
     var selectedAppearanceTab by remember { mutableStateOf(AppearanceTab.COLORS) }
     var isAppearancePreviewExpanded by remember { mutableStateOf(true) }
     var showPasskeySetupDialog by remember { mutableStateOf(false) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     val currentLanguage = LocalAppLanguage.current
 
+    fun navigateToPage(target: SettingsPage) {
+        if (target == currentPage) return
+        pageBackStack = pageBackStack + currentPage
+        currentPage = target
+    }
+
+    fun navigateBackOrClose() {
+        val previous = pageBackStack.lastOrNull()
+        when {
+            previous != null -> {
+                pageBackStack = pageBackStack.dropLast(1)
+                currentPage = previous
+            }
+            openedDirectlyToSubPage || currentPage == SettingsPage.ROOT -> {
+                onClose()
+            }
+            else -> {
+                currentPage = SettingsPage.ROOT
+            }
+        }
+    }
+
     LaunchedEffect(isOpen, initialSubPage) {
         if (isOpen && initialSubPage != null) {
-            currentPage = resolveSettingsPage(initialSubPage)
+            val target = resolveSettingsPage(initialSubPage)
+            if (currentPage == SettingsPage.ROOT && pageBackStack.isEmpty() && target != SettingsPage.ROOT) {
+                openedDirectlyToSubPage = true
+            }
+            currentPage = target
             onConsumeInitialSubPage()
         } else if (!isOpen) {
             currentPage = SettingsPage.ROOT
+            pageBackStack = emptyList()
+            openedDirectlyToSubPage = false
             selectedAppearanceTab = AppearanceTab.COLORS
             isAppearancePreviewExpanded = true
             showPasskeySetupDialog = false
@@ -283,19 +315,7 @@ fun SettingsDrawer(
 
     if (isOpen) {
         BackHandler {
-            when (currentPage) {
-                SettingsPage.FAB_MENU_DESIGN,
-                SettingsPage.FONT_SELECTION,
-                SettingsPage.THEMES -> currentPage = SettingsPage.APPEARANCE
-                SettingsPage.GOOGLE_DRIVE,
-                SettingsPage.BACKUP_RESTORE,
-                SettingsPage.CLOUD_SYNC,
-                SettingsPage.ADMIN_CONSOLE,
-                SettingsPage.PREMIUM_VIP,
-                SettingsPage.PROFILE -> currentPage = SettingsPage.ACCOUNT_CLOUD
-                SettingsPage.ROOT -> onClose()
-                else -> currentPage = SettingsPage.ROOT
-            }
+            navigateBackOrClose()
         }
     }
 
@@ -528,18 +548,7 @@ fun SettingsDrawer(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = ripple(bounded = true)
                                         ) {
-                                            currentPage = when (currentPage) {
-                                                SettingsPage.FAB_MENU_DESIGN,
-                                                SettingsPage.FONT_SELECTION,
-                                                SettingsPage.THEMES -> SettingsPage.APPEARANCE
-                                                SettingsPage.GOOGLE_DRIVE,
-                                                SettingsPage.BACKUP_RESTORE,
-                                                SettingsPage.CLOUD_SYNC,
-                                                SettingsPage.ADMIN_CONSOLE,
-                                                SettingsPage.PREMIUM_VIP,
-                                                SettingsPage.PROFILE -> SettingsPage.ACCOUNT_CLOUD
-                                                else -> SettingsPage.ROOT
-                                            }
+                                            navigateBackOrClose()
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -716,7 +725,7 @@ fun SettingsDrawer(
                                         tertiaryAccent = tertiaryAccent,
                                         textColor = textColor,
                                         subTextColor = subTextColor,
-                                        onNavigateToPage = { currentPage = it },
+                                        onNavigateToPage = { navigateToPage(it) },
                                         onClose = onClose,
                                         onOpenTrash = onOpenTrash,
                                         onOpenArchive = onOpenArchive,
@@ -758,7 +767,7 @@ fun SettingsDrawer(
                                         textColor = textColor,
                                         subTextColor = subTextColor,
                                         onShowAvatarPicker = { showAvatarPicker = true },
-                                        onOpenPremiumUpgrade = { currentPage = SettingsPage.PREMIUM_VIP },
+                                        onOpenPremiumUpgrade = { navigateToPage(SettingsPage.PREMIUM_VIP) },
                                         onSubmitPremiumRequest = onSubmitPremiumRequest,
                                         onSubmitPremiumRequestWithPlan = onSubmitPremiumRequestWithPlan,
                                         onReviewPremiumRequest = onReviewPremiumRequest,
@@ -766,11 +775,11 @@ fun SettingsDrawer(
                                         onDeletePremiumRequest = onDeletePremiumRequest,
                                         onAddSecondaryAdmin = onAddSecondaryAdmin,
                                         onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
-                                        onOpenGoogleDrive = { currentPage = SettingsPage.GOOGLE_DRIVE },
-                                        onOpenBackupRestore = { currentPage = SettingsPage.BACKUP_RESTORE },
-                                        onOpenCloudSync = { currentPage = SettingsPage.CLOUD_SYNC },
+                                        onOpenGoogleDrive = { navigateToPage(SettingsPage.GOOGLE_DRIVE) },
+                                        onOpenBackupRestore = { navigateToPage(SettingsPage.BACKUP_RESTORE) },
+                                        onOpenCloudSync = { navigateToPage(SettingsPage.CLOUD_SYNC) },
                                         onOpenCloudAuth = onOpenCloudAuth,
-                                        onOpenProfile = { currentPage = SettingsPage.PROFILE },
+                                        onOpenProfile = { navigateToPage(SettingsPage.PROFILE) },
                                         onClose = onClose,
                                         adminDriveRequests = adminDriveRequests,
                                         reviewingDriveRequestUserId = reviewingDriveRequestUserId,
@@ -786,7 +795,7 @@ fun SettingsDrawer(
                                         onToggleCrashReportResolved = onToggleCrashReportResolved,
                                         onDeleteCrashReport = onDeleteCrashReport,
                                         onCrashReportCopied = onCrashReportCopied,
-                                        onOpenAdminConsole = { currentPage = SettingsPage.ADMIN_CONSOLE }
+                                        onOpenAdminConsole = { navigateToPage(SettingsPage.ADMIN_CONSOLE) }
                                     )
                                 }
 
@@ -871,16 +880,16 @@ fun SettingsDrawer(
                                             isAppearancePreviewExpanded = !isAppearancePreviewExpanded
                                         },
                                         onOpenThemes = {
-                                            currentPage = SettingsPage.THEMES
+                                            navigateToPage(SettingsPage.THEMES)
                                         },
                                         onSelectViewMode = onSelectViewMode,
                                         onToggleColoredBorders = onToggleColoredBorders,
                                         onToggleFloatingGlassDock = onToggleFloatingGlassDock,
                                         onOpenFabMenuDesign = {
-                                            currentPage = SettingsPage.FAB_MENU_DESIGN
+                                            navigateToPage(SettingsPage.FAB_MENU_DESIGN)
                                         },
                                         onOpenFontSelection = {
-                                            currentPage = SettingsPage.FONT_SELECTION
+                                            navigateToPage(SettingsPage.FONT_SELECTION)
                                         }
                                     )
                                 }
@@ -908,7 +917,7 @@ fun SettingsDrawer(
                                         isManagingAdmins = isManagingAdmins,
                                         onAddSecondaryAdmin = onAddSecondaryAdmin,
                                         onRemoveSecondaryAdmin = onRemoveSecondaryAdmin,
-                                        onDismiss = { currentPage = SettingsPage.ACCOUNT_CLOUD },
+                                        onDismiss = { navigateBackOrClose() },
                                         showTopBar = false
                                     )
                                 }
@@ -927,7 +936,7 @@ fun SettingsDrawer(
                                         },
                                         onSubmitActivationRequest = onSubmitPremiumRequest,
                                         onSubmitActivationRequestWithPlan = onSubmitPremiumRequestWithPlan,
-                                        onDismiss = { currentPage = SettingsPage.ACCOUNT_CLOUD },
+                                        onDismiss = { navigateBackOrClose() },
                                         showTopBar = false
                                     )
                                 }
@@ -955,8 +964,8 @@ fun SettingsDrawer(
                                         onShowAvatarPicker = { showAvatarPicker = true },
                                         onUpdateProfileName = onUpdateProfileName,
                                         onToggleUseGoogleAccountName = onToggleUseGoogleAccountName,
-                                        onOpenPremiumVip = { currentPage = SettingsPage.PREMIUM_VIP },
-                                        onOpenCloudSync = { currentPage = SettingsPage.CLOUD_SYNC },
+                                        onOpenPremiumVip = { navigateToPage(SettingsPage.PREMIUM_VIP) },
+                                        onOpenCloudSync = { navigateToPage(SettingsPage.CLOUD_SYNC) },
                                         onOpenCloudAuth = onOpenCloudAuth,
                                         onSignOutFirebase = onSignOutFirebase,
                                         onCloseDrawer = onClose
@@ -973,7 +982,7 @@ fun SettingsDrawer(
                                         onRestoreBatch = onRestoreTrashBatch,
                                         onDeleteForeverBatch = onDeleteForeverTrashBatch,
                                         onEmptyTrash = onEmptyTrash,
-                                        onBack = { currentPage = SettingsPage.ROOT },
+                                        onBack = { navigateBackOrClose() },
                                         isOnline = isOnline,
                                         isSynced = isSynced,
                                         isSyncing = isSyncing,
@@ -1001,7 +1010,7 @@ fun SettingsDrawer(
                                         onUnarchiveBatch = onUnarchiveBatch,
                                         onMoveToVaultBatch = onMoveArchiveToVaultBatch,
                                         onMoveToTrashBatch = onMoveArchiveToTrashBatch,
-                                        onBack = { currentPage = SettingsPage.ROOT },
+                                        onBack = { navigateBackOrClose() },
                                         isOnline = isOnline,
                                         isSynced = isSynced,
                                         isSyncing = isSyncing,
@@ -1024,7 +1033,7 @@ fun SettingsDrawer(
                                             onSelectStatsCategoryFilter?.invoke(category)
                                             onClose()
                                         },
-                                        onDismiss = { currentPage = SettingsPage.ROOT },
+                                        onDismiss = { navigateBackOrClose() },
                                         showHeader = false
                                     )
                                 }
@@ -1035,9 +1044,9 @@ fun SettingsDrawer(
                                         isDark = effectiveDark,
                                         isArabic = isArabic,
                                         isPremium = isPremium,
-                                        onRequestPremiumUpgrade = { currentPage = SettingsPage.PREMIUM_VIP },
+                                        onRequestPremiumUpgrade = { navigateToPage(SettingsPage.PREMIUM_VIP) },
                                         onSelectTheme = onSelectTheme,
-                                        onBack = { currentPage = SettingsPage.APPEARANCE },
+                                        onBack = { navigateBackOrClose() },
                                         showTopBar = false
                                     )
                                 }

@@ -93,6 +93,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        com.example.ai.handleAppCheckDebugIntentIfPresent(this, intent)
         extractReminderNoteId(intent)?.let { pendingNotificationNoteId.value = it }
         extractIncomingPdfUri(intent)?.let { pendingExternalPdfUri.value = it }
         extractWidgetAction(intent)?.let { pendingWidgetAction.value = it }

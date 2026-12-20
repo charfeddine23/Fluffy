@@ -37,7 +37,7 @@ data class AppThemePreset(
         get() = listOf(background, surface, primary, secondary, tertiary)
 
     companion object {
-        const val DEFAULT_DARK_ID = "ayu_dark"
+        const val DEFAULT_DARK_ID = "carbon_blur_glass"
         const val DEFAULT_LIGHT_ID = "frosted_arctic_glass"
     }
 }
@@ -79,9 +79,9 @@ object AppThemeRegistry {
             onBackground = Color(onBg),
             onSurface = Color(onSurface),
             onSurfaceVariant = Color(onVariant),
-            orb1 = p.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.34f else 0.20f),
-            orb2 = s.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.32f else 0.18f),
-            orb3 = t.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.28f else 0.15f),
+            orb1 = p.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.18f else 0.11f),
+            orb2 = s.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.14f else 0.09f),
+            orb3 = t.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.11f else 0.07f),
             pairedThemeId = pairedId,
             isPremium = isPremium
         )
@@ -120,9 +120,9 @@ object AppThemeRegistry {
             onBackground = Color(onBg),
             onSurface = Color(onSurface),
             onSurfaceVariant = Color(onVariant),
-            orb1 = p.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.32f else 0.16f),
-            orb2 = s.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.28f else 0.14f),
-            orb3 = t.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.24f else 0.12f),
+            orb1 = p.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.16f else 0.09f),
+            orb2 = s.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.13f else 0.07f),
+            orb3 = t.copy(alpha = if (group == AppThemeGroup.LIQUID_GLASS) 0.10f else 0.05f),
             pairedThemeId = pairedId,
             isPremium = isPremium
         )
@@ -836,11 +836,11 @@ object AppThemeRegistry {
             id = "carbon_blur_glass",
             name = "Carbon Blur Glass",
             group = AppThemeGroup.LIQUID_GLASS,
-            bg = 0xFF0B0C0E,
-            surface = 0xFF181A1F,
-            variant = 0xFF252830,
-            primary = 0xFF94A3B8,
-            secondary = 0xFF38BDF8,
+            bg = 0xFF0B0C0F,
+            surface = 0xFF15171C,
+            variant = 0xFF20232B,
+            primary = 0xFF38BDF8,
+            secondary = 0xFF94A3B8,
             tertiary = 0xFFE2E8F0
         ),
         darkTheme(

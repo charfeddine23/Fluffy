@@ -167,6 +167,9 @@ object AppFontCatalog {
         )
     )
 
+    fun defaultFontForLanguage(isArabic: Boolean): AppFontOption =
+        resolve(if (isArabic) "cairo" else "inter")
+
     fun resolve(id: String?): AppFontOption =
         allFonts.firstOrNull { it.id == id } ?: defaultFont
 

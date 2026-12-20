@@ -47,17 +47,31 @@ fun buildAppTypography(
             fontSynthesis = FontSynthesis.All,
             fontWeight = FontWeight.Bold,
             fontSize = (22f * safeFontScale).sp,
-            lineHeight = (28f * safeFontScale * safeLineScale).sp
+            lineHeight = (28f * safeFontScale * safeLineScale).sp,
+            letterSpacing = (-0.25).sp
         ),
-        titleMedium = base.titleMedium.scaled(),
-        titleSmall = base.titleSmall.scaled(),
+        titleMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontSynthesis = FontSynthesis.All,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (16f * safeFontScale).sp,
+            lineHeight = (22f * safeFontScale * safeLineScale).sp,
+            letterSpacing = (-0.1).sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontSynthesis = FontSynthesis.All,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (14f * safeFontScale).sp,
+            lineHeight = (20f * safeFontScale * safeLineScale).sp
+        ),
         bodyLarge = TextStyle(
             fontFamily = fontFamily,
             fontSynthesis = FontSynthesis.All,
             fontWeight = FontWeight.Normal,
-            fontSize = (16f * safeFontScale).sp,
-            lineHeight = (24f * safeFontScale * safeLineScale).sp,
-            letterSpacing = 0.5.sp
+            fontSize = (15.5f * safeFontScale).sp,
+            lineHeight = (23f * safeFontScale * safeLineScale).sp,
+            letterSpacing = 0.15.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = fontFamily,
@@ -74,8 +88,8 @@ fun buildAppTypography(
             fontSynthesis = FontSynthesis.All,
             fontWeight = FontWeight.Medium,
             fontSize = (11f * safeFontScale).sp,
-            lineHeight = (16f * safeFontScale * safeLineScale).sp,
-            letterSpacing = 0.5.sp
+            lineHeight = (15f * safeFontScale * safeLineScale).sp,
+            letterSpacing = 0.25.sp
         )
     )
 }

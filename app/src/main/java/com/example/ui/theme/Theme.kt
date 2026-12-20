@@ -18,8 +18,8 @@ val LocalAppFontOption = staticCompositionLocalOf<AppFontOption> { AppFontCatalo
 fun FluffyTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     themePreset: AppThemePreset = if (darkTheme) AppThemeRegistry.defaultDark else AppThemeRegistry.defaultLight,
-    coloredContainerBorders: Boolean = true,
-    fontOption: AppFontOption = AppFontCatalog.defaultFont,
+    coloredContainerBorders: Boolean = false,
+    fontOption: AppFontOption = AppFontCatalog.defaultFontForLanguage(false),
     appearanceConfig: AppearanceConfig = AppearanceConfig(),
     content: @Composable () -> Unit
 ) {
