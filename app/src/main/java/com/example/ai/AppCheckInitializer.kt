@@ -123,6 +123,30 @@ suspend fun buildAppCheckFailureDiagnostics(context: Context?, originalMessage: 
     return parts.joinToString(" | ").take(1950)
 }
 
+/**
+ * Forces a single App Check token refresh to recover from stale cached tokens.
+ * Returns true if a non-empty token was obtained, false otherwise.
+ */
+suspend fun refreshAppCheckTokenOnce(): Boolean {
+    return withTimeoutOrNull(6_000L) {
+        suspendCancellableCoroutine { cont ->
+            try {
+                FirebaseAppCheck.getInstance().getAppCheckToken(true)
+                    .addOnSuccessListener { result ->
+                        if (cont.isActive) cont.resume(result.token.isNotBlank())
+                    }
+                    .addOnFailureListener { e ->
+                        Log.w(TAG, "Force refresh of App Check token failed", e)
+                        if (cont.isActive) cont.resume(false)
+                    }
+            } catch (e: Exception) {
+                Log.w(TAG, "Force refresh of App Check token threw", e)
+                if (cont.isActive) cont.resume(false)
+            }
+        }
+    } ?: false
+}
+
 private suspend fun probeAppCheckTokenStatus(): String = suspendCancellableCoroutine { cont ->
     try {
         FirebaseAppCheck.getInstance().getAppCheckToken(false)

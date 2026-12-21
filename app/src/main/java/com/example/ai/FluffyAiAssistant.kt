@@ -52,7 +52,7 @@ sealed interface AiStreamState {
     data object Loading : AiStreamState
     data class Streaming(val text: String) : AiStreamState
     data class Success(val text: String) : AiStreamState
-    data class Error(val message: String) : AiStreamState
+    data class Error(val message: String, val diagnosticDetail: String? = null) : AiStreamState
 }
 
 enum class AiPresetAction {
@@ -176,6 +176,9 @@ object FluffyAiEngine {
         return false
     }
 
+    internal fun isAppCheckException(e: Exception): Boolean =
+        e.message.orEmpty().contains("app check", ignoreCase = true)
+
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
@@ -189,6 +192,15 @@ object FluffyAiEngine {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (isAppCheckException(e)) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Primary model hit App Check error; forcing single token refresh and retry", e)
+                val refreshed = refreshAppCheckTokenOnce()
+                if (refreshed) {
+                    return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+                }
+                throw e
+            }
             if (!isTransientAiFailure(e)) {
                 throw e
             }
@@ -383,7 +395,8 @@ class AiAssistantSessionController(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI generation failed", e)
-                val customMsg = if (isAppCheckFailure(e)) {
+                val isAppCheck = FluffyAiEngine.isAppCheckException(e)
+                val customMsg = if (isAppCheck) {
                     buildAppCheckFailureDiagnostics(
                         com.example.utils.CrashReporter.appContextOrNull(),
                         e.localizedMessage ?: e.message
@@ -396,8 +409,18 @@ class AiAssistantSessionController(
                     screenTag = "ai_assistant",
                     customMessage = customMsg
                 )
-                _state.value = AiStreamState.Error(
+                val userMsg = if (isAppCheck) {
+                    if (isArabic) {
+                        "تعذّر التحقق من صلاحية التطبيق (Firebase App Check). تحقّق من التفاصيل بالأسفل وأعد المحاولة."
+                    } else {
+                        "App verification failed (Firebase App Check). Check the details below and retry."
+                    }
+                } else {
                     e.localizedMessage ?: if (isArabic) "تعذر تشغيل المساعد الذكي." else "AI request failed."
+                }
+                _state.value = AiStreamState.Error(
+                    message = userMsg,
+                    diagnosticDetail = customMsg
                 )
             }
         }
@@ -434,7 +457,8 @@ class AiAssistantSessionController(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Checklist extraction failed", e)
-                val customMsg = if (isAppCheckFailure(e)) {
+                val isAppCheck = FluffyAiEngine.isAppCheckException(e)
+                val customMsg = if (isAppCheck) {
                     buildAppCheckFailureDiagnostics(
                         com.example.utils.CrashReporter.appContextOrNull(),
                         e.localizedMessage ?: e.message
@@ -447,13 +471,20 @@ class AiAssistantSessionController(
                     screenTag = "ai_checklist",
                     customMessage = customMsg
                 )
-                _state.value = AiStreamState.Error(
+                val userMsg = if (isAppCheck) {
+                    if (isArabic) {
+                        "تعذّر التحقق من صلاحية التطبيق (Firebase App Check). تحقّق من التفاصيل بالأسفل."
+                    } else {
+                        "App verification failed (Firebase App Check). Check the details below."
+                    }
+                } else {
                     e.localizedMessage ?: if (isArabic) "تعذر استخراج قائمة المهام." else "Failed to extract tasks."
+                }
+                _state.value = AiStreamState.Error(
+                    message = userMsg,
+                    diagnosticDetail = customMsg
                 )
             }
         }
     }
-
-    private fun isAppCheckFailure(e: Exception): Boolean =
-        e.message.orEmpty().contains("app check", ignoreCase = true)
 }

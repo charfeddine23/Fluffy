@@ -639,13 +639,55 @@ fun AiAssistantSheet(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                OutlinedButton(
-                                    onClick = { controller.retry(isArabic) },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Icon(Icons.Default.Refresh, null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(tr("إعادة المحاولة", "Réessayer", "Retry", "Ɛreḍ daɣen"), fontSize = 12.sp)
+                                if (!current.diagnosticDetail.isNullOrBlank()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 110.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(preset.surface.copy(alpha = if (isDark) 0.55f else 0.72f))
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(8.dp)
+                                    ) {
+                                        SelectionContainer {
+                                            Text(
+                                                text = current.diagnosticDetail,
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 14.sp,
+                                                color = preset.onSurfaceVariant,
+                                                modifier = Modifier.testTag("ai_error_diagnostic_text")
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { controller.retry(isArabic) },
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(tr("إعادة المحاولة", "Réessayer", "Retry", "Ɛreḍ daɣen"), fontSize = 12.sp)
+                                    }
+                                    if (!current.diagnosticDetail.isNullOrBlank()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                cm?.setPrimaryClip(ClipData.newPlainText("App Check Diagnostics", current.diagnosticDetail))
+                                                Toast.makeText(
+                                                    context,
+                                                    if (isArabic) "تم نسخ تفاصيل التشخيص ✓" else "Diagnostics copied ✓",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.testTag("ai_copy_diagnostic_btn")
+                                        ) {
+                                            Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(tr("نسخ التشخيص", "Copier", "Copy info", "Nɣel"), fontSize = 12.sp)
+                                        }
+                                    }
                                 }
                             }
                         }
