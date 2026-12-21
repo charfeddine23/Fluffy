@@ -47,6 +47,8 @@ object CrashReporter {
     private val _pendingQueue = MutableStateFlow<List<CrashReportItem>>(emptyList())
     val pendingQueue: StateFlow<List<CrashReportItem>> = _pendingQueue.asStateFlow()
 
+    internal fun appContextOrNull(): Context? = appContextRef
+
     fun installGlobalHandler(context: Context) {
         val appCtx = context.applicationContext ?: context
         appContextRef = appCtx

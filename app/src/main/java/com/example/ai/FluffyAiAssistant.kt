@@ -383,7 +383,19 @@ class AiAssistantSessionController(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI generation failed", e)
-                com.example.utils.CrashReporter.reportNonFatal(throwable = e, screenTag = "ai_assistant")
+                val customMsg = if (isAppCheckFailure(e)) {
+                    buildAppCheckFailureDiagnostics(
+                        com.example.utils.CrashReporter.appContextOrNull(),
+                        e.localizedMessage ?: e.message
+                    )
+                } else {
+                    null
+                }
+                com.example.utils.CrashReporter.reportNonFatal(
+                    throwable = e,
+                    screenTag = "ai_assistant",
+                    customMessage = customMsg
+                )
                 _state.value = AiStreamState.Error(
                     e.localizedMessage ?: if (isArabic) "تعذر تشغيل المساعد الذكي." else "AI request failed."
                 )
@@ -422,11 +434,26 @@ class AiAssistantSessionController(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Checklist extraction failed", e)
-                com.example.utils.CrashReporter.reportNonFatal(throwable = e, screenTag = "ai_checklist")
+                val customMsg = if (isAppCheckFailure(e)) {
+                    buildAppCheckFailureDiagnostics(
+                        com.example.utils.CrashReporter.appContextOrNull(),
+                        e.localizedMessage ?: e.message
+                    )
+                } else {
+                    null
+                }
+                com.example.utils.CrashReporter.reportNonFatal(
+                    throwable = e,
+                    screenTag = "ai_checklist",
+                    customMessage = customMsg
+                )
                 _state.value = AiStreamState.Error(
                     e.localizedMessage ?: if (isArabic) "تعذر استخراج قائمة المهام." else "Failed to extract tasks."
                 )
             }
         }
     }
+
+    private fun isAppCheckFailure(e: Exception): Boolean =
+        e.message.orEmpty().contains("app check", ignoreCase = true)
 }

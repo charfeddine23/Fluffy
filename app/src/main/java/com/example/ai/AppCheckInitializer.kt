@@ -2,12 +2,20 @@ package com.example.ai
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import com.example.BuildConfig
+import com.example.R
+import com.example.utils.CrashReporter
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.security.MessageDigest
+import kotlin.coroutines.resume
 
 private const val TAG = "AppCheckInit"
 private const val DEBUG_SECRET_PREF_NAME = "com.google.firebase.appcheck.debug.store."
@@ -17,6 +25,9 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 @Volatile
 private var isAppCheckProviderInstalled = false
+
+@Volatile
+private var lastAppCheckDiagnostic: String = "uninitialized"
 
 /**
  * Configures Firebase and installs the Firebase App Check provider synchronously
@@ -28,6 +39,8 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             FirebaseApp.initializeApp(context)
         }
         val firebaseApp = FirebaseApp.getInstance()
+        val projectId = runCatching { firebaseApp.options.projectId.orEmpty() }.getOrDefault("")
+        val appIdTail = runCatching { firebaseApp.options.applicationId.takeLast(8) }.getOrDefault("")
 
         if (BuildConfig.DEBUG) {
             val tokenChanged = persistDebugTokenIfPresent(context, firebaseApp, intent)
@@ -38,31 +51,42 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 isAppCheckProviderInstalled = true
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             }
+            lastAppCheckDiagnostic =
+                "mode=debug, provider=debug, installed=$isAppCheckProviderInstalled, project=$projectId, appTail=$appIdTail"
         } else {
             if (!isAppCheckProviderInstalled) {
-                val siteKeyResId = context.resources.getIdentifier(
-                    RECAPTCHA_SITE_KEY_RES,
-                    "string",
-                    context.packageName
-                )
-                if (siteKeyResId != 0) {
-                    val siteKey = context.getString(siteKeyResId)
-                    if (siteKey.isNotBlank()) {
-                        FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                            RecaptchaAppCheckProviderFactory.getInstance(siteKey)
-                        )
-                        isAppCheckProviderInstalled = true
-                        Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
-                    } else {
-                        Log.e(TAG, "recaptcha_site_key string resource is blank.")
-                    }
+                val siteKey = resolveRecaptchaSiteKey(context)
+                if (siteKey.isNotBlank()) {
+                    FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                        RecaptchaAppCheckProviderFactory.getInstance(siteKey)
+                    )
+                    isAppCheckProviderInstalled = true
+                    lastAppCheckDiagnostic =
+                        "mode=release, provider=recaptcha, keyLen=${siteKey.length}, keyTail=${siteKey.takeLast(4)}, installed=true, project=$projectId, appTail=$appIdTail"
+                    Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 } else {
-                    Log.e(TAG, "recaptcha_site_key string resource was not found.")
+                    lastAppCheckDiagnostic =
+                        "mode=release, provider=none, reason=missing_or_blank_recaptcha_site_key, project=$projectId, appTail=$appIdTail"
+                    Log.e(TAG, "recaptcha_site_key string resource is missing or blank.")
+                    CrashReporter.reportNonFatal(
+                        context = context,
+                        throwable = IllegalStateException("recaptcha_site_key resource missing or blank"),
+                        screenTag = "app_check_init",
+                        customMessage = lastAppCheckDiagnostic
+                    )
                 }
             }
         }
     } catch (e: Exception) {
+        lastAppCheckDiagnostic =
+            "mode=${if (BuildConfig.DEBUG) "debug" else "release"}, initErr=${e::class.java.simpleName}: ${e.message.orEmpty().take(180)}"
         Log.e(TAG, "Failed to initialize Firebase App Check", e)
+        CrashReporter.reportNonFatal(
+            context = context,
+            throwable = e,
+            screenTag = "app_check_init",
+            customMessage = lastAppCheckDiagnostic
+        )
     }
 }
 
@@ -72,6 +96,94 @@ fun configureAppCheck(context: Context, intent: Intent?) {
 fun handleAppCheckDebugIntentIfPresent(context: Context, intent: Intent?) {
     if (!BuildConfig.DEBUG || intent?.hasExtra(EXTRA_APP_CHECK_DEBUG_TOKEN) != true) return
     configureAppCheck(context, intent)
+}
+
+/**
+ * Collects secret-free App Check diagnostic info to attach to crash reports when
+ * Firebase AI rejects a request due to an invalid App Check token.
+ */
+suspend fun buildAppCheckFailureDiagnostics(context: Context?, originalMessage: String?): String {
+    val parts = mutableListOf<String>()
+    parts.add(originalMessage?.takeIf { it.isNotBlank() } ?: "Firebase App Check token is invalid.")
+    parts.add("init=[$lastAppCheckDiagnostic]")
+
+    val appCtx = context?.applicationContext ?: context
+    if (appCtx != null) {
+        parts.add("pkg=${appCtx.packageName}")
+        parts.add("debug=${BuildConfig.DEBUG}")
+        parts.add(resolveSigningCertFingerprints(appCtx))
+
+        val tokenOutcome = withTimeoutOrNull(4_000L) {
+            probeAppCheckTokenStatus()
+        } ?: "tokenProbe=timeout"
+        parts.add(tokenOutcome)
+    } else {
+        parts.add("ctx=null")
+    }
+    return parts.joinToString(" | ").take(1950)
+}
+
+private suspend fun probeAppCheckTokenStatus(): String = suspendCancellableCoroutine { cont ->
+    try {
+        FirebaseAppCheck.getInstance().getAppCheckToken(false)
+            .addOnSuccessListener { result ->
+                val remainingMs = result.expireTimeMillis - System.currentTimeMillis()
+                if (cont.isActive) {
+                    cont.resume("tokenProbe=ok(len=${result.token.length},ttlMs=$remainingMs)")
+                }
+            }
+            .addOnFailureListener { e ->
+                if (cont.isActive) {
+                    val cause = e.cause?.let { " -> ${it::class.java.simpleName}: ${it.message.orEmpty().take(120)}" }.orEmpty()
+                    cont.resume("tokenProbe=err(${e::class.java.simpleName}: ${e.message.orEmpty().take(240)}$cause)")
+                }
+            }
+    } catch (e: Exception) {
+        if (cont.isActive) {
+            cont.resume("tokenProbe=throw(${e::class.java.simpleName}: ${e.message.orEmpty().take(200)})")
+        }
+    }
+}
+
+private fun resolveRecaptchaSiteKey(context: Context): String {
+    val appCtx = context.applicationContext ?: context
+    val res = appCtx.resources
+    val candidatePackages = listOf(appCtx.packageName, context.packageName, "com.example").distinct()
+    for (pkg in candidatePackages) {
+        val resId = runCatching { res.getIdentifier(RECAPTCHA_SITE_KEY_RES, "string", pkg) }.getOrDefault(0)
+        if (resId != 0) {
+            val value = runCatching { res.getString(resId).trim() }.getOrNull().orEmpty()
+            if (value.isNotEmpty()) return value
+        }
+    }
+    return runCatching { appCtx.getString(R.string.recaptcha_site_key).trim() }.getOrDefault("")
+}
+
+@Suppress("DEPRECATION")
+private fun resolveSigningCertFingerprints(context: Context): String {
+    return runCatching {
+        val pm = context.packageManager
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signingInfo = info.signingInfo
+            if (signingInfo == null) emptyArray()
+            else if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+            else signingInfo.signingCertificateHistory
+        } else {
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures ?: emptyArray()
+        }
+        val certBytes = signatures.firstOrNull()?.toByteArray() ?: return@runCatching "cert=none"
+        val sha1 = digestHex("SHA-1", certBytes)
+        val sha256 = digestHex("SHA-256", certBytes)
+        "certSha1=$sha1, certSha256=$sha256"
+    }.getOrElse { e ->
+        "certErr=${e::class.java.simpleName}"
+    }
+}
+
+private fun digestHex(algorithm: String, bytes: ByteArray): String {
+    val digest = MessageDigest.getInstance(algorithm).digest(bytes)
+    return digest.joinToString(":") { "%02X".format(it) }
 }
 
 private fun persistDebugTokenIfPresent(
@@ -96,4 +208,5 @@ private fun persistDebugTokenIfPresent(
     Log.d(TAG, "App Check debug secret configured successfully.")
     return previousToken != injectedToken
 }
+
 

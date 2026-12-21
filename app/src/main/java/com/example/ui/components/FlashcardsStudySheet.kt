@@ -318,6 +318,19 @@ fun FlashcardsStudySheet(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val customMsg = if (e.message.orEmpty().contains("app check", ignoreCase = true)) {
+                    com.example.ai.buildAppCheckFailureDiagnostics(
+                        com.example.utils.CrashReporter.appContextOrNull(),
+                        e.localizedMessage ?: e.message
+                    )
+                } else {
+                    null
+                }
+                com.example.utils.CrashReporter.reportNonFatal(
+                    throwable = e,
+                    screenTag = "ai_flashcards",
+                    customMessage = customMsg
+                )
                 aiError = e.localizedMessage ?: aiGenerateErrMsg
             } finally {
                 isGeneratingAi = false

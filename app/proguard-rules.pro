@@ -19,11 +19,17 @@
 -keep class com.example.widget.** { *; }
 -keep class com.example.update.** { *; }
 
-# Firebase Auth, Firestore & Google Play Services / Credential Manager
+# Firebase Auth, Firestore, App Check, reCAPTCHA, AI Logic & Google Play Services / Credential Manager
+-keep class com.google.firebase.appcheck.** { *; }
+-keep class com.google.firebase.ai.** { *; }
+-keep class com.google.android.recaptcha.** { *; }
+-keep class com.google.android.gms.recaptchabase.** { *; }
+-keep class com.google.android.play.core.integrity.** { *; }
 -keepclassmembers class com.google.firebase.** { *; }
 -keep class com.google.android.gms.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 -keep class androidx.credentials.** { *; }
+-dontwarn com.google.android.recaptcha.**
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**
 
