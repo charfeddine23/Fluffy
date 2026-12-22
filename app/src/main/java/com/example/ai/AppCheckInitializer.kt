@@ -29,6 +29,14 @@ private var isAppCheckProviderInstalled = false
 @Volatile
 private var lastAppCheckDiagnostic: String = "uninitialized"
 
+@Volatile
+private var firstAppCheckTokenError: String? = null
+
+@Volatile
+private var lastTokenRefreshAttemptMs: Long = 0L
+
+private const val TOKEN_RETRY_COOLDOWN_MS = 60_000L
+
 /**
  * Configures Firebase and installs the Firebase App Check provider synchronously
  * in MainActivity.onCreate() before any Compose or ViewModel Firebase calls run.
@@ -49,6 +57,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     DebugAppCheckProviderFactory.getInstance()
                 )
                 isAppCheckProviderInstalled = true
+                firstAppCheckTokenError = null
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             }
             lastAppCheckDiagnostic =
@@ -64,6 +73,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     lastAppCheckDiagnostic =
                         "mode=release, provider=recaptcha, keyLen=${siteKey.length}, keyTail=${siteKey.takeLast(4)}, installed=true, project=$projectId, appTail=$appIdTail"
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
+                    captureInitialReleaseTokenOutcome()
                 } else {
                     lastAppCheckDiagnostic =
                         "mode=release, provider=none, reason=missing_or_blank_recaptcha_site_key, project=$projectId, appTail=$appIdTail"
@@ -90,6 +100,41 @@ fun configureAppCheck(context: Context, intent: Intent?) {
     }
 }
 
+private fun captureInitialReleaseTokenOutcome() {
+    runCatching {
+        lastTokenRefreshAttemptMs = System.currentTimeMillis()
+        FirebaseAppCheck.getInstance().getAppCheckToken(false)
+            .addOnSuccessListener { result ->
+                val remainingMs = result.expireTimeMillis - System.currentTimeMillis()
+                firstAppCheckTokenError = null
+                Log.d(TAG, "Initial release App Check token obtained (ttlMs=$remainingMs).")
+            }
+            .addOnFailureListener { e ->
+                val msg = formatTokenError(e)
+                recordFirstTokenErrorIfEmpty(msg)
+                Log.e(TAG, "Initial release App Check token failed: $msg", e)
+            }
+    }.onFailure { e ->
+        val msg = "throw(${e::class.java.simpleName}: ${e.message.orEmpty().take(200)})"
+        recordFirstTokenErrorIfEmpty(msg)
+        Log.e(TAG, "Initial release App Check probe threw: $msg", e)
+    }
+}
+
+private fun recordFirstTokenErrorIfEmpty(formatted: String) {
+    val existing = firstAppCheckTokenError
+    val incomingIsGenericBackoff = formatted.contains("Too many attempts", ignoreCase = true)
+    val existingIsGenericBackoff = existing?.contains("Too many attempts", ignoreCase = true) == true
+    if (existing == null || (existingIsGenericBackoff && !incomingIsGenericBackoff)) {
+        firstAppCheckTokenError = formatted
+    }
+}
+
+private fun formatTokenError(e: Throwable): String {
+    val cause = e.cause?.let { " -> ${it::class.java.simpleName}: ${it.message.orEmpty().take(160)}" }.orEmpty()
+    return "${e::class.java.simpleName}: ${e.message.orEmpty().take(320)}$cause"
+}
+
 /**
  * Updates the debug App Check secret if a singleTop relaunch delivers a fresh token extra.
  */
@@ -99,13 +144,13 @@ fun handleAppCheckDebugIntentIfPresent(context: Context, intent: Intent?) {
 }
 
 /**
- * Collects secret-free App Check diagnostic info to attach to crash reports when
- * Firebase AI rejects a request due to an invalid App Check token.
+ * Collects secret-free App Check diagnostic info without hammering RetryManager.
  */
 suspend fun buildAppCheckFailureDiagnostics(context: Context?, originalMessage: String?): String {
     val parts = mutableListOf<String>()
     parts.add(originalMessage?.takeIf { it.isNotBlank() } ?: "Firebase App Check token is invalid.")
     parts.add("init=[$lastAppCheckDiagnostic]")
+    firstAppCheckTokenError?.let { parts.add("firstErr=[$it]") }
 
     val appCtx = context?.applicationContext ?: context
     if (appCtx != null) {
@@ -113,10 +158,16 @@ suspend fun buildAppCheckFailureDiagnostics(context: Context?, originalMessage: 
         parts.add("debug=${BuildConfig.DEBUG}")
         parts.add(resolveSigningCertFingerprints(appCtx))
 
-        val tokenOutcome = withTimeoutOrNull(4_000L) {
-            probeAppCheckTokenStatus()
-        } ?: "tokenProbe=timeout"
-        parts.add(tokenOutcome)
+        val now = System.currentTimeMillis()
+        val alreadyBackedOff = firstAppCheckTokenError?.contains("Too many attempts", ignoreCase = true) == true
+        if (firstAppCheckTokenError == null && (now - lastTokenRefreshAttemptMs) >= TOKEN_RETRY_COOLDOWN_MS) {
+            val tokenOutcome = withTimeoutOrNull(4_000L) {
+                probeAppCheckTokenStatus()
+            } ?: "tokenProbe=timeout"
+            parts.add(tokenOutcome)
+        } else if (alreadyBackedOff) {
+            parts.add("tokenProbe=skipped_backoff")
+        }
     } else {
         parts.add("ctx=null")
     }
@@ -124,22 +175,39 @@ suspend fun buildAppCheckFailureDiagnostics(context: Context?, originalMessage: 
 }
 
 /**
- * Forces a single App Check token refresh to recover from stale cached tokens.
- * Returns true if a non-empty token was obtained, false otherwise.
+ * Attempts a single App Check token refresh only when not in RetryManager backoff
+ * and outside the cooldown window, preventing repeated calls from extending lockouts.
  */
 suspend fun refreshAppCheckTokenOnce(): Boolean {
+    val firstErr = firstAppCheckTokenError.orEmpty()
+    if (firstErr.contains("Too many attempts", ignoreCase = true) ||
+        firstErr.contains("403", ignoreCase = true) ||
+        firstErr.contains("attestation failed", ignoreCase = true)
+    ) {
+        return false
+    }
+    val now = System.currentTimeMillis()
+    if ((now - lastTokenRefreshAttemptMs) < TOKEN_RETRY_COOLDOWN_MS) {
+        return false
+    }
+    lastTokenRefreshAttemptMs = now
     return withTimeoutOrNull(6_000L) {
         suspendCancellableCoroutine { cont ->
             try {
                 FirebaseAppCheck.getInstance().getAppCheckToken(true)
                     .addOnSuccessListener { result ->
+                        if (result.token.isNotBlank()) {
+                            firstAppCheckTokenError = null
+                        }
                         if (cont.isActive) cont.resume(result.token.isNotBlank())
                     }
                     .addOnFailureListener { e ->
+                        recordFirstTokenErrorIfEmpty(formatTokenError(e))
                         Log.w(TAG, "Force refresh of App Check token failed", e)
                         if (cont.isActive) cont.resume(false)
                     }
             } catch (e: Exception) {
+                recordFirstTokenErrorIfEmpty(formatTokenError(e))
                 Log.w(TAG, "Force refresh of App Check token threw", e)
                 if (cont.isActive) cont.resume(false)
             }
@@ -149,6 +217,7 @@ suspend fun refreshAppCheckTokenOnce(): Boolean {
 
 private suspend fun probeAppCheckTokenStatus(): String = suspendCancellableCoroutine { cont ->
     try {
+        lastTokenRefreshAttemptMs = System.currentTimeMillis()
         FirebaseAppCheck.getInstance().getAppCheckToken(false)
             .addOnSuccessListener { result ->
                 val remainingMs = result.expireTimeMillis - System.currentTimeMillis()
@@ -157,14 +226,17 @@ private suspend fun probeAppCheckTokenStatus(): String = suspendCancellableCorou
                 }
             }
             .addOnFailureListener { e ->
+                val formatted = formatTokenError(e)
+                recordFirstTokenErrorIfEmpty(formatted)
                 if (cont.isActive) {
-                    val cause = e.cause?.let { " -> ${it::class.java.simpleName}: ${it.message.orEmpty().take(120)}" }.orEmpty()
-                    cont.resume("tokenProbe=err(${e::class.java.simpleName}: ${e.message.orEmpty().take(240)}$cause)")
+                    cont.resume("tokenProbe=err($formatted)")
                 }
             }
     } catch (e: Exception) {
+        val formatted = formatTokenError(e)
+        recordFirstTokenErrorIfEmpty(formatted)
         if (cont.isActive) {
-            cont.resume("tokenProbe=throw(${e::class.java.simpleName}: ${e.message.orEmpty().take(200)})")
+            cont.resume("tokenProbe=throw($formatted)")
         }
     }
 }
