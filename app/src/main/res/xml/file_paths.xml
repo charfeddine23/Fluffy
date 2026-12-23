@@ -10,6 +10,9 @@
         name="shared_pdf_pages"
         path="shared_pdf_pages/" />
     <cache-path
+        name="shared_pdfs"
+        path="shared_pdfs/" />
+    <cache-path
         name="note_exports"
         path="note_exports/" />
     <files-path

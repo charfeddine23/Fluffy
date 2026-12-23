@@ -746,6 +746,112 @@ object DevicePdfDiscovery {
         }
     }
 
+    private fun sanitizePdfBaseName(titleBase: String): String {
+        var cleaned = titleBase.trim()
+        while (cleaned.endsWith(".pdf", ignoreCase = true)) {
+            cleaned = cleaned.dropLast(4).trim()
+        }
+        return cleaned
+            .replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF ]"), "_")
+            .trim(' ', '_', '.')
+            .ifBlank { "PDF" }
+    }
+
+    private suspend fun copyPdfUriToFile(
+        context: Context,
+        uri: Uri,
+        targetFile: File
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            targetFile.parentFile?.mkdirs()
+            val copied = when {
+                uri.scheme.equals("file", ignoreCase = true) -> {
+                    val srcFile = uri.path?.let { File(it) }
+                    if (srcFile != null && srcFile.exists() && srcFile.canRead()) {
+                        FileInputStream(srcFile).use { input ->
+                            FileOutputStream(targetFile).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                }
+                else -> {
+                    val fromStream = context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(targetFile).use { output ->
+                            input.copyTo(output)
+                        }
+                        true
+                    } ?: false
+                    if (fromStream) {
+                        true
+                    } else {
+                        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                            ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                                FileOutputStream(targetFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            true
+                        } ?: false
+                    }
+                }
+            }
+            copied && targetFile.exists() && targetFile.length() > 0L
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun saveFullPdfToDownloads(
+        context: Context,
+        uri: Uri,
+        titleBase: String
+    ): String? = withContext(Dispatchers.IO) {
+        val safeBase = sanitizePdfBaseName(titleBase)
+        val tmpFile = File(context.cacheDir, "full_pdf_${System.currentTimeMillis()}.pdf")
+        try {
+            if (!copyPdfUriToFile(context, uri, tmpFile)) return@withContext null
+            PdfEngine.saveToDownloadsFluffyScans(
+                context = context,
+                sourceFile = tmpFile,
+                displayName = "$safeBase.pdf",
+                mimeType = "application/pdf"
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { tmpFile.delete() }
+        }
+    }
+
+    suspend fun shareFullPdf(
+        context: Context,
+        uri: Uri,
+        titleBase: String,
+        chooserTitle: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val safeBase = sanitizePdfBaseName(titleBase)
+            val shareDir = File(context.cacheDir, "shared_pdfs").apply { mkdirs() }
+            val shareFile = File(shareDir, "$safeBase.pdf")
+            if (!copyPdfUriToFile(context, uri, shareFile)) return@withContext false
+            withContext(Dispatchers.Main) {
+                PdfEngine.shareFileViaSheet(context, shareFile, "application/pdf", chooserTitle)
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     data class PdfBatchDeleteResult(
         val deletedEntries: List<DevicePdfEntry>,
         val pendingIntentSender: IntentSender?,

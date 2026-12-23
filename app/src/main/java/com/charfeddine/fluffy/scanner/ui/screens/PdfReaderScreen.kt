@@ -1875,18 +1875,129 @@ fun PdfReaderScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (isArabic) {
+                            "حفظ ومشاركة الملف"
+                        } else {
+                            "Save & Export PDF"
+                        },
+                        color = ScannerGlassPalette.TextPrimary,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 17.sp
+                    )
+                    Text(
+                        text = if (isArabic) {
+                            if (pageCount > 0) {
+                                "احفظ الملف كاملاً ($pageCount صفحة) أو الصفحة الحالية (${currentPage + 1})"
+                            } else {
+                                "احفظ الملف كاملاً أو الصفحة الحالية (${currentPage + 1})"
+                            }
+                        } else {
+                            if (pageCount > 0) {
+                                "Save full PDF ($pageCount pages) or current page (${currentPage + 1})"
+                            } else {
+                                "Save full PDF or current page (${currentPage + 1})"
+                            }
+                        },
+                        color = ScannerGlassPalette.TextSecondary,
+                        fontSize = 12.5.sp
+                    )
+                }
+
+                SavePageActionRow(
+                    icon = Icons.Default.PictureAsPdf,
+                    title = if (isArabic) {
+                        if (pageCount > 0) "حفظ ملف PDF كامل ($pageCount صفحة)" else "حفظ ملف PDF كامل"
+                    } else {
+                        if (pageCount > 0) "Save Full PDF File ($pageCount pages)" else "Save Full PDF File"
+                    },
+                    accent = ScannerGlassPalette.EmeraldGlow,
+                    tag = "pdf_save_full_pdf",
+                    onClick = {
+                        showSaveSheet = false
+                        isWorkingAction = true
+                        scope.launch {
+                            try {
+                                val res = DevicePdfDiscovery.saveFullPdfToDownloads(
+                                    context, pdfUri, pdfEntry.title
+                                )
+                                scannerViewModel.postMessage(
+                                    if (res != null) {
+                                        if (isArabic) "تم حفظ ملف PDF كامل في Downloads/FluffyScans ✓" else "Saved full PDF to Downloads/FluffyScans ✓"
+                                    } else {
+                                        if (isArabic) "تعذر حفظ ملف PDF الكامل" else "Unable to save full PDF"
+                                    }
+                                )
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Exception) {
+                                scannerViewModel.postMessage(
+                                    if (isArabic) "تعذر حفظ ملف PDF الكامل" else "Unable to save full PDF"
+                                )
+                            } finally {
+                                isWorkingAction = false
+                            }
+                        }
+                    }
+                )
+
+                SavePageActionRow(
+                    icon = Icons.Default.Share,
+                    title = if (isArabic) "مشاركة ملف PDF كامل" else "Share Full PDF File",
+                    accent = ScannerGlassPalette.CyanGlow,
+                    tag = "pdf_share_full_pdf",
+                    onClick = {
+                        showSaveSheet = false
+                        isWorkingAction = true
+                        scope.launch {
+                            try {
+                                val ok = DevicePdfDiscovery.shareFullPdf(
+                                    context = context,
+                                    uri = pdfUri,
+                                    titleBase = pdfEntry.title,
+                                    chooserTitle = if (isArabic) "مشاركة ملف PDF" else "Share PDF"
+                                )
+                                if (!ok) {
+                                    scannerViewModel.postMessage(
+                                        if (isArabic) "تعذر مشاركة ملف PDF" else "Unable to share PDF"
+                                    )
+                                }
+                            } catch (ce: CancellationException) {
+                                throw ce
+                            } catch (_: Exception) {
+                                scannerViewModel.postMessage(
+                                    if (isArabic) "تعذر مشاركة ملف PDF" else "Unable to share PDF"
+                                )
+                            } finally {
+                                isWorkingAction = false
+                            }
+                        }
+                    }
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                        .height(1.dp)
+                        .background(ScannerGlassPalette.TextSecondary.copy(alpha = 0.16f))
+                )
+
                 Text(
                     text = if (isArabic) {
-                        "حفظ ومشاركة الصفحة (${currentPage + 1})"
+                        "الصفحة الحالية (${currentPage + 1})"
                     } else {
-                        "Save & Export Page ${currentPage + 1}"
+                        "Current Page (${currentPage + 1})"
                     },
-                    color = ScannerGlassPalette.TextPrimary,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 17.sp
+                    color = ScannerGlassPalette.TextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
                 )
 
                 SavePageActionRow(
